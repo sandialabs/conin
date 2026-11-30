@@ -27,6 +27,19 @@ class StateSpace:
     def states_of(self, node):
         return self._states[node]
 
+    @classmethod
+    def of_hmm(cls, hmm, T):
+        """The nodes ``("H", t)`` and ``("E", t)`` of ``hmm`` unrolled over ``0..T-1``.
+
+        ``hmm`` is anything with ``hidden_states`` and ``observable_states``
+        (an HMM or its ``"matvec"`` representation).
+        """
+        states = {}
+        for t in range(T):
+            states[("H", t)] = list(hmm.hidden_states)
+            states[("E", t)] = list(hmm.observable_states)
+        return cls(states)
+
 
 def create_oracle_constraints_from_smoek(*, pgm, constraints, data, name=None):
     """
@@ -117,7 +130,8 @@ def create_oracle_constraints_from_smoek(*, pgm, constraints, data, name=None):
                     raise NotImplementedError(
                         f"A smoek constraint uses the variable {var.local_name}, "
                         "which the factor-oracle translation (used by variable "
-                        "elimination and is_feasible) does not support. "
+                        "elimination, A*, rejection sampling and is_feasible) "
+                        "does not support. "
                         'map_query(method="integer_program") supports smoek '
                         "constraints that declare their own variables, and "
                         'method="toulbar2" binary and bounded integer ones; '

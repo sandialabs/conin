@@ -416,6 +416,17 @@ def test_variable_elimination_rejects_smoek_variables(case):
         map_query(model, method="variable_elimination", evidence=EVIDENCE)
 
 
+def test_a_star_rejects_smoek_variables():
+    @smoek_constraint_fn
+    def some_h0(M, D):
+        M.any_h0 = smoek.binary_variable()
+        return M.any_h0 <= sum(M.V("H", t, "h0") for t in D.T)
+
+    cmodel = ConstrainedGraphicalModel(create_hmm1(), constraints=some_h0)
+    with pytest.raises(NotImplementedError, match="variable any_h0, which.*A\\*"):
+        map_query(cmodel, method="a_star", evidence=["o0"] * 3)
+
+
 @pytest.mark.parametrize("case", list(ALL_AUX_VARIABLE_CASES))
 def test_is_feasible_rejects_smoek_variables(case):
     states = dict(EVIDENCE, Cancer=1, Dyspnoea=1, Xray=0)

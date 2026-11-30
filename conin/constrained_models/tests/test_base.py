@@ -435,6 +435,7 @@ def test_supported_representations_hmm():
         ("variable_elimination", "factor_oracle"),
         ("oracle", None),
         ("oracle", "oracle"),
+        ("oracle", "smoek"),
         ("recursive", None),
         ("recursive", "recursive"),
         ("pyomo", None),
@@ -453,9 +454,6 @@ def test_supported_representations_hmm():
         assert pair in pairs
     # "matvec" holds the HMM parameters only: no constraint family.
     assert [p for p in pairs if p[0] == "matvec"] == [("matvec", None)]
-    # "oracle" is not registered for "smoek" (its compilation needs the
-    # horizon, which the oracle representation does not have).
-    assert ("oracle", "smoek") not in pairs
 
 
 def test_duplicate_registration_rejected(counting_kind):

@@ -33,7 +33,7 @@ Available Methods
    Uses CONIN's variable elimination (exact; supports partial MAP queries).
 
 ``a_star``
-   Uses A* search for supported hidden Markov model inputs (oracle
+   Uses A* search for supported hidden Markov model inputs (oracle or smoek
    constraints, or recursive A* for recursive constraints).
 
 ``viterbi``

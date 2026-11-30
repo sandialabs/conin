@@ -2,8 +2,8 @@
 
 A representation that accepts several families applies each family's
 constraints in turn: smoek with pyomo for the integer program, smoek with
-toulbar2 for toulbar2, and smoek with factor oracles for variable
-elimination.  Each mix must give the answer of the same constraints written
+toulbar2 for toulbar2, smoek with factor oracles for variable
+elimination, and smoek with oracles for A*.  Each mix must give the answer of the same constraints written
 in smoek alone.
 """
 
@@ -85,6 +85,11 @@ def no_run_at_2_oracle(states):
     return states[("H", 2)] != "run"
 
 
+@oracle_constraint_fn
+def no_run_at_2_a_star(states):
+    return states[2] != "run"
+
+
 def _expected():
     cmodel = ConstrainedGraphicalModel(_hmm(), [ran, no_run_at_2_smoek])
     results = map_query(cmodel, method="variable_elimination", evidence=READINGS)
@@ -107,7 +112,10 @@ def _expected():
         pytest.param(
             no_run_at_2_toulbar2, "toulbar2", {}, marks=needs_toulbar2, id="toulbar2"
         ),
-        pytest.param(no_run_at_2_oracle, "variable_elimination", {}, id="oracle"),
+        pytest.param(
+            no_run_at_2_oracle, "variable_elimination", {}, id="factor-oracle"
+        ),
+        pytest.param(no_run_at_2_a_star, "a_star", {}, id="oracle"),
     ],
 )
 def test_a_mix_gives_the_answer_of_the_smoek_constraints(other, method, options):

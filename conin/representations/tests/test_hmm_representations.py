@@ -1,6 +1,7 @@
 """Tests for the HMM representations ("oracle", "recursive", "pyomo_network_flow", "mvr")."""
 
 import copy
+import itertools
 import pickle
 
 import munch
@@ -30,6 +31,13 @@ from conin.representations.recursive import RecursiveHMMRepresentation
 from conin.algorithms.sampling.oracle import rejection_sample_hidden
 from conin.algorithms.sampling.unconstrained import generate_hidden
 from conin.algorithms.inference.pyomo import ip_inference
+from conin.algorithms.feasibility import partial_is_feasible
+from conin.util import try_import
+
+with try_import() as smoek_available:
+    from conin import smoek_constraint_fn
+
+needs_smoek = pytest.mark.skipif(not smoek_available, reason="smoek not installed")
 
 # ---------------------------------------------------------------------
 # "oracle"
@@ -127,6 +135,67 @@ def test_oracle_checks_do_not_change_the_representation():
         repn.is_feasible(seq)
         repn.partial_is_feasible(T=20, seq=seq)
     assert vars(repn) == before
+
+
+def _two_h1():
+    @smoek_constraint_fn
+    def two_h1(model, data):
+        return sum(model.V("H", t, "h1") for t in data.T) >= 2
+
+    return two_h1
+
+
+@needs_smoek
+def test_oracle_checks_smoek_constraints_on_complete_sequences():
+    cmodel = ConstrainedGraphicalModel(tc.create_hmm1(), _two_h1())
+    repn = cmodel.representation("oracle")
+    h2i = repn.hmm.hidden_to_internal
+    # Several lengths: the constraint is compiled for each one.
+    for T in (1, 3, 4):
+        for seq in itertools.product(["h0", "h1"], repeat=T):
+            expected = seq.count("h1") >= 2
+            assert repn.is_feasible([h2i[h] for h in seq]) == expected
+            assert is_feasible(cmodel, list(seq)) == expected
+    # No partial check: every prefix may still be completed.
+    assert repn.partial_is_feasible(T=4, seq=[h2i["h0"]] * 3)
+    assert partial_is_feasible(cmodel, T=4, seq=["h0"] * 4)
+
+
+@needs_smoek
+def test_oracle_combines_smoek_and_oracle_constraints():
+    ends_in_h0 = OracleConstraint(
+        func=lambda states: states[len(states) - 1] == "h0",
+        partial_func=lambda T, states: len(states) < T or states[T - 1] == "h0",
+    )
+    cmodel = ConstrainedGraphicalModel(tc.create_hmm1(), [_two_h1(), ends_in_h0])
+    assert cmodel.constraint_families == ("oracle", "smoek")
+    repn = cmodel.representation("oracle")
+    h2i = repn.hmm.hidden_to_internal
+    for seq in itertools.product(["h0", "h1"], repeat=4):
+        expected = seq.count("h1") >= 2 and seq[-1] == "h0"
+        assert repn.is_feasible([h2i[h] for h in seq]) == expected
+    # The oracle's partial check still prunes.
+    assert not repn.partial_is_feasible(T=2, seq=[h2i["h0"], h2i["h1"]])
+
+
+@needs_smoek
+def test_oracle_rejects_smoek_constraints_on_the_observations():
+    @smoek_constraint_fn
+    def first_is_o0(model, data):
+        return model.V("E", 0, "o0") == 1
+
+    repn = ConstrainedGraphicalModel(tc.create_hmm1(), first_is_o0).representation(
+        "oracle"
+    )
+    with pytest.raises(NotImplementedError, match="observed nodes"):
+        repn.is_feasible([0, 1])
+
+
+@needs_smoek
+def test_rejection_sampling_with_smoek_constraints():
+    cmodel = ConstrainedGraphicalModel(tc.create_hmm1(), _two_h1())
+    for seed in range(5):
+        assert rejection_sample_hidden(cmodel, 6, rng=seed).count("h1") >= 2
 
 
 # ---------------------------------------------------------------------
