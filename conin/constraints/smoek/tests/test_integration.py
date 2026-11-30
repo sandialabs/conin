@@ -23,6 +23,7 @@ import pyomo.environ as pyo
 
 from conin.config import default_mip_solver
 from conin.examples.bayesian_network import cancer1_BN
+from conin.examples.hidden_markov_model import create_chmm1_smoek, create_hmm1
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.algorithms.inference import map_query
 from conin.algorithms.feasibility import is_feasible
@@ -238,32 +239,118 @@ def _aux_indexed(m):
     return [m.both[0] >= m.V("Dyspnoea", 1) + m.V("Xray", 1) - 1, m.both[0] == 0]
 
 
-# Smoek constraints that declare their own variable: "not both Dyspnoea=1 and
-# Xray=1" through an auxiliary binary.
+def _aux_count(m):
+    m.both = smoek.variable(domain=smoek.Integers).bounds(0, 3)
+    return [
+        m.both == m.V("Cancer", 1) + m.V("Dyspnoea", 1) + m.V("Xray", 1),
+        m.both <= 1,
+    ]
+
+
+def _aux_shifted_count(m):
+    m.both = smoek.variable(domain=smoek.Integers).bounds(2, 5)
+    return [m.both - 2 == m.V("Dyspnoea", 1) + m.V("Xray", 1), m.both <= 2]
+
+
+def _aux_single_value(m):
+    m.both = smoek.variable(domain=smoek.Integers).bounds(0, 0)
+    return [m.both + m.V("Dyspnoea", 1) + m.V("Xray", 1) <= 1]
+
+
+def _aux_continuous(m):
+    m.both = smoek.variable().bounds(0, 1)
+    return [m.both >= m.V("Dyspnoea", 1) + m.V("Xray", 1) - 1, m.both <= 0]
+
+
+def _aux_unbounded(m):
+    m.both = smoek.variable(domain=smoek.Integers)
+    return [m.both >= m.V("Dyspnoea", 1) + m.V("Xray", 1) - 1, m.both <= 0]
+
+
+def _not_both(s, d):
+    return V(s, "Dyspnoea", 1) + V(s, "Xray", 1) <= 1
+
+
+# Smoek constraints that declare their own variable, named "both":
+# (constraint expressions, the same constraints on an assignment).  toulbar2
+# supports the binary and bounded integer ones.
 AUX_VARIABLE_CASES = {
-    "attached": _aux_attached,
-    "detached": _aux_detached,
-    "indexed": _aux_indexed,
+    "attached": (_aux_attached, _not_both),
+    "detached": (_aux_detached, _not_both),
+    "indexed": (_aux_indexed, _not_both),
+    "count": (
+        _aux_count,
+        lambda s, d: V(s, "Cancer", 1) + V(s, "Dyspnoea", 1) + V(s, "Xray", 1) <= 1,
+    ),
+    "shifted_count": (
+        _aux_shifted_count,
+        lambda s, d: V(s, "Dyspnoea", 1) + V(s, "Xray", 1) == 0,
+    ),
+    "single_value": (_aux_single_value, _not_both),
+}
+NOT_TOULBAR2_CASES = {
+    "continuous": (_aux_continuous, _not_both, "is continuous"),
+    "unbounded": (_aux_unbounded, _not_both, "has no finite bounds"),
 }
 
 
-def _aux_variable_model(case):
-    constraint = smoek_constraint_fn(name="no_both")(AUX_VARIABLE_CASES[case])
+def _aux_variable_model(expression):
+    constraint = smoek_constraint_fn(name="no_both")(expression)
     return ConstrainedGraphicalModel(cancer1_BN().pgm, constraints=constraint)
 
 
-@needs_mip
+@pytest.mark.parametrize(
+    "method",
+    [
+        pytest.param("integer_program", marks=needs_mip),
+        pytest.param("toulbar2", marks=skipif_toulbar2_not_available),
+    ],
+)
 @pytest.mark.parametrize("case", list(AUX_VARIABLE_CASES))
-def test_integer_program_supports_smoek_variables(case):
+def test_smoek_variables_match_brute_force(case, method):
+    expression, accepts = AUX_VARIABLE_CASES[case]
     result = map_query(
-        _aux_variable_model(case), method="integer_program", evidence=EVIDENCE
+        _aux_variable_model(expression), method=method, evidence=EVIDENCE
     )
-    _, expected = brute_force_map(
-        cancer1_BN().pgm,
-        lambda s, d: V(s, "Dyspnoea", 1) + V(s, "Xray", 1) <= 1,
-        None,
-    )
+    score, expected = brute_force_map(cancer1_BN().pgm, accepts, None)
     assert dict(result.solution.states, **EVIDENCE) == expected
+    assert result.solution.log_potential == pytest.approx(score)
+
+
+@needs_mip
+@pytest.mark.parametrize("case", list(NOT_TOULBAR2_CASES))
+def test_integer_program_supports_other_smoek_variables(case):
+    expression, accepts, _ = NOT_TOULBAR2_CASES[case]
+    result = map_query(
+        _aux_variable_model(expression), method="integer_program", evidence=EVIDENCE
+    )
+    _, expected = brute_force_map(cancer1_BN().pgm, accepts, None)
+    assert dict(result.solution.states, **EVIDENCE) == expected
+
+
+@skipif_toulbar2_not_available
+@pytest.mark.parametrize("case", list(NOT_TOULBAR2_CASES))
+def test_toulbar2_rejects_continuous_and_unbounded_smoek_variables(case):
+    expression, _, problem = NOT_TOULBAR2_CASES[case]
+    with pytest.raises(NotImplementedError, match=f"variable both, which {problem}"):
+        map_query(_aux_variable_model(expression), method="toulbar2", evidence=EVIDENCE)
+
+
+@skipif_toulbar2_not_available
+def test_toulbar2_smoek_variables_on_an_hmm():
+    """An integer counter of the time steps in h0, as create_chmm1_smoek."""
+
+    @smoek_constraint_fn
+    def ten_to_twelve_zeros(M, D):
+        M.zeros = smoek.variable(domain=smoek.Integers).bounds(10, 12)
+        return M.zeros == sum(M.V("H", t, "h0") for t in D.T)
+
+    observed = ["o0"] * 15
+    cmodel = ConstrainedGraphicalModel(create_hmm1(), constraints=ten_to_twelve_zeros)
+    result = map_query(cmodel, method="toulbar2", evidence=observed)
+    expected = map_query(create_chmm1_smoek(), method="toulbar2", evidence=observed)
+    assert result.solutions == expected.solutions
+    assert 10 <= result.solution.states.count("h0") <= 12
 
 
 # The components of CONIN's integer program (x, y, c1, c2 and the objective o).
@@ -315,21 +402,23 @@ def test_smoek_names_do_not_replace_toulbar2_translation_attributes(name, caplog
     assert "Reassigning" not in caplog.text
 
 
-@pytest.mark.parametrize(
-    "method",
-    [
-        pytest.param("toulbar2", marks=skipif_toulbar2_not_available),
-        "variable_elimination",
-    ],
-)
-@pytest.mark.parametrize("case", list(AUX_VARIABLE_CASES))
-def test_other_methods_reject_smoek_variables(case, method):
+ALL_AUX_VARIABLE_CASES = {
+    case: expression_and_accepts[0]
+    for cases in (AUX_VARIABLE_CASES, NOT_TOULBAR2_CASES)
+    for case, expression_and_accepts in cases.items()
+}
+
+
+@pytest.mark.parametrize("case", list(ALL_AUX_VARIABLE_CASES))
+def test_variable_elimination_rejects_smoek_variables(case):
+    model = _aux_variable_model(ALL_AUX_VARIABLE_CASES[case])
     with pytest.raises(NotImplementedError, match=r"variable both(\[0\])?, which"):
-        map_query(_aux_variable_model(case), method=method, evidence=EVIDENCE)
+        map_query(model, method="variable_elimination", evidence=EVIDENCE)
 
 
-@pytest.mark.parametrize("case", list(AUX_VARIABLE_CASES))
+@pytest.mark.parametrize("case", list(ALL_AUX_VARIABLE_CASES))
 def test_is_feasible_rejects_smoek_variables(case):
     states = dict(EVIDENCE, Cancer=1, Dyspnoea=1, Xray=0)
+    model = _aux_variable_model(ALL_AUX_VARIABLE_CASES[case])
     with pytest.raises(NotImplementedError, match="factor-oracle translation"):
-        is_feasible(_aux_variable_model(case), states)
+        is_feasible(model, states)

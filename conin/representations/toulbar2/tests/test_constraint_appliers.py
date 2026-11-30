@@ -21,6 +21,7 @@ from conin.representations.toulbar2.common import (
     add_toulbar2_constraints,
     apply_toulbar2_constraints,
 )
+from conin.exceptions import InvalidInputError
 from conin.util import try_import
 
 with try_import() as smoek_available:
@@ -34,6 +35,10 @@ class _RecordingCFN:
 
     def AddGeneralizedLinearConstraint(self, variables, operator, rhs):
         self.calls.append((variables, operator, rhs))
+
+    def AddVariable(self, name, values):
+        self.calls.append(("AddVariable", name, values))
+        return 3
 
 
 def _pyomo_model(*constraints):
@@ -116,11 +121,42 @@ def test_nonlinear_constraints_raise(expr, match):
         _calls(expr)
 
 
-def test_variables_without_a_toulbar2_variable_raise():
+def test_integer_variables_become_toulbar2_variables():
+    # aux in 1..3 is the sum of value * [aux == value]; one toulbar2 variable
+    # (index 3) serves both constraints.
     m = _pyomo_model()
-    m.aux = pyo.Var(within=pyo.Binary)
+    m.aux = pyo.Var(within=pyo.Integers, bounds=(1, 3))
+    m.c0 = pyo.Constraint(expr=m.x[0] + 2 * m.aux <= 4)
+    m.c1 = pyo.Constraint(expr=m.aux >= 2)
+    cfn = _RecordingCFN()
+    add_toulbar2_constraints(cfn, m)
+    assert cfn.calls == [
+        ("AddVariable", "smoek_aux", [1, 2, 3]),
+        ([(0, 1, 1), (3, 1, 2), (3, 2, 4), (3, 3, 6)], "<=", 4),
+        ([(3, 1, 1), (3, 2, 2), (3, 3, 3)], ">=", 2),
+    ]
+
+
+@pytest.mark.parametrize(
+    "domain,bounds,match",
+    [
+        (pyo.Reals, (0, 1), "is continuous"),
+        (pyo.Integers, (0, None), "has no finite bounds"),
+    ],
+)
+def test_continuous_and_unbounded_variables_raise(domain, bounds, match):
+    m = _pyomo_model()
+    m.aux = pyo.Var(within=domain, bounds=bounds)
     m.c = pyo.Constraint(expr=m.x[0] + m.aux <= 1)
-    with pytest.raises(NotImplementedError, match="variable aux, which"):
+    with pytest.raises(NotImplementedError, match=f"variable aux, which {match}"):
+        add_toulbar2_constraints(_RecordingCFN(), m)
+
+
+def test_integer_variables_without_an_integer_value_raise():
+    m = _pyomo_model()
+    m.aux = pyo.Var(within=pyo.Integers, bounds=(0.2, 0.8))
+    m.c = pyo.Constraint(expr=m.x[0] + m.aux <= 1)
+    with pytest.raises(InvalidInputError, match="no integer lies between"):
         add_toulbar2_constraints(_RecordingCFN(), m)
 
 
