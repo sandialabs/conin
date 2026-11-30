@@ -37,6 +37,12 @@ def pyomo_constraint_fn(func=None, /, *, name=None):
 
     Use it as ``@pyomo_constraint_fn`` or, to set the name,
     ``@pyomo_constraint_fn(name=...)``.
+
+    The function gets the Pyomo model of the integer program and adds its
+    components to it as attributes.  Their names must not be taken: a
+    component assigned to a name that CONIN or an earlier constraint already
+    used would replace that component, so applying the constraint raises
+    :class:`~conin.exceptions.InvalidInputError` instead.
     """
 
     def decorator(func):

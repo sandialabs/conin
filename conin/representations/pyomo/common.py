@@ -20,6 +20,7 @@ import pyomo.environ as pe
 from pyomo.common.timing import TicTocTimer
 
 from conin.constraints.smoek.decorators import build_smoek_model
+from conin.exceptions import InvalidInputError
 from conin.representations.base import Representation, apply_constraints
 from conin.util import try_import, State
 from conin.util.constraint_data import merge_constraint_data
@@ -74,8 +75,16 @@ def add_smoek_constraints_to_pyomo_model(*, pgm, constraints, model, data):
     ------
     ImportError
         If smoek is not installed.
+    InvalidInputError
+        If ``model`` already has a component ``smoek_constraints``.
     """
     smoek_model = build_smoek_model(constraints, data)
+    if model.component("smoek_constraints") is not None:
+        raise InvalidInputError(
+            "The integer program already has a component smoek_constraints "
+            "(added by a pyomo constraint?); CONIN puts the smoek constraints "
+            "there, so give that component another name"
+        )
     model.smoek_constraints = pe.Block()
     # The generated rules read the variables as m_.V(...) on the block.
     model.smoek_constraints.V = model.V
@@ -90,8 +99,33 @@ def add_smoek_constraints_to_pyomo_model(*, pgm, constraints, model, data):
 
 def _apply_pyomo_family(constraints, model, data):
     for func in constraints:
-        model = func(model, data)
+        before = {c.local_name: c for c in model.component_objects(descend_into=False)}
+        result = func(model, data)
+        if result is model:
+            _reject_replaced_components(before, model, func.name)
+        model = result
     return model
+
+
+def _reject_replaced_components(before, model, constraint_name):
+    """Raise if a constraint function replaced components of ``model``.
+
+    Pyomo replaces a component that is assigned to an existing name with
+    only a warning, so a constraint that reuses a name (e.g. two constraints
+    that both set ``model.change``, or one that sets CONIN's ``model.x``)
+    would silently drop the earlier component from the integer program.
+    """
+    replaced = sorted(
+        name
+        for name, comp in before.items()
+        if model.component(name) is not None and model.component(name) is not comp
+    )
+    if replaced:
+        raise InvalidInputError(
+            f"Pyomo constraint {constraint_name!r} replaced the components "
+            f"{replaced} of the integer program, which were added by CONIN or "
+            f"by an earlier constraint; give its components other names"
+        )
 
 
 def apply_pyomo_constraints(*, pgm, constraints, model, data):
@@ -119,6 +153,10 @@ def apply_pyomo_constraints(*, pgm, constraints, model, data):
     ------
     TypeError
         For constraints of another family.
+    InvalidInputError
+        If a pyomo constraint replaces a component of ``model`` (one of
+        CONIN's or one added by an earlier constraint) by assigning to its
+        name.
     """
     return apply_constraints(
         constraints,

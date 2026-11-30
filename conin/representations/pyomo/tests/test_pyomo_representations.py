@@ -368,3 +368,78 @@ def test_network_flow_warns_about_cut_generation(caplog):
             solver=default_mip_solver,
         )
     assert "Cut generation is not supported" in caplog.text
+
+
+# ---------------------------------------------------------------------
+# Regression: a pyomo constraint that reused a component name replaced the
+# earlier component with only a Pyomo warning, so the MAP was wrong
+# ---------------------------------------------------------------------
+
+
+def _count_constraint(name, state):
+    def count(model, data):
+        expr = sum(model.V("H", t, state) for t in data.T) >= 1
+        setattr(model, name, pyo.Constraint(expr=expr))
+
+    return pyomo_constraint_fn(name=f"at_least_one_{state}")(count)
+
+
+def _create_pyomo_model(cmodel, kind):
+    if kind == "pyomo":
+        return cmodel.representation(kind, stop=2).create_model(evidence=["o0"] * 3)
+    return cmodel.representation(kind).create_model(observed=["o0"] * 3)
+
+
+@pytest.mark.parametrize("kind", ["pyomo", "pyomo_network_flow"])
+def test_pyomo_constraints_cannot_reuse_a_name(kind):
+    cmodel = ConstrainedGraphicalModel(
+        hex_.create_hmm1(),
+        constraints=[_count_constraint("cnt", "h0"), _count_constraint("cnt", "h1")],
+    )
+    with pytest.raises(InvalidInputError, match=r"'at_least_one_h1' replaced .*'cnt'"):
+        _create_pyomo_model(cmodel, kind)
+
+
+@pytest.mark.parametrize(
+    "kind, name", [("pyomo", "x"), ("pyomo", "o"), ("pyomo_network_flow", "hmm")]
+)
+def test_pyomo_constraints_cannot_replace_conin_components(kind, name):
+    cmodel = ConstrainedGraphicalModel(
+        hex_.create_hmm1(), constraints=[_count_constraint(name, "h1")]
+    )
+    with pytest.raises(
+        InvalidInputError, match=rf"replaced the components \['{name}'\]"
+    ):
+        _create_pyomo_model(cmodel, kind)
+
+
+def test_pyomo_constraint_cannot_take_the_smoek_block_name():
+    pytest.importorskip("smoek")
+    from conin.constraints import smoek_constraint_fn
+
+    @smoek_constraint_fn
+    def some_h0(model, data):
+        return sum(model.V("H", t, "h0") for t in data.T) >= 1
+
+    # The pyomo constraint comes first, so it is applied before the smoek block
+    # is added.
+    cmodel = ConstrainedGraphicalModel(
+        hex_.create_hmm1(),
+        constraints=[_count_constraint("smoek_constraints", "h1"), some_h0],
+    )
+    with pytest.raises(
+        InvalidInputError, match="already has a component smoek_constraints"
+    ):
+        _create_pyomo_model(cmodel, "pyomo")
+
+
+@skipif_no_mip_solver
+def test_pyomo_constraints_with_distinct_names_all_apply():
+    cmodel = ConstrainedGraphicalModel(
+        hex_.create_hmm1(),
+        constraints=[_count_constraint("cnt0", "h0"), _count_constraint("cnt1", "h1")],
+    )
+    results = map_query(
+        cmodel, method="integer_program", evidence=["o0"] * 3, solver=default_mip_solver
+    )
+    assert {"h0", "h1"} <= set(results.solution.states)

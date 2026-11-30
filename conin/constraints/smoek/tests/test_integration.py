@@ -203,8 +203,8 @@ class TestBasicSmoekConstraints:
 
         @pyomo_constraint_fn()
         def traditional_constraint(model):
-            model.c1 = pyo.ConstraintList()
-            model.c1.add(model.V("Dyspnoea", 1) + model.V("Xray", 1) <= 1)
+            model.no_both = pyo.ConstraintList()
+            model.no_both.add(model.V("Dyspnoea", 1) + model.V("Xray", 1) <= 1)
 
         @smoek_constraint_fn()
         def smoek_constraint(model, data):
