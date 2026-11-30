@@ -745,6 +745,8 @@ Bug fixes
   smoek_constraints, of the Pyomo model. Before, a smoek component named like
   one of the model's own (x, y, c1, c2 or the objective o) replaced it, so
   e.g. a smoek constraint named o removed the objective and the MAP was wrong.
+  The toulbar2 translation does the same on its temporary Pyomo model, where
+  a smoek component named V_to_tb2 or V_conin_temp broke the query.
 - DiscreteMarkovNetwork.with_factor keeps the new factor's edges: once the
   inferred edges had been read, they were passed on as if they had been given,
   so the new model's edges missed those of the added factor.

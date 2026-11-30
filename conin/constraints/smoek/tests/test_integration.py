@@ -293,6 +293,28 @@ def test_smoek_names_do_not_replace_integer_program_components(name, caplog):
     assert "Implicitly replacing" not in caplog.text
 
 
+# The attributes of the temporary Pyomo model of the toulbar2 translation.
+@skipif_toulbar2_not_available
+@pytest.mark.parametrize("name", ["V_to_tb2", "V_conin_temp"])
+def test_smoek_names_do_not_replace_toulbar2_translation_attributes(name, caplog):
+    def no_both(m):
+        con = smoek.constraint().expr(m.V("Dyspnoea", 1) + m.V("Xray", 1) <= 1)
+        m.add_components(**{name: con})
+
+    cpgm = ConstrainedGraphicalModel(
+        cancer1_BN().pgm, constraints=smoek_constraint_fn(name="no_both")(no_both)
+    )
+    result = map_query(cpgm, method="toulbar2", evidence=EVIDENCE)
+    _, expected = brute_force_map(
+        cancer1_BN().pgm,
+        lambda s, d: V(s, "Dyspnoea", 1) + V(s, "Xray", 1) <= 1,
+        None,
+    )
+    assert dict(result.solution.states, **EVIDENCE) == expected
+    assert "replacing" not in caplog.text.lower()
+    assert "Reassigning" not in caplog.text
+
+
 @pytest.mark.parametrize(
     "method",
     [

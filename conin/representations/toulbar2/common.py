@@ -304,9 +304,9 @@ def _reset_toulbar2_input_format():
 def add_smoek_constraints_to_toulbar2_model(*, pgm, constraints, model, data):
     """Translate smoek constraints into linear toulbar2 constraints.
 
-    The constraints are generated on a temporary Pyomo model with one variable
-    per ``(node, state)`` of ``pgm`` and then added to ``model`` with
-    :func:`add_toulbar2_constraints`.
+    The constraints are generated on a block of a temporary Pyomo model with
+    one variable per ``(node, state)`` of ``pgm`` and then added to ``model``
+    with :func:`add_toulbar2_constraints`.
 
     Raises
     ------
@@ -333,9 +333,13 @@ def add_smoek_constraints_to_toulbar2_model(*, pgm, constraints, model, data):
 
     pyomo_model.V = PyomoVarWrapper(tmp)
 
-    pyomo_model = smoek.pymodel.pyomo.generate(
+    # A block of their own, so that the names the smoek constraints choose
+    # cannot replace V_to_tb2 or V_conin_temp.
+    pyomo_model.smoek_constraints = pyo.Block()
+    pyomo_model.smoek_constraints.V = pyomo_model.V
+    smoek.pymodel.pyomo.generate(
         model=smoek_model,
-        pyomo_model=pyomo_model,
+        pyomo_model=pyomo_model.smoek_constraints,
         data=data,
     )
     add_toulbar2_constraints(model=model, pyomo_model=pyomo_model)

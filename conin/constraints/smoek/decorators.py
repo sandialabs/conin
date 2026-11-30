@@ -211,7 +211,7 @@ def smoek_variable_error(var, translation):
     ``model.V(...)``), for the message.
     """
     return NotImplementedError(
-        f"A smoek constraint uses the variable {var.name}, which "
+        f"A smoek constraint uses the variable {var.local_name}, which "
         f"{translation} does not support; only "
         'map_query(method="integer_program") supports smoek constraints that '
         "declare their own variables. Express the constraints with "
