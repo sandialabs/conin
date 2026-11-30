@@ -130,7 +130,8 @@ def create_oracle_constraints_from_smoek(*, pgm, constraints, data, name=None):
                     raise NotImplementedError(
                         f"A smoek constraint uses the variable {var.local_name}, "
                         "which the factor-oracle translation (used by variable "
-                        "elimination and is_feasible) does not support. "
+                        "elimination, A*, rejection sampling and is_feasible) "
+                        "does not support. "
                         'map_query(method="integer_program") supports smoek '
                         "constraints that declare their own variables, and "
                         'method="toulbar2" binary and bounded integer ones; '

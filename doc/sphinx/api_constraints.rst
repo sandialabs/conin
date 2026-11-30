@@ -113,6 +113,9 @@ solve time:
   to Pyomo constraints.
 - ``map_query(..., method="toulbar2")`` translates supported linear smoek
   constraints to Toulbar2 constraints.
+- ``map_query(..., method="variable_elimination")`` compiles them into
+  indicator factors, and ``map_query(..., method="a_star")`` (HMMs) into a
+  check of complete sequences.
 
 Smoek constraints require ``smoek`` to be installed. They are intended for
 linear constraints over CONIN indicator variables; nonlinear or unsupported
@@ -120,7 +123,7 @@ expressions may fail during backend translation. A constraint function can
 also declare its own smoek variables (e.g. ``model.y = smk.binary_variable()``).
 ``method="integer_program"`` supports every kind, and ``method="toulbar2"``
 binary and bounded integer ones (each becomes a toulbar2 variable without
-cost); variable elimination and ``is_feasible`` raise
+cost); variable elimination, A* and ``is_feasible`` raise
 ``NotImplementedError``.
 
 .. autoclass:: conin.constraints.SmoekConstraint

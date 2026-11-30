@@ -749,7 +749,7 @@ Bug fixes
   and toulbar2 binary and bounded integer ones (each becomes a toulbar2
   variable without cost); toulbar2 raises NotImplementedError naming a
   continuous or unbounded variable, and variable_elimination,
-  log_probability_query and is_feasible naming any such variable. Before,
+  log_probability_query, a_star and is_feasible naming any such variable. Before,
   every method but integer_program raised KeyError.
 - integer_program puts the components of smoek constraints on a block,
   smoek_constraints, of the Pyomo model. Before, a smoek component named like
