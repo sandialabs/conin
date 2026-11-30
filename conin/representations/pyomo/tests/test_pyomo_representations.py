@@ -66,7 +66,7 @@ def test_pyomo_rejects_toulbar2_constraints():
     def noop(M, D):
         pass
 
-    cmodel = ConstrainedGraphicalModel(mex.ABC_conin().pgm, noop)
+    cmodel = ConstrainedGraphicalModel(mex.ABC().pgm, noop)
     with pytest.raises(InvalidInputError, match="No 'pyomo' representation"):
         cmodel.representation("pyomo")
 
@@ -75,17 +75,17 @@ def test_pyomo_rejects_toulbar2_constraints():
     "cmodel, params, cls",
     [
         (
-            ConstrainedGraphicalModel(mex.ABC_conin().pgm),
+            ConstrainedGraphicalModel(mex.ABC().pgm),
             {},
             PyomoMNRepresentation,
         ),
         (
-            ConstrainedGraphicalModel(bex.cancer1_BN_conin().pgm),
+            ConstrainedGraphicalModel(bex.cancer1_BN().pgm),
             {},
             PyomoBNRepresentation,
         ),
         (
-            ConstrainedGraphicalModel(dex.weather_conin().pgm),
+            ConstrainedGraphicalModel(dex.weather().pgm),
             dict(stop=4),
             PyomoDBNRepresentation,
         ),
@@ -108,7 +108,7 @@ def test_pyomo_representation_classes(cmodel, params, cls):
 
 
 def test_mutating_a_returned_model_does_not_affect_the_next_one():
-    repn = mex.ABC_constrained_pyomo_conin().pgm.representation("pyomo")
+    repn = mex.ABC_constrained_pyomo().pgm.representation("pyomo")
     M1 = repn.create_model()
     n_constraints = M1.nconstraints()
     M1.extra = pyo.Constraint(expr=M1.V("A", 0) == 1)
@@ -123,7 +123,7 @@ def test_mutating_a_returned_model_does_not_affect_the_next_one():
 
 
 def test_evidence_does_not_change_the_representation():
-    cmodel = ConstrainedGraphicalModel(mex.ABC_conin().pgm)
+    cmodel = ConstrainedGraphicalModel(mex.ABC().pgm)
     repn = cmodel.representation("pyomo")
     S_before = {k: list(v) for k, v in repn.S.items()}
     M1 = repn.create_model(evidence={"B": 0})
@@ -134,13 +134,13 @@ def test_evidence_does_not_change_the_representation():
 
 
 def test_omit_c5_is_a_create_model_option():
-    repn = ConstrainedGraphicalModel(mex.ABC_conin().pgm).representation("pyomo")
+    repn = ConstrainedGraphicalModel(mex.ABC().pgm).representation("pyomo")
     assert hasattr(repn.create_model(), "c5")
     assert not hasattr(repn.create_model(omit_c5=True), "c5")
 
 
 def test_dbn_structure_params_start_and_stop():
-    cmodel = ConstrainedGraphicalModel(dex.weather_conin().pgm)
+    cmodel = ConstrainedGraphicalModel(dex.weather().pgm)
     r4 = cmodel.representation("pyomo", stop=4)
     r5 = cmodel.representation("pyomo", stop=5)
     assert (r4.start, r4.stop, r5.stop) == (0, 4, 5)
@@ -197,16 +197,14 @@ def _recording_constraint(seen):
 
 def test_constraint_data_mn():
     seen = []
-    cmodel = ConstrainedGraphicalModel(mex.ABC_conin().pgm, _recording_constraint(seen))
+    cmodel = ConstrainedGraphicalModel(mex.ABC().pgm, _recording_constraint(seen))
     cmodel.representation("pyomo").create_model(evidence={"B": 0})
     assert seen == [munch.Munch(variables=None, evidence={"B": 0})]
 
 
 def test_constraint_data_dbn():
     seen = []
-    cmodel = ConstrainedGraphicalModel(
-        dex.weather_conin().pgm, _recording_constraint(seen)
-    )
+    cmodel = ConstrainedGraphicalModel(dex.weather().pgm, _recording_constraint(seen))
     cmodel.representation("pyomo", start=0, stop=2).create_model()
     assert seen == [
         munch.Munch(start=0, stop=2, variables=None, evidence=None, T=[0, 1, 2])
@@ -252,7 +250,7 @@ def test_network_flow_rejects_unsupported_evidence(evidence):
 def test_network_flow_rejects_unsupported_model():
     with pytest.raises(InvalidInputError, match="network_flow"):
         map_query(
-            mex.ABC_conin().pgm,
+            mex.ABC().pgm,
             method="integer_program",
             evidence=["o0", "o1"],
             ip_formulation="network_flow",

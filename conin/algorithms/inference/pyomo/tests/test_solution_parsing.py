@@ -66,7 +66,7 @@ def _set_mn_assignment(model, assignment):
 
 
 def _abc_model(evidence=None):
-    repn = ConstrainedGraphicalModel(mex.ABC_conin().pgm).representation("pyomo")
+    repn = ConstrainedGraphicalModel(mex.ABC().pgm).representation("pyomo")
     return repn.create_model(evidence=evidence)
 
 

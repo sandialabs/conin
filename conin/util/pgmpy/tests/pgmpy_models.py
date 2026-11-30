@@ -591,14 +591,14 @@ def weather1_pgmpy(debug=False):
 
 
 CONIN_TWINS = {
-    "example6_pgmpy": "markov_network.example6_conin",
-    "ABC_pgmpy": "markov_network.ABC_conin",
-    "cancer1_BN_pgmpy": "bayesian_network.cancer1_BN_conin",
-    "simple1_BN_pgmpy": "bayesian_network.simple1_BN_conin",
-    "DBDA_5_1_pgmpy": "bayesian_network.DBDA_5_1_conin",
-    "tb2_BN_pgmpy": "bayesian_network.tb2_BN_conin",
-    "simple0_DDBN1_pgmpy": "dynamic_bayesian_network.simple0_DDBN_conin",
-    "simple1_DDBN_pgmpy": "dynamic_bayesian_network.simple1_DDBN_conin",
-    "weather1_pgmpy": "dynamic_bayesian_network.weather_conin",
+    "example6_pgmpy": "markov_network.example6",
+    "ABC_pgmpy": "markov_network.ABC",
+    "cancer1_BN_pgmpy": "bayesian_network.cancer1_BN",
+    "simple1_BN_pgmpy": "bayesian_network.simple1_BN",
+    "DBDA_5_1_pgmpy": "bayesian_network.DBDA_5_1",
+    "tb2_BN_pgmpy": "bayesian_network.tb2_BN",
+    "simple0_DDBN1_pgmpy": "dynamic_bayesian_network.simple0_DDBN",
+    "simple1_DDBN_pgmpy": "dynamic_bayesian_network.simple1_DDBN",
+    "weather1_pgmpy": "dynamic_bayesian_network.weather",
 }
 """``*_pgmpy`` builder -> the CONIN example (module.function) of the same model."""

@@ -22,7 +22,7 @@ mip_solver = mip_solver[0] if mip_solver else None
 
 @pytest.mark.skipif(not mip_solver, reason="No mip solver installed")
 def test_DBDA_51_pyomo():
-    example = examples.DBDA_5_1_conin()
+    example = examples.DBDA_5_1()
     results = map_query(example.pgm, method="integer_program", solver=mip_solver)
     assert results.solution.states == example.solutions[0].states
 
@@ -36,7 +36,7 @@ def test_DBDA_51_pyomo():
 
 @pytest.mark.skipif(not pytoulbar2_available, reason="pytoulbar2 not installed")
 def test_DBDA_51_toulbar2():
-    example = examples.DBDA_5_1_conin()
+    example = examples.DBDA_5_1()
     results = map_query(example.pgm, method="toulbar2")
     assert results.solution.states == example.solutions[0].states
 
@@ -59,7 +59,7 @@ def test_DBDA_51_toulbar2():
 )
 def test_DBDA_51_variable_elimination(evidence):
     results = map_query(
-        examples.DBDA_5_1_conin().pgm,
+        examples.DBDA_5_1().pgm,
         method="variable_elimination",
         variables=["disease-state"],
         evidence=evidence,

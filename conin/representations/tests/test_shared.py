@@ -155,7 +155,7 @@ def test_variable_elimination_applier_rejects_mixed_families():
         TypeError, match="variable_elimination backend does not apply .* 'pyomo'"
     ):
         apply_variable_elimination_constraints(
-            pgm=mex.ABC_conin().pgm, constraints=[factor, _pyomo_con]
+            pgm=mex.ABC().pgm, constraints=[factor, _pyomo_con]
         )
 
 
@@ -253,7 +253,7 @@ def _structure_fields_of(repn):
 @pytest.mark.parametrize("kind", DBN_KINDS)
 @pytest.mark.parametrize("stop", [None, 0, 3])
 def test_dbn_representations_share_the_time_fields(kind, stop):
-    cmodel = ConstrainedGraphicalModel(dex.weather_conin().pgm)
+    cmodel = ConstrainedGraphicalModel(dex.weather().pgm)
     params = {} if stop is None else dict(stop=stop)
     repn = cmodel.representation(kind, **params)
     expected_stop = DEFAULT_DBN_STOP if stop is None else stop
@@ -294,7 +294,7 @@ def test_dbn_is_feasible_sees_the_dbn_time_fields():
         seen.append(_time_fields(data))
         return [("A", 0)]
 
-    dbn = dex.simple1_DDBN_conin().pgm
+    dbn = dex.simple1_DDBN().pgm
     cmodel = ConstrainedGraphicalModel(
         dbn, FactorOracleConstraint(func=lambda s: True, nodes=scope)
     )

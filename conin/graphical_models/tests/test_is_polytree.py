@@ -13,7 +13,7 @@ cwd = os.path.join(
 #
 
 
-def test_is_polytree_conin_asia():
+def test_is_polytree_asia():
     pgm = load_model(os.path.join(cwd, "asia.uai"))
     assert not is_polytree(pgm)
 
@@ -28,7 +28,7 @@ def test_is_polytree_bif_asia():
 #
 
 
-def test_is_polytree_conin_barley():
+def test_is_polytree_barley():
     pgm = load_model(os.path.join(cwd, "barley.uai"))
     assert not is_polytree(pgm)
 
@@ -38,7 +38,7 @@ def test_is_polytree_conin_barley():
 #
 
 
-def test_is_polytree_conin_cancer():
+def test_is_polytree_cancer():
     pgm = load_model(os.path.join(cwd, "cancer_bn.uai"))
     assert is_polytree(pgm)
 
@@ -53,7 +53,7 @@ def test_is_polytree_bif_cancer():
 #
 
 
-def test_is_polytree_conin_deer():
+def test_is_polytree_deer():
     with pytest.raises(TypeError):
         # deer.uai defines a Markov Network
         pgm = load_model(os.path.join(cwd, "deer.uai"))

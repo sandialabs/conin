@@ -51,9 +51,7 @@ def _stub_aos(calls):
 
 def _solve_mn(solver_options, tee=False):
     model = (
-        ConstrainedGraphicalModel(mex.ABC_conin().pgm)
-        .representation("pyomo")
-        .create_model()
+        ConstrainedGraphicalModel(mex.ABC().pgm).representation("pyomo").create_model()
     )
     solve_pyomo_map_query_model(
         model, solver="or_topas", solver_options=solver_options, tee=tee

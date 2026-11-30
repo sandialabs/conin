@@ -103,7 +103,7 @@ def _brute_force(model, assignment, evidence=None, stop=None):
 
 
 def _mn():
-    return mex.ABC_conin().pgm
+    return mex.ABC().pgm
 
 
 def _mn_sparse():
@@ -119,11 +119,11 @@ def _mn_sparse():
 
 
 def _bn():
-    return bex.cancer1_BN_conin().pgm
+    return bex.cancer1_BN().pgm
 
 
 def _dbn():
-    return dex.simple1_DDBN_conin().pgm
+    return dex.simple1_DDBN().pgm
 
 
 def _hmm():
@@ -153,11 +153,11 @@ def _cmn():
 
 
 def _cbn():
-    return bex.cancer1_BN_constrained_oracle_conin().pgm
+    return bex.cancer1_BN_constrained_oracle().pgm
 
 
 def _cdbn():
-    return dex.simple1_DDBN_constrained_oracle_conin().pgm
+    return dex.simple1_DDBN_constrained_oracle().pgm
 
 
 def _chmm():
@@ -253,9 +253,9 @@ def test_constrained_matches_brute_force(model, assignment, evidence, stop):
 @pytest.mark.parametrize(
     "example,assignment,evidence,stop",
     [
-        (bex.cancer1_BN_constrained_smoek_conin, {"Xray": 1}, None, None),
-        (bex.cancer1_BN_constrained_smoek_conin, {"Cancer": 1}, {"Xray": 0}, None),
-        (dex.simple1_DDBN_constrained_smoek_conin, {("A", 1): 1}, None, 1),
+        (bex.cancer1_BN_constrained_smoek, {"Xray": 1}, None, None),
+        (bex.cancer1_BN_constrained_smoek, {"Cancer": 1}, {"Xray": 0}, None),
+        (dex.simple1_DDBN_constrained_smoek, {("A", 1): 1}, None, 1),
     ],
     ids=["bn", "bn-evidence", "dbn"],
 )
@@ -331,7 +331,7 @@ def test_conditional_is_joint_minus_marginal(model, assignment, evidence):
 def test_under_constraints_is_joint_minus_constraint_probability():
     """``log P(x | C) = log P(x, C) - log P(C)``, from queries on the unconstrained model.
 
-    The constraint of ``cancer1_BN_constrained_oracle_conin`` is ``Dyspnoea != Xray``.
+    The constraint of ``cancer1_BN_constrained_oracle`` is ``Dyspnoea != Xray``.
     """
     cmodel = _cbn()
     bn = cmodel.model
@@ -461,9 +461,9 @@ def test_unsupported_model_type_raises_type_error(model):
 @pytest.mark.parametrize(
     "example",
     [
-        lambda: bex.cancer1_BN_constrained_pyomo_conin().pgm,
-        lambda: bex.cancer1_BN_constrained_toulbar2_conin().pgm,
-        lambda: dex.simple1_DDBN_constrained_pyomo_conin().pgm,
+        lambda: bex.cancer1_BN_constrained_pyomo().pgm,
+        lambda: bex.cancer1_BN_constrained_toulbar2().pgm,
+        lambda: dex.simple1_DDBN_constrained_pyomo().pgm,
         hex_.create_chmm1_oracle,
         hex_.create_chmm1_pyomo,
         lambda: hex_.create_chmm1_recursive(),

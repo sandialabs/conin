@@ -44,7 +44,7 @@ GUROBI_QUIET = {"OutputFlag": 0}
 
 
 def test_omit_c5_model():
-    pgm = examples.ABC_conin().pgm
+    pgm = examples.ABC().pgm
     repn = ConstrainedGraphicalModel(pgm).representation("pyomo")
     full = repn.create_model()
     small = repn.create_model(omit_c5=True)
@@ -59,9 +59,7 @@ def test_omit_c5_model():
 
 @skipif_gurobi_not_available
 @pytest.mark.parametrize("user_cuts", [False, True])
-@pytest.mark.parametrize(
-    "name", ["example6_conin", "ABC_conin", "ABC2_conin", "ABC_constrained_pyomo_conin"]
-)
+@pytest.mark.parametrize("name", ["example6", "ABC", "ABC2", "ABC_constrained_pyomo"])
 def test_examples_gurobi_cut_generation(name, user_cuts):
     example = getattr(examples, name)()
 
@@ -92,7 +90,7 @@ def test_examples_gurobi_cut_generation(name, user_cuts):
 
 @skipif_gurobi_not_available
 def test_ABC_evidence_gurobi_cut_generation():
-    example = examples.ABC_conin()
+    example = examples.ABC()
     results = map_query(
         example.pgm,
         method="integer_program",
@@ -133,7 +131,7 @@ def test_omit_c5_fallback():
     The c5 constraints are added to the model for solvers that do not
     support cut generation.
     """
-    example = examples.ABC_conin()
+    example = examples.ABC()
     with pytest.raises(
         NotImplementedError,
         match=r"The c5 constraints were omitted, but cut generation is not supported for solver=",
@@ -191,7 +189,7 @@ def fake_gurobipy(monkeypatch):
 
 
 def _abc_model_without_c5():
-    pgm = examples.ABC_conin().pgm
+    pgm = examples.ABC().pgm
     return (
         ConstrainedGraphicalModel(pgm)
         .representation("pyomo")

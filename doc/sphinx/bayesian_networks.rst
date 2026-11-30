@@ -33,7 +33,7 @@ normalized into dictionaries keyed by the model's states.
 Bayesian networks
 -----------------
 
-The ``simple1_BN_conin`` example is a good starting point because it has only
+The ``simple1_BN`` example is a good starting point because it has only
 two nodes and one conditional dependency.
 
 .. testcode::
@@ -52,7 +52,7 @@ two nodes and one conditional dependency.
        cpds=[cpd_a, cpd_b],
    )
 
-A larger example is ``cancer1_BN_conin``, which uses explicit state names and a
+A larger example is ``cancer1_BN``, which uses explicit state names and a
 node with two parents:
 
 .. testcode::
@@ -114,16 +114,16 @@ backend.
 Pyomo constraints
 ^^^^^^^^^^^^^^^^^
 
-``cancer1_BN_constrained_pyomo_conin`` prevents ``Dyspnoea`` and ``Xray`` from
+``cancer1_BN_constrained_pyomo`` prevents ``Dyspnoea`` and ``Xray`` from
 choosing the same state:
 
 .. testcode::
 
    import pyomo.environ as pyo
    from conin import pyomo_constraint_fn, ConstrainedGraphicalModel
-   from conin.examples.bayesian_network import cancer1_BN_conin
+   from conin.examples.bayesian_network import cancer1_BN
 
-   base = cancer1_BN_conin().pgm
+   base = cancer1_BN().pgm
 
    @pyomo_constraint_fn()
    def constraints(model):
@@ -136,15 +136,15 @@ choosing the same state:
 Toulbar2 constraints
 ^^^^^^^^^^^^^^^^^^^^
 
-``cancer1_BN_constrained_toulbar2_conin`` uses the Toulbar2 linear-constraint
+``cancer1_BN_constrained_toulbar2`` uses the Toulbar2 linear-constraint
 interface:
 
 .. testcode::
 
    from conin import toulbar2_constraint_fn, ConstrainedGraphicalModel
-   from conin.examples.bayesian_network import cancer1_BN_conin
+   from conin.examples.bayesian_network import cancer1_BN
 
-   base = cancer1_BN_conin().pgm
+   base = cancer1_BN().pgm
 
    @toulbar2_constraint_fn()
    def constraints(model):
@@ -164,15 +164,15 @@ interface:
 Oracle constraints with node scoping
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``cancer1_BN_constrained_oracle_conin`` creates a binary constraint as an
+``cancer1_BN_constrained_oracle`` creates a binary constraint as an
 auxiliary CPD:
 
 .. testcode::
 
    from conin import oracle_constraint_fn, ConstrainedGraphicalModel
-   from conin.examples.bayesian_network import cancer1_BN_conin
+   from conin.examples.bayesian_network import cancer1_BN
 
-   base = cancer1_BN_conin().pgm
+   base = cancer1_BN().pgm
 
    @oracle_constraint_fn(nodes=["Dyspnoea", "Xray"])
    def constraints(states):
@@ -199,4 +199,4 @@ Notes
   network that exists is valid.
 - See :doc:`model_conversion_io` for converting Bayesian networks to Markov
   networks and saving/loading UAI files.
-- For introductory work, ``simple1_BN_conin`` is the easiest example to adapt.
+- For introductory work, ``simple1_BN`` is the easiest example to adapt.

@@ -292,7 +292,7 @@ def map_query(
 
     >>> import conin.examples.markov_network
     >>> from conin.algorithms.inference import map_query
-    >>> example = conin.examples.markov_network.ABC_conin()
+    >>> example = conin.examples.markov_network.ABC()
     >>> results = map_query(example.pgm, method="integer_program", solver="glpk")  # doctest: +SKIP
 
     Dynamic model (Hidden Markov model):

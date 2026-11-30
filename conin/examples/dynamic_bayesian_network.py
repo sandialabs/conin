@@ -20,7 +20,7 @@ from conin.util import MPESolution
 #
 
 
-def simple0_DDBN_conin(debug=False):
+def simple0_DDBN(debug=False):
     t = TimeIndex()
     z_start_cpd = DiscreteCPD(node=("Z", 0), values=[0.5, 0.5])
     z_trans_cpd = DiscreteCPD(
@@ -44,7 +44,7 @@ def simple0_DDBN_conin(debug=False):
 #
 
 
-def simple1_DDBN_conin(debug=False):
+def simple1_DDBN(debug=False):
     t = TimeIndex()
 
     cpd_start_A = DiscreteCPD(node=("A", 0), values=[0.9, 0.1])
@@ -82,8 +82,8 @@ def simple1_DDBN_conin(debug=False):
     )
 
 
-def simple1_DDBN_constrained_pyomo_conin(debug=False):
-    pgm = simple1_DDBN_conin(debug=debug).pgm
+def simple1_DDBN_constrained_pyomo(debug=False):
+    pgm = simple1_DDBN(debug=debug).pgm
 
     @pyomo_constraint_fn()
     def constraints(model):
@@ -106,8 +106,8 @@ def simple1_DDBN_constrained_pyomo_conin(debug=False):
     )
 
 
-def simple1_DDBN_constrained_smoek_conin(debug=False):
-    pgm = simple1_DDBN_conin(debug=debug).pgm
+def simple1_DDBN_constrained_smoek(debug=False):
+    pgm = simple1_DDBN(debug=debug).pgm
 
     @smoek_constraint_fn()
     def constraints(model):
@@ -131,8 +131,8 @@ def simple1_DDBN_constrained_smoek_conin(debug=False):
     )
 
 
-def simple1_DDBN_constrained_oracle_conin(debug=False):
-    pgm = simple1_DDBN_conin(debug=debug).pgm
+def simple1_DDBN_constrained_oracle(debug=False):
+    pgm = simple1_DDBN(debug=debug).pgm
 
     def nodes(data):
         for t in data.T:
@@ -158,8 +158,8 @@ def simple1_DDBN_constrained_oracle_conin(debug=False):
     )
 
 
-def simple1_DDBN_constrained_toulbar2_conin(debug=False):
-    pgm = simple1_DDBN_conin(debug=debug).pgm
+def simple1_DDBN_constrained_toulbar2(debug=False):
+    pgm = simple1_DDBN(debug=debug).pgm
 
     @toulbar2_constraint_fn()
     def constraints(M):
@@ -213,7 +213,7 @@ q_weather_A = {
 }
 
 
-def weather_conin(debug=False):
+def weather(debug=False):
     """
     A DDBN example: a 2-TBN of the weather.
 
@@ -358,8 +358,8 @@ q_weather_A_constrained = {
 }
 
 
-def weather_constrained_pyomo_conin(debug=False):
-    pgm = weather_conin(debug).pgm
+def weather_constrained_pyomo(debug=False):
+    pgm = weather(debug).pgm
 
     @pyomo_constraint_fn()
     def constraints(model, data):
@@ -374,8 +374,8 @@ def weather_constrained_pyomo_conin(debug=False):
     )
 
 
-def weather_constrained_smoek_conin(debug=False):
-    pgm = weather_conin(debug).pgm
+def weather_constrained_smoek(debug=False):
+    pgm = weather(debug).pgm
 
     @smoek_constraint_fn()
     def constraints(model, data):
@@ -388,8 +388,8 @@ def weather_constrained_smoek_conin(debug=False):
     )
 
 
-def weather_constrained_oracle_conin(debug=False):
-    pgm = weather_conin(debug).pgm
+def weather_constrained_oracle(debug=False):
+    pgm = weather(debug).pgm
 
     def nodes(data):
         for t in data.T:
@@ -409,8 +409,8 @@ def weather_constrained_oracle_conin(debug=False):
     )
 
 
-def weather_constrained_toulbar2_conin(debug=False):
-    pgm = weather_conin(debug).pgm
+def weather_constrained_toulbar2(debug=False):
+    pgm = weather(debug).pgm
 
     @toulbar2_constraint_fn()
     def constraints(M, data):

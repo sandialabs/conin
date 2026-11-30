@@ -27,7 +27,7 @@ def _states(results):
 
 
 def test_mn_solution():
-    example = mex.ABC_conin()
+    example = mex.ABC()
     results = _ve(example.pgm)
     assert _states(results) == example.solutions[0].states
     assert "solvetime" in results
@@ -36,7 +36,7 @@ def test_mn_solution():
 
 def test_mn_partial_query_and_evidence_in_the_solution():
     results = _ve(
-        mex.ABC_conin().pgm,
+        mex.ABC().pgm,
         variables=["A"],
         evidence={"B": 0},
         solution_with_evidence=True,
@@ -45,19 +45,19 @@ def test_mn_partial_query_and_evidence_in_the_solution():
 
 
 def test_bn_solution():
-    example = bex.cancer1_BN_constrained_oracle_conin()
+    example = bex.cancer1_BN_constrained_oracle()
     assert _states(_ve(example.pgm)) == example.solutions[0].states
 
 
 def test_unknown_options_raise():
     # They used to be ignored, so a misspelt option had no effect.
     with pytest.raises(TypeError, match="Unexpected options .*: solver"):
-        _ve(mex.ABC_conin().pgm, solver="glpk")
+        _ve(mex.ABC().pgm, solver="glpk")
 
 
 def test_mn_writes_the_factor_model(tmp_path):
     filename = tmp_path / "model.uai"
-    _ve(mex.ABC_constrained_oracle_conin().pgm, write_uai_file=str(filename))
+    _ve(mex.ABC_constrained_oracle().pgm, write_uai_file=str(filename))
     assert filename.read_text().startswith("MARKOV")
 
 
@@ -67,7 +67,7 @@ def test_mn_writes_the_factor_model(tmp_path):
 
 
 def test_dbn_stop_none_means_one():
-    example = dex.simple1_DDBN_constrained_oracle_conin()
+    example = dex.simple1_DDBN_constrained_oracle()
     results = _ve(example.pgm, stop=None)
     assert _states(results) == example.solutions[0].states
     assert _states(results) == _states(_ve(example.pgm, stop=1))
@@ -137,11 +137,11 @@ def test_mn_constraint_over_one_node(index):
     from conin.constrained_models import ConstrainedGraphicalModel
 
     constraint = _one_node_constraints()[index]
-    cmodel = ConstrainedGraphicalModel(mex.ABC_conin().pgm, constraint)
+    cmodel = ConstrainedGraphicalModel(mex.ABC().pgm, constraint)
     states = map_query(cmodel, method="variable_elimination").solution.states
     assert is_feasible(cmodel, {k: states[k] for k in ("A", "B", "C")})
     # The unconstrained MAP state of A is 2
-    assert mex.ABC_conin().solutions[0].states["A"] == 2 and states["A"] != 2
+    assert mex.ABC().solutions[0].states["A"] == 2 and states["A"] != 2
 
 
 def _hmm_never_x_at_time_1():

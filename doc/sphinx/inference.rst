@@ -11,7 +11,7 @@ See :doc:`backends` for backend-specific installation and solver requirements.
 Markov network inference
 ------------------------
 
-The ``ABC_conin`` example from ``conin.examples.markov_network`` is a compact
+The ``ABC`` example from ``conin.examples.markov_network`` is a compact
 Markov network with three variables and pairwise interactions.
 
 .. testcode::
@@ -19,9 +19,9 @@ Markov network with three variables and pairwise interactions.
 
    from conin.config import default_mip_solver
    from conin import map_query
-   from conin.examples.markov_network import ABC_conin
+   from conin.examples.markov_network import ABC
 
-   example = ABC_conin()
+   example = ABC()
    pgm = example.pgm
 
    cfn_results = map_query(pgm, method="toulbar2")

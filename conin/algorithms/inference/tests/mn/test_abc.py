@@ -38,12 +38,12 @@ skipif_toulbar2_not_available = pytest.mark.skipif(
 
 
 @skipif_no_mip_solvers
-def test2_ABC_conin_mip():
+def test2_ABC_mip():
     """
-    Testing ABC using the conin repn with Pyomo MIP solvers
+    Testing ABC with Pyomo MIP solvers
     Specifying evidence.
     """
-    example = examples.ABC_conin()
+    example = examples.ABC()
     evidence = {"B": 0}
 
     # Results without evidence values
@@ -66,12 +66,12 @@ def test2_ABC_conin_mip():
 
 
 @skipif_no_mip_solvers
-def test_ABC_constrained_pyomo_conin_mip():
+def test_ABC_constrained_pyomo_mip():
     """
-    Testing ABC using the conin repn with Pyomo MIP solvers
+    Testing ABC with Pyomo MIP solvers
     Constrain the inference to ensure that all variables have different values.
     """
-    example = examples.ABC_constrained_pyomo_conin()
+    example = examples.ABC_constrained_pyomo()
 
     # without evidence
     q = example.solutions[0].states
@@ -95,12 +95,12 @@ def test_ABC_constrained_pyomo_conin_mip():
 
 
 @skipif_toulbar2_not_available
-def test2_ABC_conin_toulbar2():
+def test2_ABC_toulbar2():
     """
-    Testing ABC using the conin repn with toulbar2 solver
+    Testing ABC with toulbar2 solver
     Specifying evidence.
     """
-    example = examples.ABC_conin()
+    example = examples.ABC()
     q = example.solutions[0].states
     evidence = {"B": 0}
 
@@ -125,12 +125,12 @@ def test2_ABC_conin_toulbar2():
 
 
 @skipif_toulbar2_not_available
-def test_ABC_constrained_toulbar2_conin():
+def test_ABC_constrained_toulbar2():
     """
-    Testing ABC using the conin repn with toulbar2 solver
+    Testing ABC with toulbar2 solver
     Constrain the inference to ensure that all variables have different values.
     """
-    example = examples.ABC_constrained_toulbar2_conin()
+    example = examples.ABC_constrained_toulbar2()
 
     # without evidence
     q = example.solutions[0].states
@@ -159,8 +159,8 @@ def test_ABC_constrained_toulbar2_conin():
 
 @skipif_no_mip_solvers
 @skipif_ortopas_not_available
-def test_ABC_conin_topas_balas_ask_1_solution():
-    example = examples.ABC_conin()
+def test_ABC_topas_balas_ask_1_solution():
+    example = examples.ABC()
     q = example.solutions[0].states
 
     solver_options = dict(
@@ -185,8 +185,8 @@ def test_ABC_conin_topas_balas_ask_1_solution():
 
 @skipif_gurobi_not_available
 @skipif_ortopas_not_available
-def test_ABC_conin_topas_gurobi_ask_1_solution():
-    example = examples.ABC_conin()
+def test_ABC_topas_gurobi_ask_1_solution():
+    example = examples.ABC()
     q = example.solutions[0].states
 
     solver_options = dict(
@@ -210,8 +210,8 @@ def test_ABC_conin_topas_gurobi_ask_1_solution():
 
 @skipif_no_mip_solvers
 @skipif_ortopas_not_available
-def test_ABC2_conin_topas_balas_ask_2_solution():
-    example = examples.ABC2_conin()
+def test_ABC2_topas_balas_ask_2_solution():
+    example = examples.ABC2()
     q = example.solutions[0].states
 
     solver_options = dict(
@@ -238,8 +238,8 @@ def test_ABC2_conin_topas_balas_ask_2_solution():
 
 @skipif_gurobi_not_available
 @skipif_ortopas_not_available
-def test_ABC2_conin_topas_gurobi_ask_2_solution():
-    example = examples.ABC2_conin()
+def test_ABC2_topas_gurobi_ask_2_solution():
+    example = examples.ABC2()
     solver_options = dict(
         num_solutions=2,
         rel_opt_gap=None,
@@ -263,8 +263,8 @@ def test_ABC2_conin_topas_gurobi_ask_2_solution():
 
 @skipif_gurobi_not_available
 @skipif_ortopas_not_available
-def test_ABC2_conin_topas_gurobi_ask_2_with_opt_gap_solution():
-    example = examples.ABC2_conin()
+def test_ABC2_topas_gurobi_ask_2_with_opt_gap_solution():
+    example = examples.ABC2()
     solver_options = dict(
         num_solutions=2,
         rel_opt_gap=None,
@@ -287,8 +287,8 @@ def test_ABC2_conin_topas_gurobi_ask_2_with_opt_gap_solution():
 
 @skipif_ortopas_not_available
 @skipif_no_mip_solvers
-def test_ABC_constrained_pyomo_conin_topas_balas_ask_1_solution():
-    example = examples.ABC2_constrained_pyomo_conin()
+def test_ABC_constrained_pyomo_topas_balas_ask_1_solution():
+    example = examples.ABC2_constrained_pyomo()
     solver_options = dict(
         num_solutions=1,
         rel_opt_gap=None,
@@ -311,8 +311,8 @@ def test_ABC_constrained_pyomo_conin_topas_balas_ask_1_solution():
 
 @skipif_gurobi_not_available
 @skipif_ortopas_not_available
-def test_ABC2_constrained_pyomo_conin_topas_balas_ask_2_solution():
-    example = examples.ABC2_constrained_pyomo_conin()
+def test_ABC2_constrained_pyomo_topas_balas_ask_2_solution():
+    example = examples.ABC2_constrained_pyomo()
     solver_options = dict(
         num_solutions=2,
         rel_opt_gap=None,
@@ -336,8 +336,8 @@ def test_ABC2_constrained_pyomo_conin_topas_balas_ask_2_solution():
 
 @skipif_gurobi_not_available
 @skipif_ortopas_not_available
-def test_ABC2_constrained_pyomo_conin_topas_gurobi_ask_1_solution():
-    example = examples.ABC2_constrained_pyomo_conin()
+def test_ABC2_constrained_pyomo_topas_gurobi_ask_1_solution():
+    example = examples.ABC2_constrained_pyomo()
     solver_options = dict(
         num_solutions=1,
         rel_opt_gap=None,
@@ -360,8 +360,8 @@ def test_ABC2_constrained_pyomo_conin_topas_gurobi_ask_1_solution():
 
 @skipif_gurobi_not_available
 @skipif_ortopas_not_available
-def test_ABC2_constrained_pyomo_conin_topas_gurobi_ask_2_solution():
-    example = examples.ABC2_constrained_pyomo_conin()
+def test_ABC2_constrained_pyomo_topas_gurobi_ask_2_solution():
+    example = examples.ABC2_constrained_pyomo()
     solver_options = dict(
         num_solutions=2,
         rel_opt_gap=None,

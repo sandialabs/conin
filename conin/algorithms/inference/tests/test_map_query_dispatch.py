@@ -64,9 +64,9 @@ OBSERVED = ["o0", "o0", "o1", "o0", "o0"]
 
 def _cmodel(kind):
     return {
-        "mn": lambda: ConstrainedGraphicalModel(mex.ABC_conin().pgm),
-        "bn": lambda: ConstrainedGraphicalModel(bex.cancer1_BN_conin().pgm),
-        "dbn": lambda: ConstrainedGraphicalModel(dex.simple1_DDBN_conin().pgm),
+        "mn": lambda: ConstrainedGraphicalModel(mex.ABC().pgm),
+        "bn": lambda: ConstrainedGraphicalModel(bex.cancer1_BN().pgm),
+        "dbn": lambda: ConstrainedGraphicalModel(dex.simple1_DDBN().pgm),
         "hmm": lambda: ConstrainedGraphicalModel(hex_.create_hmm1()),
     }[kind]()
 
@@ -79,9 +79,9 @@ def _cmodel(kind):
 @pytest.mark.parametrize(
     "model",
     [
-        lambda: mex.ABC_conin().pgm,
-        lambda: bex.cancer1_BN_conin().pgm,
-        lambda: dex.simple1_DDBN_conin().pgm,
+        lambda: mex.ABC().pgm,
+        lambda: bex.cancer1_BN().pgm,
+        lambda: dex.simple1_DDBN().pgm,
         hex_.create_hmm1,
     ],
     ids=["mn", "bn", "dbn", "hmm"],
@@ -368,9 +368,9 @@ def test_recursive_overload_is_recursive_a_star():
 @pytest.mark.parametrize(
     "model",
     [
-        lambda: mex.ABC_conin().pgm,
-        lambda: bex.cancer1_BN_conin().pgm,
-        lambda: dex.simple1_DDBN_conin().pgm,
+        lambda: mex.ABC().pgm,
+        lambda: bex.cancer1_BN().pgm,
+        lambda: dex.simple1_DDBN().pgm,
     ],
     ids=["mn", "bn", "dbn"],
 )
@@ -398,7 +398,7 @@ def test_unsupported_constraint_family_raises_invalid_input(method, cmodel):
 def test_network_flow_on_a_markov_network_raises_invalid_input():
     with pytest.raises(InvalidInputError, match="'pyomo_network_flow'"):
         map_query(
-            mex.ABC_conin().pgm,
+            mex.ABC().pgm,
             method="integer_program",
             ip_formulation="network_flow",
         )
@@ -408,7 +408,7 @@ def test_network_flow_on_a_markov_network_raises_invalid_input():
 def test_ip_formulation_markov_network_is_accepted_for_every_model():
     # ip_formulation used to reach the solver (TypeError) on MN/BN/DBN.
     results = map_query(
-        mex.ABC_conin().pgm,
+        mex.ABC().pgm,
         method="integer_program",
         ip_formulation="markov_network",
         solver=default_mip_solver,
@@ -599,7 +599,7 @@ def test_network_flow_with_constraints_uses_the_ip_path():
 )
 def test_dbn_stop_defaults_to_one(method, solver):
     # integer_program and toulbar2 raised TypeError for stop=None.
-    dbn = dex.simple1_DDBN_conin().pgm
+    dbn = dex.simple1_DDBN().pgm
     results = map_query(dbn, method=method, **solver)
     explicit = map_query(dbn, method=method, stop=1, **solver)
     assert results.solution.states == explicit.solution.states
@@ -639,7 +639,7 @@ def test_hmm_with_one_observation(method, solver, observation, dict_evidence):
     [p for p in _hmm_method_params() if p.values[0] not in ("viterbi", "a_star")],
 )
 def test_dbn_with_one_time_step(method, solver):
-    dbn = dex.simple1_DDBN_conin().pgm
+    dbn = dex.simple1_DDBN().pgm
     results = map_query(dbn, method=method, stop=0, **solver)
     assert sorted(results.solution.states) == [("A", 0), ("B", 0)]
     # P(A0 = 0) = 0.9, P(B0 = 1 | A0 = 0) = 0.8

@@ -98,7 +98,7 @@ def random_markov_network(seed=0, N=10, M=15, k=3, max_vars=3, density=1.0):
 #
 
 
-def example6_conin():
+def example6():
     """
     See Obbens, p.18
 
@@ -122,7 +122,7 @@ def example6_conin():
 #
 
 
-def ABC_conin():
+def ABC():
     """
     Three variables with pair-wise interactions.
 
@@ -147,7 +147,7 @@ def ABC_conin():
     return Munch(pgm=pgm, solutions=[MPESolution(states={"A": 2, "B": 2, "C": 1})])
 
 
-def ABC2_conin():
+def ABC2():
     """
     Unconstrained AOS example for three variables with pair-wise interactions.
 
@@ -179,7 +179,7 @@ def ABC2_conin():
     )
 
 
-def ABC_constrained_pyomo_conin():
+def ABC_constrained_pyomo():
     """
     Three variables with pair-wise interactions.
 
@@ -188,7 +188,7 @@ def ABC_constrained_pyomo_conin():
 
     The constrained MPE solution is A:0, B:2, C:1.
     """
-    pgm = ABC_conin()
+    pgm = ABC()
 
     @pyomo_constraint_fn()
     def constraint_fn(model):
@@ -200,10 +200,10 @@ def ABC_constrained_pyomo_conin():
     return Munch(pgm=cpgm, solutions=[MPESolution(states={"A": 0, "B": 2, "C": 1})])
 
 
-def ABC2_constrained_pyomo_conin():
+def ABC2_constrained_pyomo():
     """
     Constrained AOS example for three variables with pair-wise interactions.
-    Based off ABC2_conin.
+    Based off ABC2.
     We add a constraint that excludes variable assignments to values that are equal.
 
     The edge interactions have equal weights, so the MPE solution is defined by the weights for the
@@ -213,7 +213,7 @@ def ABC2_constrained_pyomo_conin():
     Second best is A:1, B:2, C:0
     """
 
-    pgm = ABC2_conin()
+    pgm = ABC2()
 
     @pyomo_constraint_fn()
     def constraint_fn(model):
@@ -231,7 +231,7 @@ def ABC2_constrained_pyomo_conin():
     )
 
 
-def ABC_constrained_toulbar2_conin():
+def ABC_constrained_toulbar2():
     """
     Three variables with pair-wise interactions.
 
@@ -240,7 +240,7 @@ def ABC_constrained_toulbar2_conin():
 
     The constrained MPE solution is A:0, B:2, C:1.
     """
-    pgm = ABC_conin()
+    pgm = ABC()
 
     @toulbar2_constraint_fn()
     def constraints(M):
@@ -253,7 +253,7 @@ def ABC_constrained_toulbar2_conin():
     return Munch(pgm=cpgm, solutions=[MPESolution(states={"A": 0, "B": 2, "C": 1})])
 
 
-def ABC_constrained_smoek_conin():
+def ABC_constrained_smoek():
     """
     Three variables with pair-wise interactions.
 
@@ -262,7 +262,7 @@ def ABC_constrained_smoek_conin():
 
     The constrained MPE solution is A:0, B:2, C:1.
     """
-    pgm = ABC_conin()
+    pgm = ABC()
 
     @smoek_constraint_fn()
     def constraint_fn(model):
@@ -274,10 +274,10 @@ def ABC_constrained_smoek_conin():
     return Munch(pgm=cpgm, solutions=[MPESolution(states={"A": 0, "B": 2, "C": 1})])
 
 
-def ABC2_constrained_smoek_conin():
+def ABC2_constrained_smoek():
     """
     Constrained AOS example for three variables with pair-wise interactions.
-    Based off ABC2_conin.
+    Based off ABC2.
     We add a constraint that excludes variable assignments to values that are equal.
 
     The edge interactions have equal weights, so the MPE solution is defined by the weights for the
@@ -287,7 +287,7 @@ def ABC2_constrained_smoek_conin():
     Second best is A:1, B:2, C:0
     """
 
-    pgm = ABC2_conin()
+    pgm = ABC2()
 
     @smoek_constraint_fn()
     def constraint_fn(model):
@@ -305,7 +305,7 @@ def ABC2_constrained_smoek_conin():
     )
 
 
-def ABC_constrained_oracle_conin():
+def ABC_constrained_oracle():
     """
     Three variables with pair-wise interactions.
 
@@ -314,7 +314,7 @@ def ABC_constrained_oracle_conin():
 
     The constrained MPE solution is A:0, B:2, C:1.
     """
-    pgm = ABC_conin()
+    pgm = ABC()
 
     @oracle_constraint_fn(nodes=["A", "B", "C"])
     def constraint_fn(states):
@@ -325,10 +325,10 @@ def ABC_constrained_oracle_conin():
     return Munch(pgm=cpgm, solutions=[MPESolution(states={"A": 0, "B": 2, "C": 1})])
 
 
-def ABC2_constrained_oracle_conin():
+def ABC2_constrained_oracle():
     """
     Constrained AOS example for three variables with pair-wise interactions.
-    Based off ABC2_conin.
+    Based off ABC2.
     We add a constraint that excludes variable assignments to values that are equal.
 
     The edge interactions have equal weights, so the MPE solution is defined by the weights for the
@@ -338,7 +338,7 @@ def ABC2_constrained_oracle_conin():
     Second best is A:1, B:2, C:0
     """
 
-    pgm = ABC2_conin()
+    pgm = ABC2()
 
     @oracle_constraint_fn(nodes=["A", "B", "C"])
     def constraint_fn(states):

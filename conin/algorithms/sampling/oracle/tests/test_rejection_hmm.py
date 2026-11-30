@@ -8,7 +8,7 @@ import conin.examples.hidden_markov_model as hex_
 from conin.algorithms.feasibility import is_feasible
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints import OracleConstraint, pyomo_constraint_fn
-from conin.examples.markov_network import ABC_conin
+from conin.examples.markov_network import ABC
 from conin.exceptions import InvalidInputError
 from conin.algorithms.sampling.oracle import rejection_sample_hidden
 from conin.algorithms.sampling.unconstrained import generate_hidden
@@ -91,7 +91,7 @@ def test_every_drawn_sample_is_checked(monkeypatch, max_failures):
     assert len(drawn) == max_failures + 1
 
 
-@pytest.mark.parametrize("hmm", [ABC_conin().pgm, "hmm", None])
+@pytest.mark.parametrize("hmm", [ABC().pgm, "hmm", None])
 def test_rejects_models_that_are_not_hmms(hmm):
     with pytest.raises(TypeError, match="expects a HiddenMarkovModel"):
         rejection_sample_hidden(hmm, 3)
@@ -99,7 +99,7 @@ def test_rejects_models_that_are_not_hmms(hmm):
 
 def test_rejects_a_constrained_model_of_another_type():
     with pytest.raises(TypeError, match="expects a HiddenMarkovModel"):
-        rejection_sample_hidden(ConstrainedGraphicalModel(ABC_conin().pgm), 3)
+        rejection_sample_hidden(ConstrainedGraphicalModel(ABC().pgm), 3)
 
 
 def test_rejects_constraints_without_an_oracle_representation():

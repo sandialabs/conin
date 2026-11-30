@@ -59,7 +59,7 @@ def test_example6():
     results = solve_pyomo_map_query_model(model, solver=mip_solver)
     assert results.solution.states == {"A": 0, "B": 1}
 
-    pgm = examples.example6_conin().pgm
+    pgm = examples.example6().pgm
     S_, J_, v_, w_ = extract_factor_representation(pgm)
     assert S == S_
     assert J == J_
@@ -204,7 +204,7 @@ def test_ABC():
     results = solve_pyomo_map_query_model(model, solver=mip_solver)
     assert results.solution.states == {"A": 2, "B": 2, "C": 1}
 
-    pgm = examples.ABC_conin().pgm
+    pgm = examples.ABC().pgm
     S_, J_, v_, w_ = extract_factor_representation(pgm)
     assert S == S_
     assert J == J_
@@ -356,7 +356,7 @@ def test_ABC_constrained():
     assert results.solution.states == {"A": 0, "B": 2, "C": 1}
 
     # Double-check that we can extract the right factor representation
-    cpgm = examples.ABC_constrained_pyomo_conin().pgm
+    cpgm = examples.ABC_constrained_pyomo().pgm
     S_, J_, v_, w_ = extract_factor_representation(cpgm.model)
     assert S == S_
     assert J == J_
@@ -426,10 +426,10 @@ def test_tuple_var_index_map():
 
 
 def test_skeleton_mn_of_bn_has_one_factor_per_cpd():
-    from conin.examples.bayesian_network import cancer1_BN_conin
+    from conin.examples.bayesian_network import cancer1_BN
     from conin.representations.pyomo.factor_repn import skeleton_mn_of_bn
 
-    bn = cancer1_BN_conin().pgm
+    bn = cancer1_BN().pgm
     mn = skeleton_mn_of_bn(bn)
     assert mn.states == bn.states
     assert len(mn.factors) == len(bn.cpds)
@@ -441,7 +441,7 @@ def test_skeleton_mn_of_bn_has_one_factor_per_cpd():
 def test_factor_representation_of_mn_matches_the_extracted_one():
     from conin.representations.pyomo.factor_repn import factor_representation_of_mn
 
-    pgm = examples.ABC_conin().pgm
+    pgm = examples.ABC().pgm
     S, J, v, w, var_index_map = factor_representation_of_mn(pgm)
     assert var_index_map is None
     assert (S, J, v, w) == extract_factor_representation(pgm)

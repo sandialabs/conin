@@ -373,7 +373,7 @@ def test_hmm_with_possible_observations_is_unchanged(method, options):
 def _abc_constrained(constraint):
     from conin.constrained_models import ConstrainedGraphicalModel
 
-    return ConstrainedGraphicalModel(mex.ABC_conin().pgm, constraint)
+    return ConstrainedGraphicalModel(mex.ABC().pgm, constraint)
 
 
 def _static_no_solution_cases():
@@ -551,11 +551,11 @@ def test_network_flow_functions_have_the_same_shape():
 
 def _static_cases():
     return {
-        "mn": (mex.ABC_conin().pgm, {}),
-        "mn_evidence": (mex.ABC_conin().pgm, dict(evidence={"A": 0})),
-        "bn": (bex.cancer1_BN_conin().pgm, {}),
-        "bn_evidence": (bex.cancer1_BN_conin().pgm, dict(evidence={"Cancer": 1})),
-        "dbn": (dex.simple1_DDBN_conin().pgm, dict(stop=2)),
+        "mn": (mex.ABC().pgm, {}),
+        "mn_evidence": (mex.ABC().pgm, dict(evidence={"A": 0})),
+        "bn": (bex.cancer1_BN().pgm, {}),
+        "bn_evidence": (bex.cancer1_BN().pgm, dict(evidence={"Cancer": 1})),
+        "dbn": (dex.simple1_DDBN().pgm, dict(stop=2)),
     }
 
 
@@ -604,11 +604,11 @@ def test_constrained_static_score_is_not_renormalised(method, options):
     # (feasible) MAP assignment, the same as log_potential of the
     # constrained model (which is -inf only for an infeasible assignment).
     if method == "variable_elimination":
-        example = bex.cancer1_BN_constrained_oracle_conin()
+        example = bex.cancer1_BN_constrained_oracle()
     elif method == "toulbar2":
-        example = bex.cancer1_BN_constrained_toulbar2_conin()
+        example = bex.cancer1_BN_constrained_toulbar2()
     else:
-        example = bex.cancer1_BN_constrained_pyomo_conin()
+        example = bex.cancer1_BN_constrained_pyomo()
     cmodel = example.pgm
     results = map_query(cmodel, method=method, **options)
     states = results.solution.states
@@ -618,7 +618,7 @@ def test_constrained_static_score_is_not_renormalised(method, options):
 
 
 def test_partial_map_query_has_no_log_potential():
-    pgm = bex.cancer1_BN_conin().pgm
+    pgm = bex.cancer1_BN().pgm
     results = map_query(pgm, method="variable_elimination", variables=["Cancer"])
     _check_shape(results)
     assert set(results.solution.states) == {"Cancer"}
@@ -630,7 +630,7 @@ def test_toulbar2_without_pytoulbar2_raises_import_error(monkeypatch):
 
     monkeypatch.setattr(mod, "pytoulbar2_available", False)
     with pytest.raises(ImportError, match="needs pytoulbar2"):
-        map_query(mex.ABC_conin().pgm, method="toulbar2")
+        map_query(mex.ABC().pgm, method="toulbar2")
 
 
 # ---------------------------------------------------------------------
@@ -652,7 +652,7 @@ def test_map_results_and_map_solution():
 
 
 def test_score_solutions_restricts_to_the_nodes_and_adds_the_evidence():
-    pgm = mex.ABC_conin().pgm
+    pgm = mex.ABC().pgm
     results = map_results(
         [map_solution({"B": 2, "C": 1}), map_solution({"B": 2})], solvetime=0.0
     )
