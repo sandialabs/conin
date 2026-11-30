@@ -13,7 +13,7 @@
 import os.path
 import tempfile
 from fractions import Fraction
-from math import gcd
+from math import ceil, floor, gcd
 from functools import reduce
 
 import munch
@@ -22,10 +22,8 @@ from pyomo.repn import generate_standard_repn
 from pyomo.common.collections import ComponentMap
 from pyomo.common.timing import TicTocTimer
 
-from conin.constraints.smoek.decorators import (
-    build_smoek_model,
-    smoek_variable_error,
-)
+from conin.constraints.smoek.decorators import build_smoek_model
+from conin.exceptions import InvalidInputError
 from conin.io.uai import _uai_text
 from conin.representations.base import Representation, apply_constraints
 from conin.util import try_import, State
@@ -313,8 +311,8 @@ def add_smoek_constraints_to_toulbar2_model(*, pgm, constraints, model, data):
     ImportError
         If smoek is not installed.
     NotImplementedError
-        For a nonlinear constraint, or one that uses a variable that the
-        smoek constraints declare themselves.
+        For a nonlinear constraint, or one that uses a continuous or
+        unbounded variable that the smoek constraints declare themselves.
     """
     smoek_model = build_smoek_model(constraints, data)
 
@@ -353,6 +351,12 @@ def add_toulbar2_constraints(model, pyomo_model):
     This function iterates through all constraints in the Pyomo model and adds
     them to the Toulbar2 model. Only linear constraints are supported.
 
+    A variable in ``pyomo_model.V_to_tb2`` is the toulbar2 term it maps to.
+    Any other variable (one that smoek constraints declare themselves) must
+    be binary or integer with finite bounds: it becomes a new toulbar2
+    variable with the values ``lb..ub`` and no cost, the same one in every
+    constraint that uses it.
+
     Parameters
     ----------
     model : pytoulbar2.CFN
@@ -368,9 +372,10 @@ def add_toulbar2_constraints(model, pyomo_model):
     Raises
     ------
     NotImplementedError
-        If a nonlinear constraint is encountered, or a variable that is not
-        in ``pyomo_model.V_to_tb2`` (a variable that smoek constraints
-        declare themselves).
+        If a nonlinear constraint is encountered, or a continuous or
+        unbounded variable that is not in ``pyomo_model.V_to_tb2``.
+    InvalidInputError
+        For an integer variable without an integer between its bounds.
 
     Notes
     -----
@@ -381,6 +386,9 @@ def add_toulbar2_constraints(model, pyomo_model):
 
     Nonlinear constraints will raise an exception.
     """
+    # The toulbar2 variable of each variable that is not in V_to_tb2
+    new_variables = ComponentMap()
+
     # Iterate through all constraint components in the Pyomo model
     for constraint_component in pyomo_model.component_objects(
         pyo.Constraint, active=True
@@ -424,10 +432,17 @@ def add_toulbar2_constraints(model, pyomo_model):
             coefficients = []
 
             for var, coef in zip(repn.linear_vars, repn.linear_coefs):
-                if var not in pyomo_model.V_to_tb2:
-                    raise smoek_variable_error(var, "the toulbar2 translation")
-                variables.append(pyomo_model.V_to_tb2[var])
-                coefficients.append(float(coef))
+                if var in pyomo_model.V_to_tb2:
+                    variables.append(pyomo_model.V_to_tb2[var])
+                    coefficients.append(float(coef))
+                    continue
+                if var not in new_variables:
+                    new_variables[var] = _add_toulbar2_variable(model, var)
+                # var is the sum of value * [var == value] over its values
+                index, values = new_variables[var]
+                for value in values:
+                    variables.append((index, value, 1))
+                    coefficients.append(float(coef) * value)
 
             constant = float(repn.constant) if repn.constant is not None else 0.0
 
@@ -493,6 +508,40 @@ def add_toulbar2_constraints(model, pyomo_model):
                 )
 
     return model
+
+
+def _add_toulbar2_variable(model, var):
+    """Add a toulbar2 variable for the integer Pyomo variable ``var``.
+
+    Returns its index and its values (``lb..ub``; toulbar2's linear
+    constraints and solutions use the values of a numeric domain).
+
+    Raises
+    ------
+    NotImplementedError
+        If ``var`` is continuous or has an infinite bound.
+    InvalidInputError
+        If no integer lies between its bounds.
+    """
+    if not var.is_integer():
+        problem = "is continuous"
+    elif var.lb is None or var.ub is None:
+        problem = "has no finite bounds"
+    else:
+        values = list(range(ceil(var.lb), floor(var.ub) + 1))
+        if not values:
+            raise InvalidInputError(
+                f"The smoek variable {var.local_name} is integer, but no integer "
+                f"lies between its bounds ({var.lb}, {var.ub})."
+            )
+        return model.AddVariable(f"smoek_{var.local_name}", values), values
+    raise NotImplementedError(
+        f"A smoek constraint uses the variable {var.local_name}, which "
+        f"{problem}; the toulbar2 translation supports only binary and bounded "
+        "integer variables that smoek constraints declare themselves. Use "
+        'map_query(method="integer_program"), or declare it as a binary or '
+        "bounded integer variable."
+    )
 
 
 def _scale_to_integers(coefficients, rhs, max_denominator=10**6):

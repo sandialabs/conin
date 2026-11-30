@@ -737,10 +737,13 @@ Bug fixes
 - variable_elimination works with a factor-oracle or smoek constraint
   over one node (e.g. model.V("A", 0) == 1, or a constraint on one hidden
   state of an HMM); it raised KeyError.
-- Smoek constraints that declare their own variables (e.g.
-  model.y = smoek.binary_variable()) raise NotImplementedError naming the
-  variable with toulbar2, variable_elimination, log_probability_query and
-  is_feasible; they raised KeyError. Only integer_program supports them.
+- Smoek constraints can declare their own variables (e.g.
+  model.y = smoek.binary_variable()). integer_program supports every kind,
+  and toulbar2 binary and bounded integer ones (each becomes a toulbar2
+  variable without cost); toulbar2 raises NotImplementedError naming a
+  continuous or unbounded variable, and variable_elimination,
+  log_probability_query and is_feasible naming any such variable. Before,
+  every method but integer_program raised KeyError.
 - integer_program puts the components of smoek constraints on a block,
   smoek_constraints, of the Pyomo model. Before, a smoek component named like
   one of the model's own (x, y, c1, c2 or the objective o) replaced it, so

@@ -2,7 +2,7 @@ import pyomo.environ as pyo
 from pyomo.core.expr.visitor import identify_variables
 
 from conin.constraints.oracle import oracle_constraint_fn
-from .decorators import build_smoek_model, smoek_variable_error
+from .decorators import build_smoek_model
 from conin.util import try_import, State
 from conin.util.var_wrapper import PyomoVarWrapper
 
@@ -114,10 +114,14 @@ def create_oracle_constraints_from_smoek(*, pgm, constraints, data, name=None):
 
             for var in identify_variables(constraint_data.expr):
                 if var not in node_map:
-                    raise smoek_variable_error(
-                        var,
-                        "the factor-oracle translation (used by variable "
-                        "elimination and is_feasible)",
+                    raise NotImplementedError(
+                        f"A smoek constraint uses the variable {var.local_name}, "
+                        "which the factor-oracle translation (used by variable "
+                        "elimination and is_feasible) does not support. "
+                        'map_query(method="integer_program") supports smoek '
+                        "constraints that declare their own variables, and "
+                        'method="toulbar2" binary and bounded integer ones; '
+                        "otherwise express the constraints with model.V(...) only."
                     )
                 nodes_set.add(node_map[var])
 

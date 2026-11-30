@@ -199,21 +199,3 @@ def build_smoek_model(constraints, data):
         constraint(smoek_model, data)
     smoek_model._update_smoek_components()
     return smoek_model
-
-
-def smoek_variable_error(var, translation):
-    """The error for a variable that smoek constraints declare themselves.
-
-    A smoek constraint function can declare its own variables (for example
-    ``model.y = smoek.binary_variable()``).  Only the Pyomo translation
-    (``method="integer_program"``) supports them; ``translation`` names the
-    translation that found ``var`` (a Pyomo variable that is not a
-    ``model.V(...)``), for the message.
-    """
-    return NotImplementedError(
-        f"A smoek constraint uses the variable {var.local_name}, which "
-        f"{translation} does not support; only "
-        'map_query(method="integer_program") supports smoek constraints that '
-        "declare their own variables. Express the constraints with "
-        "model.V(...) only."
-    )
