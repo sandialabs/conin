@@ -55,11 +55,11 @@ def _branch_weights(ctx, target, b):
 # ======================================================================
 
 
-def sat_prob_torch_mvr_chmm(
+def mvr_satisfaction_probability(
     model,
     observed,
     *,
-    target,
+    target=None,
     time_horizon=None,
     dtype=torch.float64,
     device="cpu",
@@ -83,21 +83,22 @@ def sat_prob_torch_mvr_chmm(
 
     Parameters
     ----------
-    model : ConstrainedHiddenMarkovModel or HiddenMarkovModel
+    model : HiddenMarkovModel or ConstrainedGraphicalModel (of an HMM)
         Hidden Markov model with ``"mvr"`` constraints (a bare HMM has none).
         The MVRs come from its ``"mvr"`` representation.
     observed : list or dict
         Observed sequence in external observed-state labels, either a dense list
         timed by position or a sparse ``{time: label}`` map.
-    target : int or str
+    target : int or str, optional
         Index into the model's constraints (negative allowed) or an MVR ``name``. A
-        name matching no constraint, or more than one, raises.
+        name matching no constraint, or more than one, raises.  May be omitted
+        if the model has a single constraint.
     time_horizon : int, optional
         Number of time steps. Defaults to ``len(observed)`` for a dense list and is
         required for a map.
     dtype : torch.dtype, optional
         Floating dtype for torch tensors. Defaults to ``float64``, as in
-        ``sat_time_torch_mvr_chmm``.
+        ``mvr_satisfaction_time``.
     device : str or torch.device, optional
         Torch device.
     return_log_weights : bool, optional

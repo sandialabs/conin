@@ -9,7 +9,7 @@ the method needs and dispatches on its type, so the same call shape works
 across supported Markov networks, Bayesian networks, dynamic Bayesian
 networks, hidden Markov models, and constrained variants when the selected
 backend supports them. A method that does not support the model type or its
-constraint family raises ``InvalidInputError``.
+constraint families raises ``InvalidInputError``.
 
 .. autofunction:: conin.algorithms.inference.map_query
 
@@ -90,9 +90,9 @@ MVR (torch)
 
 These need torch, which is imported on first use.
 
-.. autofunction:: conin.algorithms.inference.mvr.viterbi.viterbi_torch_mvr_chmm
+.. autofunction:: conin.algorithms.inference.mvr.viterbi.mvr_viterbi
 
-.. autofunction:: conin.algorithms.inference.mvr.marginal_map.marginal_map_torch_mvr_chmm
+.. autofunction:: conin.algorithms.inference.mvr.marginal_map.mvr_marginal_map
 
 The MVR satisfaction probability and first satisfaction time queries are in
 :doc:`api_sampling_learning`.

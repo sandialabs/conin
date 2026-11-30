@@ -6,7 +6,7 @@ import pytest
 
 import conin.examples.hidden_markov_model as tc
 from conin.algorithms.feasibility import is_feasible
-from conin.constrained_models import ConstrainedHiddenMarkovModel
+from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints import OracleConstraint
 from conin.constraints.oracle.library import (
     occurs_at_least_once_in_time_frame_constraint,
@@ -75,7 +75,7 @@ def test_pruning_rejects_the_extended_prefix_not_its_parent():
         func=lambda states: "h0" not in states.values(),
         partial_func=lambda T, states: "h0" not in states.values(),
     )
-    cmodel = ConstrainedHiddenMarkovModel(tc.create_hmm1(), counter.constraint)
+    cmodel = ConstrainedGraphicalModel(tc.create_hmm1(), counter.constraint)
     observed = ["o0"] * 6
     results = a_star(observed=observed, hmm=cmodel)
     assert results.termination_condition == "ok"
@@ -110,7 +110,7 @@ def test_pruning_reduces_the_search_without_changing_the_optimum():
 
 def test_no_solution_within_max_iterations_is_reported():
     # termination_condition says why the search stopped (it was overwritten
-    # with "error: no feasible solutions").
+    # with "infeasible").
     cmodel = tc.create_chmm1_oracle()
     results = a_star(observed=["o0"] * 20, hmm=cmodel, max_iterations=505)
     assert results.solution is None
@@ -126,12 +126,54 @@ def test_max_time_stops_the_search():
     assert results.termination_condition.startswith("max_time: ")
 
 
+def test_max_prefixes_stops_the_search():
+    cmodel = tc.create_chmm1_oracle()
+    results = a_star(observed=["o0"] * 20, hmm=cmodel, max_prefixes=50)
+    assert results.solution is None
+    assert results.termination_condition == "max_prefixes: 51"
+
+
+def test_max_prefixes_through_map_query():
+    from conin.algorithms.inference import map_query
+
+    cmodel = tc.create_chmm1_oracle()
+    results = map_query(cmodel, method="a_star", evidence=["o0"] * 20, max_prefixes=50)
+    assert results.termination_condition == "max_prefixes: 51"
+
+
+def test_a_partial_check_prunes_without_changing_the_result():
+    from conin import oracle_constraint_fn
+
+    hmm = tc.create_chmm1_oracle().model
+    calls = []
+
+    def at_most_two_h1(states):
+        return list(states.values()).count("h1") <= 2
+
+    @oracle_constraint_fn(
+        partial=lambda T, states: calls.append(T) is None and at_most_two_h1(states)
+    )
+    def pruned(states):
+        return at_most_two_h1(states)
+
+    plain = oracle_constraint_fn()(at_most_two_h1)
+    observed = ["o1"] * 8
+    expected = a_star(observed=observed, hmm=ConstrainedGraphicalModel(hmm, plain))
+    results = a_star(observed=observed, hmm=ConstrainedGraphicalModel(hmm, pruned))
+    assert results.solutions == expected.solutions
+    assert calls and set(calls) == {8}
+
+
 def test_limits_that_are_not_reached_do_not_change_the_result():
     cmodel = tc.create_chmm1_oracle()
     observed = ["o0"] * 12
     expected = a_star(observed=observed, hmm=cmodel)
     results = a_star(
-        observed=observed, hmm=cmodel, max_iterations=10**6, max_time=10**6
+        observed=observed,
+        hmm=cmodel,
+        max_iterations=10**6,
+        max_time=10**6,
+        max_prefixes=10**6,
     )
     assert results.solutions == expected.solutions
     assert results.termination_condition == "ok"
@@ -150,7 +192,7 @@ def test_infeasible_model_is_reported():
     results = a_star(observed=["o0"] * 5, hmm=cmodel)
     assert results.solution is None
     assert results.solutions == []
-    assert results.termination_condition == "error: no feasible solutions"
+    assert results.termination_condition == "infeasible"
 
 
 @pytest.mark.parametrize("num_solutions", [1, 3])
@@ -160,13 +202,13 @@ def test_no_solution_is_an_error_for_any_num_solutions(num_solutions):
     cmodel = tc.create_chmm1_oracle()
     results = a_star(observed=["o0"] * 5, hmm=cmodel, num_solutions=num_solutions)
     assert results.solutions == []
-    assert results.termination_condition == "error: no feasible solutions"
+    assert results.termination_condition == "infeasible"
 
 
 def test_fewer_solutions_than_asked_for_are_returned():
     hmm = tc.create_hmm1()
     never_h1 = OracleConstraint(func=lambda states: "h1" not in states.values())
-    cmodel = ConstrainedHiddenMarkovModel(hmm, never_h1)
+    cmodel = ConstrainedGraphicalModel(hmm, never_h1)
     results = a_star(observed=["o0"] * 3, hmm=cmodel, num_solutions=3)
     assert [s.states for s in results.solutions] == [["h0"] * 3]
     assert results.solution == results.solutions[0]
@@ -178,7 +220,7 @@ def test_map_query_a_star_without_a_solution():
 
     results = map_query(tc.create_chmm1_oracle(), method="a_star", evidence=["o0"] * 5)
     assert results.solution is None and results.solutions == []
-    assert results.termination_condition == "error: no feasible solutions"
+    assert results.termination_condition == "infeasible"
 
 
 @pytest.mark.parametrize("T", [11, 12, 13, 14])
@@ -213,7 +255,7 @@ def test_time_frame_constraints_match_brute_force(constraint):
     # these two library constraints rejected completable prefixes (a prefix
     # ending in val, resp. a prefix without val yet), so the fixed pruning
     # would cut the optimum.
-    cmodel = ConstrainedHiddenMarkovModel(tc.create_hmm1(), constraint)
+    cmodel = ConstrainedGraphicalModel(tc.create_hmm1(), constraint)
     observed = ["o0", "o1", "o0", "o0", "o1", "o0"]
     results = a_star(observed=observed, hmm=cmodel, num_solutions=2)
     expected = _brute_force(cmodel, observed, 2)
@@ -239,7 +281,7 @@ def test_a_star_bare_and_empty_constrained_models_agree():
     bare = a_star(observed=observed, hmm=tc.create_hmm1(), num_solutions=3)
     empty = a_star(
         observed=observed,
-        hmm=ConstrainedHiddenMarkovModel(tc.create_hmm1()),
+        hmm=ConstrainedGraphicalModel(tc.create_hmm1()),
         num_solutions=3,
     )
     assert [s.states for s in bare.solutions] == [s.states for s in empty.solutions]

@@ -1,4 +1,5 @@
-from conin.constrained_models import ConstrainedHiddenMarkovModel
+from conin.constrained_models import ConstrainedGraphicalModel
+from conin.graphical_models import HiddenMarkovModel
 from conin.graphical_models.assignments import as_sequence
 from conin.algorithms.inference.hmm_a_star import hmm_a_star
 from conin.algorithms.inference.results import (
@@ -16,6 +17,7 @@ def a_star_(
     num_solutions=1,
     max_iterations=None,
     max_time=None,
+    max_prefixes=None,
     debug=False,
 ):
     """A* search on internal indices, with optional oracle feasibility checks.
@@ -56,6 +58,7 @@ def a_star_(
         num_solutions=num_solutions,
         max_iterations=max_iterations,
         max_time=max_time,
+        max_prefixes=max_prefixes,
         debug=debug,
         **checks,
     )
@@ -74,12 +77,17 @@ def a_star(
     observed : list
         Observed labels: a non-empty list or tuple (or a dict keyed by
         ``0..T-1``); anything else raises ``InvalidInputError``.
-    hmm : HiddenMarkovModel or ConstrainedHiddenMarkovModel
+    hmm : HiddenMarkovModel or ConstrainedGraphicalModel (of an HMM)
         The model. Constraints must have an ``"oracle"`` representation (no
         constraints or ``"oracle"`` constraints); others raise
         ``InvalidInputError``.
     **kwargs
-        ``num_solutions``, ``max_iterations``, ``max_time``, ``debug``.
+        ``num_solutions``, ``max_iterations``, ``max_time``, ``max_prefixes``
+        and ``debug``.  ``max_iterations`` limits the number of prefixes
+        expanded, ``max_time`` the time in seconds, and ``max_prefixes`` the
+        number of prefixes kept in the open set, which bounds the memory the
+        search uses; ``termination_condition`` names the limit that stopped
+        the search (e.g. ``"max_prefixes: 1000001"``).
 
     Returns
     -------
@@ -89,10 +97,11 @@ def a_star(
         ``log_potential`` (``log P(hidden, observed)``) and
         ``solver_objective`` (``None``).  See :mod:`conin.algorithms.inference.results`.
         If no feasible sequence is found (the constraints exclude every
-        sequence, or ``max_iterations``/``max_time`` stops the search first),
+        sequence, or ``max_iterations``, ``max_time`` or ``max_prefixes``
+        stops the search first),
         ``solution`` is ``None`` and ``solutions`` holds what was found.
     """
-    cmodel = ConstrainedHiddenMarkovModel.ensure(hmm)
+    cmodel = ConstrainedGraphicalModel.ensure(hmm, HiddenMarkovModel)
     # Raises InvalidInputError for constraint families without an "oracle"
     # representation (anything other than no constraints/"oracle").
     return _a_star(
@@ -102,7 +111,16 @@ def a_star(
     )
 
 
-def _a_star(oracle, *, observed, **kwargs):
+def _a_star(
+    oracle,
+    *,
+    observed,
+    num_solutions=1,
+    max_iterations=None,
+    max_time=None,
+    max_prefixes=None,
+    debug=False,
+):
     """:func:`a_star` on an ``"oracle"`` representation (external labels)."""
     matvec = oracle.hmm
     hmm = oracle.model
@@ -110,7 +128,16 @@ def _a_star(oracle, *, observed, **kwargs):
         oracle = None
 
     observed_ = [matvec.observable_to_internal[o] for o in observed]
-    ans_ = a_star_(observed=observed_, oracle=oracle, hmm=matvec, **kwargs)
+    ans_ = a_star_(
+        observed=observed_,
+        oracle=oracle,
+        hmm=matvec,
+        num_solutions=num_solutions,
+        max_iterations=max_iterations,
+        max_time=max_time,
+        max_prefixes=max_prefixes,
+        debug=debug,
+    )
 
     # Convert internal indices back to external labels
     solutions = [

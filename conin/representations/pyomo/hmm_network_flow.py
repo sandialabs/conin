@@ -186,20 +186,20 @@ def _create_network_flow_model(D, *, hidden_to_external, x_binary, y_binary):
     # Shortest path constraints
 
     def flow_(m, t, b):
+        # The flow into (t, b) leaves it.  At t = 0 it comes from the source
+        # edge, and at t = Tmax - 1 it goes to the sink edge (both at once
+        # for a single observation).
         if b not in D.states[t]:
             return pyo.Constraint.Skip
-        elif t == 0:
-            return m.y[t, -1, b] == sum(
-                m.y[t + 1, b, a] for a in D.A if (t + 1, b, a) in D.Gt
-            )
-        elif t == D.Tmax - 1:
-            return (
-                sum(m.y[t, a, b] for a in D.A if (t, a, b) in D.Gt) == m.y[t + 1, b, -2]
-            )
+        if t == 0:
+            inflow = m.y[t, -1, b]
         else:
-            return sum(m.y[t, a, b] for a in D.A if (t, a, b) in D.Gt) == sum(
-                m.y[t + 1, b, a] for a in D.A if (t + 1, b, a) in D.Gt
-            )
+            inflow = sum(m.y[t, a, b] for a in D.A if (t, a, b) in D.Gt)
+        if t == D.Tmax - 1:
+            outflow = m.y[t + 1, b, -2]
+        else:
+            outflow = sum(m.y[t + 1, b, a] for a in D.A if (t + 1, b, a) in D.Gt)
+        return inflow == outflow
 
     M.hmm.flow = pyo.Constraint(D.T, D.A, rule=flow_)
 
@@ -236,8 +236,8 @@ class PyomoNetworkFlowHMMRepresentation(Representation):
     hidden_markov_model : HiddenMarkovModel
     constraints : sequence of PyomoConstraint or SmoekConstraint
     data : object, optional
-        Application data.  Each query gets a shallow copy with ``.hmm`` set to
-        the index sets (``data.hmm.T``, ``data.hmm.A``,
+        Application data.  Each query gets a shallow copy with ``.T`` set to
+        the time steps and ``.hmm`` to the other index sets (``data.hmm.A``,
         ``data.hmm.hidden_to_internal``, ...); the user's object is never
         modified.
     x_binary : bool, optional
@@ -286,13 +286,15 @@ class PyomoNetworkFlowHMMRepresentation(Representation):
             The model and the per-query ``data`` passed to the constraints:
             a shallow copy of the application data (see
             :func:`~conin.util.constraint_data.merge_constraint_data`) with
-            ``start=0``, ``stop=Tmax-1`` and ``hmm`` (the index sets,
-            including ``T`` and ``hidden_to_internal``) set.
+            ``start=0``, ``stop=Tmax-1``, ``T`` and ``hmm`` (the other
+            index sets, including ``hidden_to_internal``) set.
         """
         hmm = self.hidden_markov_model
         D = _create_index_sets(hmm=hmm, observed=observed, Tmax=Tmax)
+        index_sets = munch.Munch({k: v for k, v in D.items() if k != "T"})
         data = merge_constraint_data(
-            self._data, munch.Munch(start=0, stop=D.Tmax - 1, hmm=D)
+            self._data,
+            munch.Munch(start=0, stop=D.Tmax - 1, T=D.T, hmm=index_sets),
         )
 
         M = _create_network_flow_model(

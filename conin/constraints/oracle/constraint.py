@@ -1,7 +1,7 @@
 import functools
 import inspect
 
-from conin.constraints.base import Constraint
+from conin.constraints.base import Constraint, decorate
 from conin.exceptions import InvalidInputError
 
 from .factor import FactorOracleConstraint
@@ -102,21 +102,34 @@ def oracle_accepts(constraint, assignment, data):
     return bool(constraint(assignment))
 
 
-def oracle_constraint_fn(*, nodes=None, name=None, same_partial_as_func=None):
+def oracle_constraint_fn(
+    func=None, /, *, nodes=None, name=None, partial=None, same_partial_as_func=None
+):
     """
     Decorator factory that creates an oracle constraint.
 
     Returns an :class:`OracleConstraint` when ``nodes`` is ``None``, and a
-    :class:`~conin.constraints.FactorOracleConstraint` otherwise.
+    :class:`~conin.constraints.FactorOracleConstraint` otherwise.  Use it as
+    ``@oracle_constraint_fn`` or, with arguments,
+    ``@oracle_constraint_fn(nodes=..., partial=...)``.
 
     Parameters
     ----------
+    func : callable, optional
+        The predicate, when the decorator is used without arguments.
     nodes : list or callable, optional
         Node scope for factor materialisation: a list of node names or a
         callable ``nodes(data)`` that yields node names.  See
         :class:`~conin.constraints.FactorOracleConstraint`.
     name : str, optional
         Human-readable constraint name.
+    partial : callable, optional
+        The partial-feasibility check ``partial(T, states) -> bool`` of an
+        HMM oracle: ``states`` maps the time steps of a prefix to hidden
+        states and ``T`` is the length of the full sequence.  It may accept a
+        prefix that cannot be completed, but must not reject one that can;
+        A* search skips the prefixes it rejects.  Not supported together with
+        ``nodes`` or ``same_partial_as_func``.
     same_partial_as_func : bool, optional
         If ``True``, the partial-feasibility check reuses the main predicate.
         Not supported together with ``nodes``.
@@ -124,12 +137,17 @@ def oracle_constraint_fn(*, nodes=None, name=None, same_partial_as_func=None):
     Raises
     ------
     InvalidInputError
-        If ``same_partial_as_func`` is set together with ``nodes``.
+        If ``partial`` or ``same_partial_as_func`` is set together with
+        ``nodes``, or both are set.
     """
-    if nodes is not None and same_partial_as_func:
+    if nodes is not None and (same_partial_as_func or partial is not None):
         raise InvalidInputError(
-            "same_partial_as_func cannot be used with nodes: factor oracle "
-            "constraints have no partial function."
+            "partial and same_partial_as_func cannot be used with nodes: factor "
+            "oracle constraints have no partial function."
+        )
+    if partial is not None and same_partial_as_func:
+        raise InvalidInputError(
+            "Give either partial or same_partial_as_func, not both."
         )
 
     def decorator(func):
@@ -138,7 +156,8 @@ def oracle_constraint_fn(*, nodes=None, name=None, same_partial_as_func=None):
         return OracleConstraint(
             func=func,
             name=name,
+            partial_func=partial,
             same_partial_as_func=same_partial_as_func,
         )
 
-    return decorator
+    return decorate(func, decorator, "oracle_constraint_fn")

@@ -1,28 +1,49 @@
-"""Base class for constrained graphical models."""
+"""The constrained graphical model: a graphical model paired with constraints."""
 
 from conin.constraints.base import Constraint, constraint_families
 from conin.exceptions import InvalidInputError
-from conin.graphical_models.base import register_constrained_class
+from conin.graphical_models.base import GraphicalModel, set_constrained_class
 from conin.representations.base import (
     build_representation,
+    combinable_families,
+    registered_model_type,
+    representation_kinds,
     supported_representations,
 )
+
+
+def pgmpy_hint(model):
+    """A hint for the ``TypeError`` of a pgmpy model (empty for other objects)."""
+    if type(model).__module__.split(".")[0] == "pgmpy":
+        return (
+            " pgmpy models are not accepted: convert them with "
+            "conin.util.pgmpy.convert_pgmpy_to_conin."
+        )
+    return ""
 
 
 class ConstrainedGraphicalModel:
     """An immutable graphical model paired with an immutable tuple of constraints.
 
+    The same class wraps every kind of model (Markov network, Bayesian
+    network, dynamic Bayesian network, hidden Markov model); what a
+    constrained model supports follows from :attr:`model_type`.
+
     Parameters
     ----------
     model : GraphicalModel
-        The unconstrained model. It must be an instance of ``model_type``.
+        The unconstrained model. Some representation builder must be
+        registered for its class or one of its base classes (see
+        :attr:`model_type`).
     constraints : Constraint or iterable of Constraint, optional
         The constraints: a single constraint, or a list, tuple or other
-        iterable of constraints. They must all belong to one constraint family
-        (``type(c).family``), and the family must be supported for
-        ``model_type``: some representation builder must be registered for it
-        (see :func:`conin.representations.supported_representations`).
-        ``None`` is treated as no constraints.
+        iterable of constraints. Each family (``type(c).family``) must be
+        supported for :attr:`model_type`: some representation builder must
+        be registered for it (see
+        :func:`conin.representations.supported_representations`). Constraints
+        of several families can be combined if one representation accepts
+        all of them, e.g. ``"smoek"`` with ``"pyomo"`` for the integer
+        program. ``None`` is treated as no constraints.
     data : object, optional
         Application data passed to the representation builders (e.g. to MVR
         factories or Pyomo constraint functions).
@@ -36,39 +57,31 @@ class ConstrainedGraphicalModel:
     Representations are built by :meth:`representation` on every call (they
     are not cached).
 
-    A subclass that sets ``model_type`` becomes the constrained model class
-    of that model class: bare models are wrapped in it by the queries and by
-    ``model.representation(kind)``.  Only one class can be registered per
-    model class.
+    The queries and ``model.representation(kind)`` wrap bare models in this
+    class with no constraints.
     """
 
-    __slots__ = ("_model", "_constraints", "_family", "_data")
-
-    model_type = None
-    """type: The unconstrained model class this wrapper accepts (set by subclasses)."""
-
-    def __init_subclass__(cls, **kwargs):
-        super().__init_subclass__(**kwargs)
-        if cls.__dict__.get("model_type") is not None:
-            register_constrained_class(cls)
+    __slots__ = ("_model", "_model_type", "_constraints", "_families", "_data")
 
     def __init__(self, model, constraints=(), *, data=None):
-        if self.model_type is None:
+        if not isinstance(model, GraphicalModel):
             raise TypeError(
-                f"{type(self).__name__} does not define model_type; "
-                "instantiate one of the concrete constrained model classes"
+                f"{type(self).__name__} expects a conin graphical model, got "
+                f"{type(model).__name__}.{pgmpy_hint(model)}"
             )
-        if not isinstance(model, self.model_type):
+        model_type = registered_model_type(type(model))
+        if model_type is None:
             raise TypeError(
-                f"{type(self).__name__} expects a {self.model_type.__name__} "
-                f"as its model, got {type(model).__name__}"
+                f"{type(self).__name__}: no representations are registered for "
+                f"{type(model).__name__} or its base classes"
             )
-        constraints = self._normalise_constraints(constraints)
-        family = self._derive_family(constraints)
-
         object.__setattr__(self, "_model", model)
+        object.__setattr__(self, "_model_type", model_type)
+
+        constraints = self._normalise_constraints(constraints)
+        families = self._derive_families(constraints)
         object.__setattr__(self, "_constraints", constraints)
-        object.__setattr__(self, "_family", family)
+        object.__setattr__(self, "_families", families)
         object.__setattr__(self, "_data", data)
 
     # ------------------------------------------------------------------
@@ -100,31 +113,36 @@ class ConstrainedGraphicalModel:
                 )
         return constraints
 
-    def _derive_family(self, constraints):
-        families = constraint_families(constraints)
-        if len(families) > 1:
-            raise InvalidInputError(
-                f"{type(self).__name__}: all constraints must belong to one "
-                f"constraint family, found {sorted(map(str, families))}"
-            )
-        family = next(iter(families)) if families else None
-        if family is not None:
-            # A family is accepted iff some representation builder is registered
-            # for (model_type, family): the registry is the single record of
-            # what is supported.
-            supported = self._supported_families()
+    def _derive_families(self, constraints):
+        families = tuple(sorted(constraint_families(constraints), key=str))
+        # A family is accepted iff some representation builder is registered
+        # for (model_type, family), and several families iff one builder is
+        # registered for all of them: the registry is the single record of
+        # what is supported.
+        supported = self._supported_families()
+        for family in families:
             if family not in supported:
                 raise InvalidInputError(
                     f"{type(self).__name__} does not support constraint family "
                     f"{family!r}; supported families: {supported}"
                 )
-        return family
+        if len(families) > 1 and not representation_kinds(self._model_type, families):
+            combinable = "; ".join(
+                f"{kind!r}: {list(fams)}"
+                for kind, fams in combinable_families(self._model_type).items()
+            )
+            raise InvalidInputError(
+                f"{type(self).__name__}: no representation of "
+                f"{self._model_type.__name__} accepts the constraint families "
+                f"{list(families)} together. Families that can be combined: "
+                f"{combinable or 'none'}."
+            )
+        return families
 
-    @classmethod
-    def _supported_families(cls):
+    def _supported_families(self):
         """The sorted families of the builders registered for ``model_type``."""
         return sorted(
-            {f for _, f in supported_representations(cls.model_type) if f is not None}
+            {f for _, f in supported_representations(self._model_type) if f is not None}
         )
 
     # ------------------------------------------------------------------
@@ -137,14 +155,42 @@ class ConstrainedGraphicalModel:
         return self._model
 
     @property
+    def model_type(self):
+        """type: The model class the representations are registered under.
+
+        The nearest class in ``type(model).__mro__`` that has a registered
+        representation builder, e.g. ``HiddenMarkovModel`` for a subclass of
+        it.
+        """
+        return self._model_type
+
+    @property
+    def nodes(self):
+        """The underlying model's nodes (models that have nodes only)."""
+        return self._model.nodes
+
+    def states_of(self, node):
+        """Return the allowed states for ``node`` in the underlying model."""
+        return self._model.states_of(node)
+
+    @property
     def constraints(self):
         """tuple of Constraint: The constraints (possibly empty)."""
         return self._constraints
 
     @property
     def constraint_family(self):
-        """str or None: The family shared by all constraints (``None`` if there are none)."""
-        return self._family
+        """str or None: The family shared by all constraints.
+
+        ``None`` if there are no constraints or they belong to several
+        families (see :attr:`constraint_families`).
+        """
+        return self._families[0] if len(self._families) == 1 else None
+
+    @property
+    def constraint_families(self):
+        """tuple of str: The sorted families of the constraints (empty if there are none)."""
+        return self._families
 
     @property
     def data(self):
@@ -164,22 +210,40 @@ class ConstrainedGraphicalModel:
         Raises
         ------
         InvalidInputError
-            If no builder is registered for ``(kind, model_type,
-            constraint_family)``. The message lists the supported pairs.
+            If no builder is registered for ``kind``, :attr:`model_type` and
+            all of :attr:`constraint_families`. The message lists the
+            supported pairs.
         """
         return build_representation(self, kind, **structure_params)
 
     @classmethod
-    def ensure(cls, model):
-        """Return ``model`` if it is already a ``cls``, else ``cls(model)``.
+    def ensure(cls, model, model_type=None):
+        """Return ``model`` as a constrained model.
 
-        Lets functions that accept either a bare or a constrained model work
-        on the constrained one. A bare model is wrapped with no constraints.
-        Anything else raises ``TypeError``, as the constructor does.
+        A constrained model is returned as it is, and a bare model is wrapped
+        with no constraints.  Lets functions that accept either a bare or a
+        constrained model work on the constrained one.
+
+        Parameters
+        ----------
+        model : GraphicalModel or ConstrainedGraphicalModel
+            The model.
+        model_type : type, optional
+            If given, the (wrapped) model must be an instance of it, e.g.
+            ``HiddenMarkovModel`` for the HMM-only algorithms.
+
+        Raises
+        ------
+        TypeError
+            If ``model`` is not a supported model, or not a ``model_type``.
         """
-        if isinstance(model, cls):
-            return model
-        return cls(model)
+        cmodel = model if isinstance(model, cls) else cls(model)
+        if model_type is not None and not isinstance(cmodel.model, model_type):
+            raise TypeError(
+                f"Expected a {model_type.__name__} or a constrained "
+                f"{model_type.__name__}, got {_describe(model)}"
+            )
+        return cmodel
 
     def with_constraints(self, constraints):
         """Return a new object with the same model and data and new constraints.
@@ -209,18 +273,35 @@ class ConstrainedGraphicalModel:
         )
 
     def __getstate__(self):
-        return (self._model, self._constraints, self._family, self._data)
+        return (
+            self._model,
+            self._model_type,
+            self._constraints,
+            self._families,
+            self._data,
+        )
 
     def __setstate__(self, state):
-        model, constraints, family, data = state
+        model, model_type, constraints, families, data = state
         object.__setattr__(self, "_model", model)
+        object.__setattr__(self, "_model_type", model_type)
         object.__setattr__(self, "_constraints", constraints)
-        object.__setattr__(self, "_family", family)
+        object.__setattr__(self, "_families", families)
         object.__setattr__(self, "_data", data)
 
     def __repr__(self):
         names = [getattr(c, "name", type(c).__name__) for c in self._constraints]
         return (
             f"{type(self).__name__}(model={type(self._model).__name__}, "
-            f"constraint_family={self._family!r}, constraints={names!r})"
+            f"constraint_families={list(self._families)!r}, constraints={names!r})"
         )
+
+
+def _describe(model):
+    """``HiddenMarkovModel`` or ``ConstrainedGraphicalModel(HiddenMarkovModel)``."""
+    if isinstance(model, ConstrainedGraphicalModel):
+        return f"{type(model).__name__}({type(model.model).__name__})"
+    return type(model).__name__
+
+
+set_constrained_class(ConstrainedGraphicalModel)

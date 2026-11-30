@@ -73,7 +73,10 @@ and a missing optional dependency raises ``ImportError``.
    assert loaded.nodes == ["var0", "var1"]
 
 UAI files encode variables by integer position. When a model is loaded back into
-CONIN, nodes are named ``var0``, ``var1``, and so on.
+CONIN, nodes are named ``var0``, ``var1``, and so on. ``save_model`` numbers the
+variables in ``pgm.nodes`` order, except for a model whose nodes are ``var0`` ...
+``var{n-1}`` (such as a loaded UAI file): there ``var{i}`` is variable ``i``,
+so a UAI file that is loaded and saved again keeps its variable numbers.
 
 BIF Files
 ---------
@@ -129,7 +132,7 @@ Hard linear constraints are also loaded. Toulbar2 stores these as ``knapsack``
 and ``knapsackv`` global cost functions; they are written by pytoulbar2's
 ``AddLinearConstraint``, ``AddSumConstraint`` and
 ``AddGeneralizedLinearConstraint`` methods. When a file contains such
-constraints, ``load_model`` returns a ``ConstrainedDiscreteMarkovNetwork``
+constraints, ``load_model`` returns a ``ConstrainedGraphicalModel``
 whose constraints are Toulbar2 constraints, and the unconstrained model is
 available as its ``model`` attribute:
 
@@ -168,6 +171,9 @@ variable has a value, so nothing is summed out.
   ``"smoek"`` and ``"mvr"`` (HMMs) families are checked with
   ``conin.algorithms.feasibility.is_feasible``;
   ``"pyomo"`` and ``"toulbar2"`` constraints raise ``NotImplementedError``.
+
+pgmpy models are not accepted: convert them with
+``conin.util.pgmpy.convert_pgmpy_to_conin`` first.
 
 ``log_probability_query(model, assignment, *, evidence=None,
 method="variable_elimination", start=0, stop=None)`` computes a marginal or
@@ -226,6 +232,20 @@ evidence (with the constraints) has probability zero.
 ``conin.graphical_models.is_polytree`` accepts CONIN ``DiscreteBayesianNetwork``
 instances and checks whether the underlying undirected graph is singly
 connected.
+
+pgmpy Conversions
+-----------------
+
+``conin.util.pgmpy`` converts models between pgmpy and CONIN when pgmpy is
+installed (see :doc:`backends`):
+
+- ``convert_pgmpy_to_conin`` (Markov networks, Bayesian networks and dynamic
+  Bayesian networks)
+- ``convert_conin_to_pgmpy_bn``
+- ``convert_conin_to_pgmpy_mn``
+
+They import pgmpy when they are called, and raise ``ImportError`` if it is
+not installed.
 
 Reference
 ---------

@@ -45,6 +45,20 @@ File I/O
 The ``convert_pgm`` console script (``conin.io.convert_pgm``) converts model
 files between formats; run ``convert_pgm --help`` for its options.
 
+pgmpy conversion
+----------------
+
+``conin.util.pgmpy`` converts models between pgmpy and CONIN. CONIN's
+algorithms take CONIN models only: convert a pgmpy model with
+``convert_pgmpy_to_conin`` first. It needs pgmpy at call time, not at import
+time.
+
+.. autofunction:: conin.util.pgmpy.convert_pgmpy_to_conin
+
+.. autofunction:: conin.util.pgmpy.convert_conin_to_pgmpy_bn
+
+.. autofunction:: conin.util.pgmpy.convert_conin_to_pgmpy_mn
+
 Exceptions
 ----------
 

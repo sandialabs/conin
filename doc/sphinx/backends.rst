@@ -42,11 +42,12 @@ Optional extras are declared in ``pyproject.toml``:
 
 .. code-block:: shell
 
-   python -m pip install -e .[toulbar2]  # pytoulbar2
-   python -m pip install -e .[torch]     # the MVR algorithms
-   python -m pip install -e .[regex]     # greenery, for mvr_regex
-   python -m pip install -e .[docs]      # Sphinx
-   python -m pip install -e .[test]      # pytest
+   python -m pip install -e '.[pgmpy]'     # pgmpy model conversion
+   python -m pip install -e '.[toulbar2]'  # pytoulbar2
+   python -m pip install -e '.[torch]'     # the MVR algorithms
+   python -m pip install -e '.[regex]'     # greenery, for mvr_regex
+   python -m pip install -e '.[docs]'      # Sphinx
+   python -m pip install -e '.[test]'      # pytest
 
 Pyomo Solvers
 -------------
@@ -110,7 +111,7 @@ Smoek Constraints
 The ``smoek_constraint_fn`` decorator uses ``smoek`` (a base dependency)
 to let users write linear constraints with normal algebraic syntax. For
 example, an HMM constraint can return expressions such as
-``sum(model.V("H", t, "h0") for t in data.hmm.T) <= 12`` instead of mutating a
+``sum(model.V("H", t, "h0") for t in data.T) <= 12`` instead of mutating a
 Pyomo model or Toulbar2 model directly.
 
 Smoek constraints can be used with:
@@ -124,6 +125,22 @@ Smoek constraints can be used with:
 The selected inference method still needs its own backend dependencies, such as
 a Pyomo-supported MIP solver for ``integer_program`` or ``pytoulbar2`` for
 ``toulbar2``.
+
+pgmpy
+-----
+
+``pgmpy`` is optional and can be installed with:
+
+.. code-block:: shell
+
+   python -m pip install -e '.[pgmpy]'
+
+It is needed only by the converters of ``conin.util.pgmpy``
+(``convert_pgmpy_to_conin``, ``convert_conin_to_pgmpy_bn`` and
+``convert_conin_to_pgmpy_mn``), which import it when they are called. CONIN's
+algorithms take CONIN models only; a pgmpy model is converted with
+``convert_pgmpy_to_conin`` first. CONIN reads and writes BIF files itself,
+and its variable elimination does not need pgmpy.
 
 torch (MVR algorithms)
 ----------------------

@@ -30,7 +30,9 @@ LAYERS = [
     {"algorithms.other_queries"},
     {"algorithms.sampling"},
     {"algorithms.learning"},
-    {"examples", "algorithms"},
+    # The pgmpy converters: nothing in CONIN uses them (see
+    # test_nothing_imports_the_pgmpy_converters).
+    {"examples", "algorithms", "algorithms.mvr", "util.pgmpy"},
     # The top-level package re-exports the public API (conin.__all__).
     {"conin"},
 ]
@@ -109,6 +111,8 @@ def _unit(name):
         return "conin"
     if parts[1] == "algorithms" and len(parts) > 2:
         return f"algorithms.{parts[2]}"
+    if parts[1:3] == ["util", "pgmpy"]:
+        return "util.pgmpy"
     return parts[1]
 
 
@@ -136,6 +140,17 @@ def test_imports_follow_the_layers():
             if b < a or (a == b and a in SHARED_LAYERS):
                 continue
             violations.append(f"{name}:{lineno} ({importer}) imports {target}")
+    assert violations == []
+
+
+def test_nothing_imports_the_pgmpy_converters():
+    violations = [
+        f"{name}:{lineno} imports {target}"
+        for name in sorted(MODULES)
+        if _unit(name) != "util.pgmpy"
+        for target, lineno, _ in _imports(name)
+        if _unit(target) == "util.pgmpy"
+    ]
     assert violations == []
 
 

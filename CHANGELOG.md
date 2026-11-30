@@ -21,9 +21,12 @@ Highlights
   each model type accepts.
 - map_query normalises every model (bare or constrained) and dispatches on
   the representation, for every method; new method="mvr_viterbi".
-- Variable elimination is CONIN's own (numpy, in log space).
-- pgmpy support is removed (see I/O and conversion). BIF files are read and
-  written by CONIN's own conin.io.bif.
+- Variable elimination is CONIN's own (numpy, in log space), so
+  map_query(method="variable_elimination") and log_probability_query no
+  longer need pgmpy. BIF files are read and written by CONIN's own
+  conin.io.bif. pgmpy is used only by the model converters of
+  conin.util.pgmpy, which nothing else in CONIN uses; the algorithms take
+  CONIN models only.
 - pandas is no longer a dependency (CONIN did not use it; the MVR notebooks
   print their tables without it). environment.yml and dev_environment.yml
   now install ovld, a required dependency they were missing.
@@ -42,8 +45,9 @@ Highlights
   load_model, save_model and the exceptions, so
   "from conin import HiddenMarkovModel, map_query" works. The docs and
   notebooks import from conin.
-- import conin is several times faster: it no longer imports torch,
-  scikit-learn or pandas, or looks for a MIP solver.
+- import conin is several times faster: it no longer imports pgmpy (and
+  with it torch, scikit-learn and pandas) or looks for a MIP solver. pgmpy
+  is imported the first time a pgmpy converter is called.
 - pgmax, pomegranate and pyagrum support is removed.
 - One error policy for the whole package (see conin.exceptions):
   InvalidInputError, now a ValueError, for invalid argument values;
@@ -58,6 +62,8 @@ Migration table (old -> new)
   conin.dynamic_bayesian_network, conin.hidden_markov_model (models)
                                     -> conin.graphical_models
   Constrained* classes              -> conin.constrained_models
+                                       .ConstrainedGraphicalModel (one class
+                                       for every model type)
   */examples.py                     -> conin.examples.{markov_network,
                                        bayesian_network,
                                        dynamic_bayesian_network,
@@ -73,18 +79,19 @@ Migration table (old -> new)
   conin.constraints.oracle (library: all_diff, citation, ...)
                                     -> conin.constraints.oracle.library
   OracleConstraint(nodes=...)       -> conin.constraints.FactorOracleConstraint
+  data.hmm.T (time steps in the data of HMM constraint functions)
+                                    -> data.T (as for DBNs)
   conin.constraints.factor_oracle   -> conin.constraints.oracle
   hidden_markov_model.mvr, mvr_constraints, mvr_operators, conin.operators,
   mvr_formula                       -> conin.constraints.mvr (base, primitives,
                                        operators, formula)
   CHMM, Oracle_CHMM, MVR_CHMM, PyomoAlgebraic_CHMM, Algebraic_CHMM,
-  initialize_chmm(), chmm.chmm      -> ConstrainedHiddenMarkovModel(hmm,
+  initialize_chmm(), chmm.chmm      -> ConstrainedGraphicalModel(hmm,
                                        constraints, data=...) and
                                        cmodel.representation(kind)
   chmm.chmm.constraints (MVRs)      -> cmodel.representation("mvr").mvrs
   HMM_MatVecRepn, hmm.repn, hmm.initialize(), initialize=True
-                                    -> ConstrainedHiddenMarkovModel(hmm)
-                                       .representation("matvec")
+                                    -> hmm.representation("matvec")
   hmm.generate_hidden(T) etc.       -> conin.algorithms.sampling.unconstrained
                                        .generate_hidden(hmm, T) etc.
   chmm.generate_hidden(T)           -> conin.algorithms.sampling.oracle
@@ -100,18 +107,24 @@ Migration table (old -> new)
   a_star                            -> conin.algorithms.inference.oracle.a_star
   recursive_a_star(hmm_app=...)     -> conin.algorithms.inference.recursive
                                        .recursive_a_star(hmm=...)
-  HMMApplication                    -> ConstrainedHiddenMarkovModel with
+  HMMApplication                    -> ConstrainedGraphicalModel with
                                        RecursiveConstraint or data=...
   supervised_learning, mcem, add_unknowns, convert_to_simulations
                                     -> conin.algorithms.learning
   inference.viterbi_mvr, inference.marginal_map_mvr
                                     -> conin.algorithms.inference.mvr
+                                       (mvr_viterbi, mvr_marginal_map)
   other_queries.sat_prob_mvr, other_queries.sat_time_mvr
                                     -> conin.algorithms.other_queries.mvr
+                                       (mvr_satisfaction_probability,
+                                       mvr_satisfaction_time)
   learning.baum_welch_mvr, learning.generalized_em_mvr
                                     -> conin.algorithms.learning.mvr
+                                       (mvr_baum_welch, mvr_generalized_em,
+                                       mvr_forward_backward)
   sampling.ffbs_mvr, sampling.stopped_sampling_mvr
                                     -> conin.algorithms.sampling.mvr
+                                       (mvr_sample, mvr_stopped_sample)
   hidden_markov_model lp_inference/ip_inference
                                     -> conin.algorithms.inference.pyomo
   inference_pyomo_map_query_{MN,BN,DDBN,HMM}(pgm=m, ...)
@@ -136,8 +149,10 @@ Migration table (old -> new)
   conin.common.load_model/save_model, conin.common.conin.* loaders/savers
                                     -> conin.io (load_model, save_model,
                                        uai, cfn, bif)
-  conin.common.pgmpy (convert_pgmpy_to_conin, MapCPD, is_polytree for
-  pgmpy models), *_pgmpy examples   -> removed
+  conin.common.pgmpy.convert_pgmpy_to_conin
+                                    -> conin.util.pgmpy.convert_pgmpy_to_conin
+  conin.common.pgmpy.MapCPD, is_polytree (pgmpy models), *_pgmpy examples
+                                    -> removed
   log_probability, log_potential    -> conin.algorithms.scoring
   MAP solution keys: hidden         -> states
                      log_likelihood, log_factor_sum
@@ -254,11 +269,19 @@ Models
 
 Constrained models
 
-- Constrained models are immutable and share one constructor,
-  Constrained*(model, constraints=(), *, data=None): no hmm=/pgm= keywords, no
-  constraints setters, no add_constraint, and .constraints is a tuple. Use
-  with_constraints/with_model to derive new ones, and ensure(model) to wrap a
-  bare model.
+- One class, ConstrainedGraphicalModel(model, constraints=(), *, data=None),
+  wraps every model type; ConstrainedDiscreteMarkovNetwork,
+  ConstrainedDiscreteBayesianNetwork,
+  ConstrainedDynamicDiscreteBayesianNetwork and ConstrainedHiddenMarkovModel
+  are removed (no aliases). Its model_type is the model class the
+  representation builders are registered under (the nearest one in
+  type(model).__mro__), and code that depends on the model type checks
+  cmodel.model. A model class without registered builders raises TypeError.
+- Constrained models are immutable: no hmm=/pgm= keywords, no constraints
+  setters, no add_constraint, and .constraints is a tuple. Use
+  with_constraints/with_model to derive new ones, and
+  ConstrainedGraphicalModel.ensure(model) (ensure(model, HiddenMarkovModel)
+  to require an HMM) to wrap a bare model.
 - .model replaces .pgm and .hidden_markov_model (no aliases).
 - Constraints are immutable too, so a constrained model cannot be changed
   through its constraints: assigning or deleting an attribute of any
@@ -273,21 +296,33 @@ Constrained models
   OracleConstraint's default partial function is a module-level function,
   so oracle constraints can be pickled. Constraint subclasses must set their
   attributes in __init__ with self._set(name=value, ...).
-- A single Constraint is accepted. Mixed constraint families, non-Constraint
-  objects, a string and a wrong model type raise InvalidInputError at
-  construction.
+- A single Constraint is accepted. Non-Constraint objects, a string and a
+  wrong model type raise InvalidInputError at construction.
+- Constraints of several families can be combined when one representation
+  accepts all of them: "smoek" with "pyomo" for integer_program (both
+  formulations), with "toulbar2" for toulbar2, and with "factor_oracle" for
+  variable_elimination. The representation applies them family by family.
+  Other combinations raise InvalidInputError at construction, with the
+  combinations that work in the message, and map_query raises
+  InvalidInputError for a method whose representation does not accept the
+  combination. constraint_families is the sorted tuple of the families;
+  is_feasible checks every family of a combination.
 - initialize_chmm(), chmm.chmm, constraint_type and supported_families are
   removed. constraint_family is the constraints' family ("oracle_with_nodes"
-  is now "factor_oracle"). The accepted families come from the representation
+  is now "factor_oracle"), or None without constraints or for a combination
+  of families. The accepted families come from the representation
   registry: MN, BN and DBN accept "pyomo", "toulbar2", "smoek" and
   "factor_oracle" (they now refuse "oracle", "mvr" and "recursive"); HMMs
   also accept "oracle", "recursive" and "mvr".
 - The constrained model's data reaches the constraint functions on every
   backend, as a shallow copy with the backend's fields (T, hmm, start, stop,
   variables, evidence, ...) set. The time fields are the same for every
-  backend and for is_feasible: start, stop and T for a DBN; start, stop and
-  hmm = Munch(T, hidden_to_internal) for an HMM (the variable elimination, oracle and
-  is_feasible data had only T or hmm.T, and network flow no start/stop).
+  backend and for is_feasible: start, stop and T for both DBNs and HMMs,
+  plus hmm = Munch(hidden_to_internal) for an HMM (the variable elimination,
+  oracle and is_feasible data had only T or hmm.T, and network flow no
+  start/stop). An HMM constraint loops over data.T, as a DBN constraint
+  does; data.hmm.T is gone (no alias), and the network-flow index sets other
+  than T stay in data.hmm.
 - The feasibility checks are functions, not methods:
   conin.algorithms.feasibility.is_feasible(cmodel, assignment) for every
   constrained model (and observed= for an HMM), and
@@ -295,8 +330,9 @@ Constrained models
   models raise TypeError). is_feasible checks oracle, factor-oracle,
   smoek, recursive and MVR constraints (pyomo/toulbar2 raise
   NotImplementedError); for an HMM it accepts a dict keyed by time.
-- ConstrainedDynamicDiscreteBayesianNetwork.nodes is a property.
-- ConstrainedHiddenMarkovModel.generate_hidden/generate_observed/
+- cmodel.nodes is a property, and cmodel.states_of(node) delegates to the
+  model.
+- The constrained HMM's generate_hidden/generate_observed/
   generate_observed_from_hidden are removed (see Sampling).
 
 Constraints
@@ -306,8 +342,13 @@ Constraints
 - OracleConstraint is a predicate on {key: state} (optional partial_func for
   A* pruning); OracleConstraint(nodes=...) becomes FactorOracleConstraint,
   whose call evaluates the predicate (it no longer materialises a factor).
-  oracle_constraint_fn still returns the right class. The "all-nodes"
-  materialisation mode is removed.
+  oracle_constraint_fn still returns the right class, and takes the partial
+  check as partial=. The "all-nodes" materialisation mode is removed.
+- The decorators smoek_constraint_fn, pyomo_constraint_fn,
+  toulbar2_constraint_fn, oracle_constraint_fn and mvr_constraint_fn can be
+  used without parentheses (@smoek_constraint_fn) as well as with options
+  (@smoek_constraint_fn(name=...)); an option passed by position raises
+  TypeError.
 - New RecursiveConstraint(initial=, update=, feasible=, feasible_partial=)
   for recursive A*.
 - The oracle library moves to conin.constraints.oracle.library and is no
@@ -330,7 +371,10 @@ Representations (new)
   "pyomo_network_flow", "toulbar2", "variable_elimination", "matvec", "oracle",
   "recursive", "mvr". Every representation() call builds a new object;
   structure parameters (start, stop, ...) are build arguments and per-query
-  inputs go to create_model().
+  inputs go to create_model(). The create_model(evidence=...) of the "pyomo"
+  and "toulbar2" representations of an HMM takes the evidence of the
+  unrolled DBN ({("E", t): label}) or the observations as a list, as
+  map_query does.
 - representation("oracle") is an OracleHMMRepresentation (model, hmm,
   constraints), representation("mvr") an MVRHMMRepresentation (model, mvrs:
   deep copies of prebuilt MVRs, aligned to the HMM) and
@@ -347,17 +391,14 @@ Representations (new)
   dispatch (conin.representations.base.apply_constraints): constraints of
   several families, or of a family the backend does not apply, raise TypeError
   with the same message for every backend.
+- The variable_elimination representations have indicator_factors, the
+  indicator factors of the constraints (the last factors of ve_model).
 - Smoek constraints without the smoek package raise ImportError for every
   backend (the pyomo and toulbar2 translators raised TypeError).
 - Unconstrained models have representation(kind, **structure_params) too:
   model.representation(kind) is the representation of the model without
   constraints, e.g. hmm.representation("matvec") instead of
-  ConstrainedHiddenMarkovModel(hmm).representation("matvec").
-- Each Constrained* class registers itself, when it is defined, as the
-  constrained class of its model_type (a subclass of a model class uses its
-  base class's). map_query and the other queries wrap bare models with this
-  registry; a second constrained class for the same model_type raises
-  TypeError.
+  ConstrainedGraphicalModel(hmm).representation("matvec").
 
 Inference
 
@@ -373,7 +414,7 @@ Inference
   a bare HMM); a_star_(..., chmm=) is a_star_(..., oracle=).
 - A* prunes with the oracle constraints' partial_func (it never did), so it
   needs fewer iterations; with no solution it returns solution=None and
-  termination_condition="error: no feasible solutions" (it raised IndexError).
+  termination_condition="infeasible" (it raised IndexError).
   Oracle predicates that take (states, data) work with A* and rejection
   sampling (they raised TypeError).
 - HMM observations are read one way everywhere: a non-empty list or tuple, or
@@ -390,13 +431,13 @@ Inference
   mvr_viterbi with sparse dict observations infers past the last
   observation. log_probability_query accepts stop == start (one time step),
   as map_query does (it raised InvalidInputError).
-- viterbi accepts an unconstrained ConstrainedHiddenMarkovModel; viterbi and
+- viterbi accepts a constrained HMM without constraints; viterbi and
   a_star no longer accept an HMM_MatVecRepn. viterbi/a_star on an MN, BN or
   DBN raise InvalidInputError (was TypeError).
 - integer_program: ip_formulation is understood for every model type;
   network flow refuses
   unsupported evidence with InvalidInputError (it returned None) and uses
-  lp_inference for an unconstrained ConstrainedHiddenMarkovModel.
+  lp_inference for a constrained HMM without constraints.
 - toulbar2: works for every model type with verbose=; without pytoulbar2 it
   raises ImportError for every model type, as the other backends do (it
   returned a result with termination_condition "pytoulbar2 not available"); a
@@ -404,8 +445,8 @@ Inference
   write_uai_file writes exactly that file.
 - A query without a solution (the evidence or the constraints exclude every
   assignment) has the same result for every method: solution=None,
-  solutions=[] and termination_condition "error: no feasible solutions"
-  (conin.algorithms.inference.results.NO_FEASIBLE_SOLUTIONS,
+  solutions=[] and termination_condition "infeasible"
+  (conin.algorithms.inference.results.INFEASIBLE,
   no_solution_results), as A* already returned. Before, viterbi and
   variable_elimination returned an arbitrary assignment with log_potential
   -inf (or a finite one, for constraints) and termination_condition "ok";
@@ -418,17 +459,26 @@ Inference
   InvalidInputError. Only a proof of infeasibility gives this result: other
   solver failures (e.g. a time limit) still raise RuntimeError, and
   integer_program with solver="or_topas" still raises for an infeasible
-  model. viterbi_torch_mvr_chmm and the network-flow representation's
-  create_model still raise, now InfeasibleQueryError
+  model. The function conin.algorithms.inference.mvr.mvr_viterbi and the
+  network-flow representation's create_model still raise, now InfeasibleQueryError
   (conin.exceptions), a subclass of InvalidInputError.
-- DBN queries with stop=None unroll over 0..1 for every method.
+- The states of a solution are in the order of the model's nodes (the
+  unrolled ones for a DBN) for every MN, BN and DBN method; integer_program
+  and variable_elimination returned them in the order of the CPDs, so the
+  same query printed differently depending on the method.
+- DBN queries with stop=None unroll over 0..t for every method, where t is
+  the latest time in the evidence and the variables of the query, and at
+  least 1, as log_probability_query does with its assignment and evidence
+  (map_query unrolled over 0..1, and evidence at a later time raised
+  KeyError, or InvalidInputError "Unknown evidence variable" for
+  variable_elimination).
 - variable_elimination: on a constrained Markov network it keeps the user
   evidence and no longer forces a scope node to 1; an unsupported constraint family raises
   InvalidInputError (was TypeError).
 - The query-check messages changed: a partial variables query raises
   RuntimeError("Partial MAP queries are only supported by
   method='variable_elimination'; ...").
-- The options prune_network and create_MN are removed: like any other
+- The pgmpy options prune_network and create_MN are removed: like any other
   unknown option, they raise TypeError for every method (False was accepted
   and True raised RuntimeError).
 - integer_program, toulbar2 and variable_elimination have one solver per
@@ -439,7 +489,10 @@ Inference
   evidence (it raised AttributeError).
 - Every method raises TypeError for an option it does not take, so a
   misspelt option is not silently ignored: variable_elimination and viterbi
-  ignored unknown options (e.g. solver=). variable_elimination also accepts
+  ignored unknown options (e.g. solver=). The message is the same for every
+  method ("Unexpected options for map_query(method=...): ..."); for
+  integer_program, toulbar2, a_star and mvr_viterbi it was Python's message,
+  which named an internal function. variable_elimination also accepts
   solution_with_fixed (a synonym of solution_with_evidence, as for
   integer_program and toulbar2; it was ignored).
 - lp_inference and ip_inference (the network-flow integer program) pass
@@ -479,12 +532,15 @@ Scoring
 
 - log_probability and log_potential move to conin.algorithms.scoring.
   log_potential accepts DBNs, HMMs and constrained models (-inf when
-  infeasible); evidence= is removed (it returned the joint); an assignment that is not
+  infeasible); log_potential and log_probability raise TypeError for pgmpy
+  models (convert them with conin.util.pgmpy.convert_pgmpy_to_conin);
+  evidence= is removed (it returned the joint); an assignment that is not
   total raises InvalidInputError; missing factor entries use the factor's
   default_value. New log_probability (BN, DBN, HMM).
 - New log_probability_query(pgm, assignment, *, evidence=None,
   method="variable_elimination", start=0, stop=None): log P(x | e), under the
-  constraints for a constrained model.
+  constraints for a constrained model. It raises TypeError for pgmpy
+  models, as map_query does.
 
 Sampling and learning
 
@@ -510,30 +566,42 @@ Sampling and learning
 - mcem(app=...) takes a constrained (or bare) HMM, samples from the
   re-estimated HMM each iteration and trains on the samples it scores (its
   results change), and no longer writes the HMM back to app.
-- The torch MVR algorithms keep their names and signatures and take a
-  ConstrainedHiddenMarkovModel with MVR constraints (or a bare HMM); other
-  constraint families raise InvalidInputError.
+- The torch MVR algorithms take a constrained HMM with MVR constraints (or a
+  bare HMM); other constraint families raise InvalidInputError. They are
+  named mvr_*, without the backend and the model type: mvr_viterbi,
+  mvr_marginal_map, mvr_satisfaction_probability, mvr_satisfaction_time,
+  mvr_sample (FFBS), mvr_stopped_sample, mvr_forward_backward,
+  mvr_baum_welch and mvr_generalized_em; mvr_constraints(formula) builds the
+  MVR constraints of a formula for ConstrainedGraphicalModel. They can all
+  be imported from conin.algorithms.mvr (which, like their packages, does
+  not import torch until a function is used).
+- mvr_satisfaction_probability and mvr_satisfaction_time may omit target=
+  when the model has a single constraint.
 
 I/O and conversion
 
 - File I/O moves from conin.common to conin.io; load_model/save_model accept
-  only model_type="conin" (the default).
-  The convert_pgm script is conin.io.convert_pgm:main (same name and
-  options).
-- pgmpy support is removed (its converters, model_type="pgmpy", MapCPD and
-  the pgmpy extra); conin takes and produces CONIN models only. The new
-  conin.graphical_models.is_polytree checks CONIN Bayesian networks.
+  only model_type="conin" (the default): model_type="pgmpy" (loading and
+  saving pgmpy models) is removed. The convert_pgm script is
+  conin.io.convert_pgm:main (same name and options).
+- pgmpy conversion moves from conin.common.pgmpy to conin.util.pgmpy
+  (convert_pgmpy_to_conin, and the new convert_conin_to_pgmpy_bn and
+  convert_conin_to_pgmpy_mn). MapCPD and is_polytree for pgmpy models are
+  removed; the new conin.graphical_models.is_polytree checks CONIN Bayesian
+  networks.
 - BIF files are read and written natively by the new conin.io.bif
   (load_bif, save_bif), also gzipped (.bif.gz), for the bnlearn/JavaBayes
   dialect: comments, property statements, quoted and multi-word names, the
   old "probability ( node parents )" header, table entries (also for nodes
-  with parents) and default entries.
-  Loaded nodes and states are strings, in the file's order; save_bif writes
-  labels with str (quoted when needed) and probabilities exactly.
+  with parents) and default entries. Loaded nodes and states are strings, in
+  the file's order; save_bif writes labels with str (quoted when needed) and
+  probabilities exactly. They no longer need pgmpy.
 - pgmax, pomegranate and pyagrum support (converters, loaders, model_type
   values and the pgmax/pomegranate/pyagrum/pgm-all extras) is removed;
   load_model with those model_type values raises InvalidInputError
   ("Unexpected model type").
+- conin.common.pgmpy.log_potential and conin.common.pgmpy.custom_VE (dead,
+  untested code) are removed.
 - conin/mediation_variables (an unused NumPy prototype of the mediation
   variable algorithms, with its notebooks) is removed; the MVR algorithms are
   in conin.algorithms.inference.mvr, conin.algorithms.other_queries.mvr,
@@ -542,6 +610,8 @@ I/O and conversion
   load_cfn (were load_conin_model_from_uai, save_model_uai and
   load_conin_model_from_cfn); load_model/save_model are unchanged.
 - New extras: toulbar2 (pytoulbar2) and torch.
+- conin.util.pgmpy imports pgmpy when a converter is called, not when conin
+  is imported.
 - Hidden Markov models are saved and loaded with save_model/load_model as
   CONIN JSON (.json or .json.gz): a tagged document ("format":
   "conin.HiddenMarkovModel", "version": 1) with the state order and the
@@ -558,10 +628,15 @@ I/O and conversion
   an unknown file suffix or model_type, cost_scale <= 0 and load_cfn without
   a filename or string raise InvalidInputError (were RuntimeError or
   ValueError); a model a format or converter cannot hold raises TypeError
-  (save_uai and BIF raised ValueError or RuntimeError).
-  NotImplementedError for unsupported CFN features and non-discrete BIF
-  variables. load_model now passes its options to the UAI and
+  (save_uai, BIF, convert_conin_to_pgmpy_bn/mn and convert_pgmpy_to_conin
+  raised ValueError or RuntimeError); the converters raise ImportError
+  without pgmpy. NotImplementedError for unsupported CFN features (as
+  before) and non-discrete BIF variables. load_model now passes its options to the UAI and
   JSON readers too, so an option they do not take raises TypeError.
+- load_cfn reads the knapsackv functions that toulbar2 1.4.0.3 and later
+  write, with deltacosts, lb and assigneddeltas parameters, when those are
+  zero (a hard constraint); nonzero values raise NotImplementedError. Before,
+  any of these parameters raised NotImplementedError.
 
 Errors
 
@@ -649,6 +724,8 @@ Bug fixes
 - toulbar2 queries work after reading a .cfn file with pytoulbar2 (its global
   input-format options are reset).
 - solver="or_topas" no longer mutates the caller's solver_options.
+- convert_pgmpy_to_conin keeps one CPD per template when pgmpy holds a CPD
+  for several time slices (the unrolled network had two CPDs per node).
 - map_query on a one-observation HMM (integer_program, toulbar2,
   variable_elimination) no longer raises AssertionError; create_bn_from_dbn
   with start > 0 raises InvalidInputError instead of AttributeError.
@@ -667,12 +744,15 @@ Bug fixes
   num_solutions best prefixes. A* and recursive A* share one search
   (conin.algorithms.inference.hmm_a_star); recursive A* also runs on the
   matvec arrays instead of dicts. When the search finds no solution, both report
-  termination_condition="error: no feasible solutions" for every
+  termination_condition="infeasible" for every
   num_solutions (it was "ok" for num_solutions > 1, except when recursive
   A*'s first step was already infeasible).
 - A* and recursive A* report "max_iterations: N" or "max_time: ..." in
   termination_condition when a limit stops the search (it was overwritten
-  with "error: no feasible solutions").
+  with "infeasible"). The new limit max_prefixes (also an option of
+  map_query(method="a_star")) bounds the number of prefixes in the open set,
+  and so the memory of the search, which max_time does not: it reports
+  "max_prefixes: N".
 - generate_hidden, generate_observed and rejection_sample_hidden with
   time_steps=0 return an empty list (they returned one state).
 - Invalid user input raises an exception instead of failing an assert (the
@@ -696,7 +776,8 @@ Bug fixes
   the previous value, so it always ran max_iterations iterations), and no
   longer asserts that the Monte Carlo estimate never increases.
 - The UAI reader joins every pair of nodes in a Markov-network factor (it
-  joined only the last node to the others). A truncated UAI file raises
+  joined only the last node to the others, so pgmpy rejected the converted
+  model: saving such a model as .bif failed). A truncated UAI file raises
   ModelFileError (was StopIteration). Saving a DBN with dynamic nodes as UAI
   raises InvalidInputError asking to unroll it (was KeyError).
 - The CFN reader rejects an object as a variable domain and a cost function
@@ -712,8 +793,8 @@ Bug fixes
   raises InvalidInputError naming the array for a ragged or non-numeric one
   (it raised a NumPy ValueError, or a misleading "must be a 3D array").
 - Factors whose dict values omit assignments (they get the factor's
-  default_value) work with save_uai, toulbar2 and the integer program:
-  save_uai and toulbar2 raised
+  default_value) work with save_uai, toulbar2, the integer program and
+  convert_conin_to_pgmpy_mn: save_uai, toulbar2 and the converter raised
   KeyError, and the integer program left the omitted assignments out of the
   model (as if their weight were 0), so it could return a wrong assignment or
   no solution.
@@ -728,6 +809,12 @@ Known issues
 
 - DBNs and HMMs can only be unrolled from start=0 (start is kept so that a
   later start can be supported without another API change).
+- toulbar2 constraints are hard only if every forbidden assignment costs at
+  least toulbar2's upper bound: costs that are merely large are cheaper than
+  the model's costs, which CONIN scales up, and the solution may violate
+  them. Give forbidden assignments the cost float("inf") in AddFunction. The
+  violation cost of a global cost function (AddGlobalFunction) can't be made
+  hard this way.
 
 -------------------------------------------------------------------------------
 Conin 1.1.1

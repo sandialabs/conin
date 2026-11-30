@@ -275,7 +275,7 @@ HMM_NO_SOLUTION_METHODS = [
 def _check_no_solution(results):
     assert set(results) == RESULT_KEYS
     assert results.solution is None and results.solutions == []
-    assert results.termination_condition == "error: no feasible solutions"
+    assert results.termination_condition == "infeasible"
     assert isinstance(results.solvetime, float) and results.solvetime >= 0
 
 
@@ -305,14 +305,14 @@ def test_hmm_integer_program_with_impossible_observations_has_no_solution(
 
 
 def _hmm_never_x_at_time_1():
-    from conin.constrained_models import ConstrainedHiddenMarkovModel
+    from conin.constrained_models import ConstrainedGraphicalModel
     from conin.constraints import smoek_constraint_fn
 
     @smoek_constraint_fn()
     def never_x_at_time_1(model, data):
         return [model.V("H", 1, "x") == 0]
 
-    return ConstrainedHiddenMarkovModel(_impossible_hmm(), never_x_at_time_1)
+    return ConstrainedGraphicalModel(_impossible_hmm(), never_x_at_time_1)
 
 
 @pytest.mark.parametrize("ip_formulation", ["markov_network", "network_flow"])
@@ -371,9 +371,9 @@ def test_hmm_with_possible_observations_is_unchanged(method, options):
 
 
 def _abc_constrained(constraint):
-    from conin.constrained_models import ConstrainedDiscreteMarkovNetwork
+    from conin.constrained_models import ConstrainedGraphicalModel
 
-    return ConstrainedDiscreteMarkovNetwork(mex.ABC_conin().pgm, constraint)
+    return ConstrainedGraphicalModel(mex.ABC_conin().pgm, constraint)
 
 
 def _static_no_solution_cases():
@@ -701,3 +701,27 @@ def test_score_hmm_solutions_sparse_observations():
     emission_at_1 = math.log(hmm.representation("matvec").emission_mat.tolist()[h1][o1])
     assert dense.solution.log_potential == pytest.approx(full)
     assert sparse.solution.log_potential == pytest.approx(full - emission_at_1)
+
+
+# ---------------------------------------------------------------------
+# The order of the states
+# ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("method, options", SOLVERS)
+def test_states_are_in_the_order_of_the_model_nodes(method, options):
+    # The CPDs are given in an order other than the (sorted) nodes.
+    bn = DiscreteBayesianNetwork(
+        states={"C": [0, 1], "A": [0, 1], "B": [0, 1]},
+        cpds=[
+            DiscreteCPD(node="C", values=[0.4, 0.6]),
+            DiscreteCPD(node="B", parents=["C"], values={0: [0.3, 0.7], 1: [0.8, 0.2]}),
+            DiscreteCPD(node="A", parents=["B"], values={0: [0.5, 0.5], 1: [0.1, 0.9]}),
+        ],
+    )
+    results = map_query(bn, method=method, evidence={"B": 1}, **options)
+    assert list(results.solution.states) == [n for n in bn.nodes if n != "B"]
+    results = map_query(
+        bn, method=method, evidence={"B": 1}, solution_with_evidence=True, **options
+    )
+    assert list(results.solution.states) == list(bn.nodes)

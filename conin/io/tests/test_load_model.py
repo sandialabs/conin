@@ -27,66 +27,43 @@ def test_load_model_error3():
         load_model(os.path.join(cwd, "asia.uai"), model_type="unknown")
 
 
-def test_load_model_missing_bif_file(tmp_path):
-    with pytest.raises(FileNotFoundError, match="Missing file"):
-        load_model(str(tmp_path / "missing.bif"))
-
-
 def test_load_model_documented_io_namespace():
     pgm = conin.io.load_model(os.path.join(cwd, "asia.uai"), model_type="conin")
     assert pgm.nodes
 
 
-#
-# asia.uai
-#
-
-
-def test_load_model_asia_uai1_conin():
-    load_model(os.path.join(cwd, "asia.uai"))
-
-
-def test_load_model_asia_uai2_conin():
-    load_model(os.path.join(cwd, "asia_compressed.uai.gz"))
+def test_load_model_missing_bif_file(tmp_path):
+    with pytest.raises(FileNotFoundError, match="Missing file"):
+        load_model(str(tmp_path / "missing.bif"))
 
 
 #
-# asia.bif
+# Compressed files load the same model as their uncompressed versions
 #
 
 
-def test_load_model_asia_bif1_conin():
-    load_model(os.path.join(cwd, "asia.bif"))
+@pytest.mark.parametrize(
+    "plain,compressed",
+    [
+        ("asia.uai", "asia_compressed.uai.gz"),
+        ("asia.bif", "asia_compressed.bif.gz"),
+        ("barley.uai", "barley_compressed.uai.gz"),
+        ("deer.uai", "deer_compressed.uai.gz"),
+    ],
+)
+def test_load_model_compressed_matches_uncompressed(
+    plain, compressed, assert_same_model
+):
+    model = load_model(os.path.join(cwd, plain))
+    assert model.nodes
+    assert_same_model(load_model(os.path.join(cwd, compressed)), model)
 
 
-def test_load_model_asia_bif2_conin():
-    load_model(os.path.join(cwd, "asia_compressed.bif.gz"))
-
-
-#
-# barley.uai
-#
-
-
-def test_load_model_barley1_conin():
-    load_model(os.path.join(cwd, "barley.uai"))
-
-
-def test_load_model_barley2_conin():
-    load_model(os.path.join(cwd, "barley_compressed.uai.gz"))
-
-
-#
-# deer.uai
-#
-
-
-def test_load_model_deer1_conin():
-    load_model(os.path.join(cwd, "deer.uai"))
-
-
-def test_load_model_deer2_conin():
-    load_model(os.path.join(cwd, "deer_compressed.uai.gz"))
+def test_load_model_uai_cardinalities():
+    # The cardinalities of the first variables of the barley.uai header.
+    pgm = load_model(os.path.join(cwd, "barley.uai"))
+    assert len(pgm.nodes) == 48
+    assert [len(pgm.states_of(f"var{i}")) for i in range(5)] == [5, 9, 5, 3, 9]
 
 
 #

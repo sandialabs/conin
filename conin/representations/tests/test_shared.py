@@ -16,10 +16,7 @@ import pytest
 import conin.examples.dynamic_bayesian_network as dex
 import conin.examples.hidden_markov_model as hex_
 from conin.algorithms.feasibility import is_feasible
-from conin.constrained_models import (
-    ConstrainedDynamicDiscreteBayesianNetwork,
-    ConstrainedHiddenMarkovModel,
-)
+from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints import (
     FactorOracleConstraint,
     OracleConstraint,
@@ -64,11 +61,11 @@ def test_constraint_families_is_the_set_of_distinct_families():
     }
 
 
-def test_apply_constraints_without_constraints_calls_nothing():
-    def fail(constraints):
+def test_apply_constraints_without_constraints_returns_the_initial_result():
+    def fail(constraints, result):
         raise AssertionError("called")
 
-    assert apply_constraints((), {"pyomo": fail}, backend="x") is None
+    assert apply_constraints((), {"pyomo": fail}, "start", backend="x") == "start"
 
 
 def test_apply_constraints_calls_the_applier_of_the_family():
@@ -76,26 +73,27 @@ def test_apply_constraints_calls_the_applier_of_the_family():
     result = apply_constraints(
         (_pyomo_con, _pyomo_con),
         {
-            "pyomo": lambda cons: seen.append(cons) or "applied",
-            "toulbar2": lambda cons: pytest.fail("wrong family"),
+            "pyomo": lambda cons, r: seen.append((cons, r)) or "applied",
+            "toulbar2": lambda cons, r: pytest.fail("wrong family"),
         },
+        "start",
         backend="x",
     )
     assert result == "applied"
-    assert seen == [(_pyomo_con, _pyomo_con)]
+    assert seen == [((_pyomo_con, _pyomo_con), "start")]
 
 
-def test_apply_constraints_rejects_mixed_families():
-    with pytest.raises(
-        TypeError,
-        match=r"The demo backend applies constraints of one family, "
-        r"found \['pyomo', 'toulbar2'\]",
-    ):
-        apply_constraints(
-            (_pyomo_con, _tb2_con),
-            {"pyomo": lambda c: c, "toulbar2": lambda c: c},
-            backend="demo",
-        )
+def test_apply_constraints_chains_the_families_in_order_of_appearance():
+    result = apply_constraints(
+        (_tb2_con, _pyomo_con, _tb2_con),
+        {
+            "pyomo": lambda cons, r: r + [("pyomo", len(cons))],
+            "toulbar2": lambda cons, r: r + [("toulbar2", len(cons))],
+        },
+        [],
+        backend="demo",
+    )
+    assert result == [("toulbar2", 2), ("pyomo", 1)]
 
 
 def test_apply_constraints_rejects_an_unhandled_family():
@@ -106,7 +104,20 @@ def test_apply_constraints_rejects_an_unhandled_family():
     ):
         apply_constraints(
             (_tb2_con,),
-            {"pyomo": lambda c: c, "smoek": lambda c: c},
+            {"pyomo": lambda c, r: r, "smoek": lambda c, r: r},
+            None,
+            backend="demo",
+        )
+
+
+def test_apply_constraints_checks_every_family_before_applying_any():
+    with pytest.raises(
+        TypeError, match="does not apply constraints of family 'toulbar2'"
+    ):
+        apply_constraints(
+            (_pyomo_con, _tb2_con),
+            {"pyomo": lambda c, r: pytest.fail("applied before the check")},
+            None,
             backend="demo",
         )
 
@@ -117,7 +128,7 @@ def test_pyomo_applier_rejects_other_families():
         common.apply_pyomo_constraints(
             pgm=None, constraints=(_tb2_con,), model=object(), data=None
         )
-    with pytest.raises(TypeError, match="pyomo backend applies .* one family"):
+    with pytest.raises(TypeError, match="pyomo backend does not apply .* 'toulbar2'"):
         common.apply_pyomo_constraints(
             pgm=None, constraints=(_pyomo_con, _tb2_con), model=object(), data=None
         )
@@ -141,7 +152,7 @@ def test_variable_elimination_applier_rejects_mixed_families():
 
     factor = FactorOracleConstraint(func=lambda s: True, nodes=["A"])
     with pytest.raises(
-        TypeError, match="variable_elimination backend applies .* one family"
+        TypeError, match="variable_elimination backend does not apply .* 'pyomo'"
     ):
         apply_variable_elimination_constraints(
             pgm=mex.ABC_conin().pgm, constraints=[factor, _pyomo_con]
@@ -194,7 +205,7 @@ def test_hmm_mixin_copies_hidden_to_internal():
     assert repn.time_steps == [0, 1]
     fields = repn.structure_fields()
     assert fields == munch.Munch(
-        start=0, stop=1, hmm=munch.Munch(T=[0, 1], hidden_to_internal=h2i)
+        start=0, stop=1, T=[0, 1], hmm=munch.Munch(hidden_to_internal=h2i)
     )
     fields.hmm.hidden_to_internal["c"] = 2
     assert h2i == {"a": 0, "b": 1}
@@ -219,8 +230,8 @@ def _hmm_fields(hmm, stop):
     return munch.Munch(
         start=0,
         stop=stop,
+        T=list(range(stop + 1)),
         hmm=munch.Munch(
-            T=list(range(stop + 1)),
             hidden_to_internal=hmm.representation("matvec").hidden_to_internal,
         ),
     )
@@ -242,7 +253,7 @@ def _structure_fields_of(repn):
 @pytest.mark.parametrize("kind", DBN_KINDS)
 @pytest.mark.parametrize("stop", [None, 0, 3])
 def test_dbn_representations_share_the_time_fields(kind, stop):
-    cmodel = ConstrainedDynamicDiscreteBayesianNetwork(dex.weather_conin().pgm)
+    cmodel = ConstrainedGraphicalModel(dex.weather_conin().pgm)
     params = {} if stop is None else dict(stop=stop)
     repn = cmodel.representation(kind, **params)
     expected_stop = DEFAULT_DBN_STOP if stop is None else stop
@@ -254,7 +265,7 @@ def test_dbn_representations_share_the_time_fields(kind, stop):
 @pytest.mark.parametrize("kind", DBN_KINDS)
 def test_hmm_representations_share_the_time_fields(kind):
     hmm = hex_.create_hmm1()
-    cmodel = ConstrainedHiddenMarkovModel(hmm)
+    cmodel = ConstrainedGraphicalModel(hmm)
     with pytest.raises(InvalidInputError, match="needs a stop time"):
         cmodel.representation(kind)
     repn = cmodel.representation(kind, stop=2)
@@ -270,7 +281,7 @@ def test_hmm_is_feasible_and_oracle_see_the_same_time_fields():
         return True
 
     hmm = hex_.create_hmm1()
-    cmodel = ConstrainedHiddenMarkovModel(hmm, OracleConstraint(func=record))
+    cmodel = ConstrainedGraphicalModel(hmm, OracleConstraint(func=record))
     is_feasible(cmodel, ["h0", "h1", "h0"])
     cmodel.representation("oracle").is_feasible([0, 1, 0])
     assert seen == [_hmm_fields(hmm, 2)] * 2
@@ -284,7 +295,7 @@ def test_dbn_is_feasible_sees_the_dbn_time_fields():
         return [("A", 0)]
 
     dbn = dex.simple1_DDBN_conin().pgm
-    cmodel = ConstrainedDynamicDiscreteBayesianNetwork(
+    cmodel = ConstrainedGraphicalModel(
         dbn, FactorOracleConstraint(func=lambda s: True, nodes=scope)
     )
     assignment = {(n, t): 0 for n in ("A", "B") for t in range(3)}
@@ -295,12 +306,12 @@ def test_dbn_is_feasible_sees_the_dbn_time_fields():
 def test_network_flow_data_has_the_hmm_time_fields_and_keeps_app_data():
     hmm = hex_.create_hmm1()
     app = munch.Munch(limit=3, hmm="replaced")
-    cmodel = ConstrainedHiddenMarkovModel(hmm, data=app)
+    cmodel = ConstrainedGraphicalModel(hmm, data=app)
     _, data = cmodel.representation("pyomo_network_flow").create_model(
         observed=["o0", "o1", "o0"]
     )
     assert (data.start, data.stop, data.limit) == (0, 2, 3)
-    assert data.hmm.T == [0, 1, 2]
+    assert data.T == [0, 1, 2]
     assert (
         data.hmm.hidden_to_internal == hmm.representation("matvec").hidden_to_internal
     )
@@ -312,8 +323,8 @@ def test_network_flow_data_accepts_non_dict_app_data():
     class AppData:
         limit = 3
 
-    cmodel = ConstrainedHiddenMarkovModel(hex_.create_hmm1(), data=AppData())
+    cmodel = ConstrainedGraphicalModel(hex_.create_hmm1(), data=AppData())
     _, data = cmodel.representation("pyomo_network_flow").create_model(
         observed=["o0", "o1"]
     )
-    assert data.limit == 3 and data.hmm.T == [0, 1] and data.stop == 1
+    assert data.limit == 3 and data.T == [0, 1] and data.stop == 1

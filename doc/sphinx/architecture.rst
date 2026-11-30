@@ -22,8 +22,11 @@ Package layout
    ``"toulbar2"``, ``"smoek"``, ``"oracle"``, ``"factor_oracle"``,
    ``"recursive"``, ``"mvr"``) and holds no backend logic.
 ``conin.constrained_models``
-   ``Constrained*(model, constraints=(), *, data=None)``: an immutable pair of
-   a model and a tuple of constraints of one family, plus application data.
+   ``ConstrainedGraphicalModel(model, constraints=(), *, data=None)``: an
+   immutable pair of a model and a tuple of constraints, plus application
+   data. The constraints can belong to several families if one
+   representation accepts all of them (``constraint_families``). One class wraps every model type; its ``model_type`` is
+   the model class the representations are registered under.
 ``conin.representations``
    The registry and the representations built from a constrained model, one
    subpackage per backend (``pyomo``, ``toulbar2``, ``variable_elimination``,
@@ -35,9 +38,11 @@ Package layout
    ``variable_elimination``, ``oracle``, ``recursive``, ``mvr``);
    ``conin.algorithms.other_queries.mvr`` has the MVR satisfaction
    probability and first satisfaction time queries;
+   ``conin.algorithms.mvr`` gathers the MVR algorithms of all of these
+   subpackages in one namespace;
    ``conin.algorithms.scoring`` scores assignments (``log_potential``,
    ``log_probability``), and ``conin.algorithms.feasibility`` checks them
-   against the constraints (``is_feasible``, dispatched on the constrained
+   against the constraints (``is_feasible``, dispatched on the wrapped
    model and then on each constraint's class, and ``partial_is_feasible``
    for constrained HMMs). ``conin.algorithms.util`` holds the code they
    share (the torch MVR kernels and variable elimination). ``map_query`` and ``log_probability_query``
@@ -47,7 +52,10 @@ Package layout
 ``conin.examples``
    The example factories used by the docs and the tests.
 ``conin.util``, ``conin.exceptions``
-   Small shared helpers.
+   Small shared helpers. ``conin.util.pgmpy`` converts models between pgmpy
+   and CONIN (``convert_pgmpy_to_conin``, ``convert_conin_to_pgmpy_bn``/``_mn``);
+   it is the only code that uses pgmpy, nothing else in CONIN imports it, and
+   it imports pgmpy only when a converter is called.
 
 Layering
 --------
@@ -66,14 +74,16 @@ Layering
   ``sampling``, ``learning``: each imports only the ones before it. ``examples`` and the
   ``algorithms`` package itself (which imports all of them) come next, and
   the top-level ``conin`` package, which re-exports the public API, is
-  above everything.
+  above everything. ``util.pgmpy`` sits with ``examples``: it imports the
+  models, and nothing imports it.
 - There are no module-level import cycles between modules. A conin module is
   imported inside a function only if it needs torch (the MVR algorithms and
   ``algorithms.util.mvr_kernels``); other function-level imports are of
-  optional dependencies (torch).
-- ``import conin`` must not import torch (it takes several seconds to
-  import). The MVR packages export their algorithms through a lazy module
-  ``__getattr__``.
+  optional dependencies (torch, pgmpy).
+- ``import conin`` must not import torch or pgmpy (pgmpy imports torch, and
+  takes several seconds to import). The MVR packages export their
+  algorithms through a lazy module ``__getattr__``, and ``conin.util.pgmpy``
+  imports pgmpy inside the converters.
 - ``conin/tests/test_layering.py`` checks these rules; its ``LAYERS`` table
   is the authoritative layer order, and a new package must be added to it.
 - Optional dependencies are imported with ``conin.util.try_import``, which
@@ -89,24 +99,27 @@ Representations and dispatch
   constrained model accepts a constraint family only if some builder is
   registered for it. Supporting a new family or model means registering a
   builder.
-- A constrained model class registers itself as the constrained class of its
-  ``model_type`` when it is defined (``ConstrainedGraphicalModel.__init_subclass__``,
-  into ``conin.graphical_models.base``, the layer below). Queries wrap bare
-  models in it (``as_constrained_model``), and ``model.representation(kind)``
-  is ``ConstrainedX(model).representation(kind)``. A new model type needs a
-  ``GraphicalModel`` subclass and a ``ConstrainedGraphicalModel`` subclass
-  with ``model_type`` set, and no list to edit.
+- There is one constrained model class, ``ConstrainedGraphicalModel``. Its
+  ``model_type`` is the nearest class in ``type(model).__mro__`` with a
+  registered builder, so a subclass of a model class uses the builders of
+  that class. Queries wrap bare models in it
+  (``ConstrainedGraphicalModel.ensure``), and ``model.representation(kind)``
+  is ``ConstrainedGraphicalModel(model).representation(kind)`` (the class
+  registers itself in ``conin.graphical_models.base``, the layer below).
+  Code that depends on the model type dispatches on ``cmodel.model``. A new
+  model type needs a ``GraphicalModel`` subclass and registered builders,
+  and no list to edit.
 - Each backend has one function that applies the constraints of a family
   (``apply_pyomo_constraints``, ``apply_toulbar2_constraints``,
   ``apply_variable_elimination_constraints``). Each passes ``apply_constraints``
   (``conin.representations.base``) a table from family to applier;
-  ``apply_constraints`` rejects mixed or unsupported families with one
-  message. The smoek translators all start from ``build_smoek_model``.
+  ``apply_constraints`` applies the constraints family by family and
+  rejects unsupported families with one message. The smoek translators all start from ``build_smoek_model``.
 - The DBN and HMM representations of every backend get ``start``, ``stop``,
   ``time_steps`` and their constraint-``data`` time fields from the mixins in
   ``conin.representations.unrolled``, so the backends cannot drift apart.
 - ``map_query`` (and ``log_probability_query``) normalise the model (bare
-  models are wrapped as ``Constrained*(model)``; other objects are rejected),
+  models are wrapped as ``ConstrainedGraphicalModel(model)``; pgmpy models are rejected),
   map the method to a representation kind (one table for both queries,
   ``conin.representations.methods``), build the representation with its
   structure parameters, and dispatch with ``ovld`` on the representation
@@ -147,7 +160,7 @@ Representations and dispatch
 - Constraint functions see the constrained model's ``data``: a shallow copy
   with the backend's fields set (``conin.util.constraint_data``). The time
   fields are the same everywhere: ``start``, ``stop`` and ``T`` for a DBN;
-  ``start``, ``stop`` and ``hmm = Munch(T, hidden_to_internal)`` for an HMM.
+  ``start``, ``stop``, ``T`` and ``hmm = Munch(hidden_to_internal)`` for an HMM.
   Backends add their own fields on top (``variables`` and ``evidence`` for
   Pyomo and toulbar2, the index sets in ``hmm`` for network flow).
 
