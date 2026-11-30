@@ -266,6 +266,33 @@ def test_integer_program_supports_smoek_variables(case):
     assert dict(result.solution.states, **EVIDENCE) == expected
 
 
+# The components of CONIN's integer program (x, y, c1, c2 and the objective o).
+@needs_mip
+@pytest.mark.parametrize("name", ["x", "y", "c1", "c2", "o"])
+def test_smoek_names_do_not_replace_integer_program_components(name, caplog):
+    def no_both(m):
+        both = smoek.binary_variable()
+        con = smoek.constraint().expr(m.V("Dyspnoea", 1) + m.V("Xray", 1) <= 1)
+        aux = smoek.constraint().expr(both >= m.V("Dyspnoea", 1) + m.V("Xray", 1) - 1)
+        if name in ("x", "y"):
+            m.add_components(**{name: both, "c": con, "aux": aux})
+        else:
+            m.add_components(**{"both": both, name: con, "aux": aux})
+
+    cpgm = ConstrainedGraphicalModel(
+        cancer1_BN().pgm, constraints=smoek_constraint_fn(name="no_both")(no_both)
+    )
+    result = map_query(cpgm, method="integer_program", evidence=EVIDENCE)
+    score, expected = brute_force_map(
+        cancer1_BN().pgm,
+        lambda s, d: V(s, "Dyspnoea", 1) + V(s, "Xray", 1) <= 1,
+        None,
+    )
+    assert dict(result.solution.states, **EVIDENCE) == expected
+    assert result.solution.log_potential == pytest.approx(score)
+    assert "Implicitly replacing" not in caplog.text
+
+
 @pytest.mark.parametrize(
     "method",
     [

@@ -741,6 +741,10 @@ Bug fixes
   model.y = smoek.binary_variable()) raise NotImplementedError naming the
   variable with toulbar2, variable_elimination, log_probability_query and
   is_feasible; they raised KeyError. Only integer_program supports them.
+- integer_program puts the components of smoek constraints on a block,
+  smoek_constraints, of the Pyomo model. Before, a smoek component named like
+  one of the model's own (x, y, c1, c2 or the objective o) replaced it, so
+  e.g. a smoek constraint named o removed the objective and the MAP was wrong.
 - DiscreteMarkovNetwork.with_factor keeps the new factor's edges: once the
   inferred edges had been read, they were passed on as if they had been given,
   so the new model's edges missed those of the added factor.
