@@ -750,6 +750,14 @@ Bug fixes
   e.g. a smoek constraint named o removed the objective and the MAP was wrong.
   The toulbar2 translation does the same on its temporary Pyomo model, where
   a smoek component named V_to_tb2 or V_conin_temp broke the query.
+- A pyomo constraint that assigns a component to a name the integer program
+  already uses, CONIN's own (x, y, c1, c2, c5, o; hmm for the network flow)
+  or one set by an earlier constraint, raises InvalidInputError naming the
+  constraint and the components, and so does one that sets
+  smoek_constraints when the model also has smoek constraints. Before, Pyomo
+  replaced the earlier component with only a warning, so e.g. two
+  constraints that both set model.cnt kept only the second one and the MAP
+  was wrong.
 - DiscreteMarkovNetwork.with_factor keeps the new factor's edges: once the
   inferred edges had been read, they were passed on as if they had been given,
   so the new model's edges missed those of the added factor.
