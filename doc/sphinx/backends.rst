@@ -122,6 +122,11 @@ Smoek constraints can be used with:
 - ``map_query(..., method="variable_elimination")`` and
   ``log_probability_query``, which compile them into factor-oracle constraints.
 
+Only ``integer_program`` supports smoek constraints that declare their own
+variables (such as an auxiliary ``smoek.binary_variable()``); the toulbar2
+and factor-oracle translations accept only ``model.V(...)`` variables and
+raise ``NotImplementedError``.
+
 The selected inference method still needs its own backend dependencies, such as
 a Pyomo-supported MIP solver for ``integer_program`` or ``pytoulbar2`` for
 ``toulbar2``.

@@ -737,6 +737,10 @@ Bug fixes
 - variable_elimination works with a factor-oracle or smoek constraint
   over one node (e.g. model.V("A", 0) == 1, or a constraint on one hidden
   state of an HMM); it raised KeyError.
+- Smoek constraints that declare their own variables (e.g.
+  model.y = smoek.binary_variable()) raise NotImplementedError naming the
+  variable with toulbar2, variable_elimination, log_probability_query and
+  is_feasible; they raised KeyError. Only integer_program supports them.
 - DiscreteMarkovNetwork.with_factor keeps the new factor's edges: once the
   inferred edges had been read, they were passed on as if they had been given,
   so the new model's edges missed those of the added factor.

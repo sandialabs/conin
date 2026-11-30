@@ -116,6 +116,14 @@ def test_nonlinear_constraints_raise(expr, match):
         _calls(expr)
 
 
+def test_variables_without_a_toulbar2_variable_raise():
+    m = _pyomo_model()
+    m.aux = pyo.Var(within=pyo.Binary)
+    m.c = pyo.Constraint(expr=m.x[0] + m.aux <= 1)
+    with pytest.raises(NotImplementedError, match="variable aux, which"):
+        add_toulbar2_constraints(_RecordingCFN(), m)
+
+
 def test_a_cfn_without_linear_constraints_raises_not_implemented():
     class OldCFN:
         pass
