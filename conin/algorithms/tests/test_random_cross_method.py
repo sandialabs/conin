@@ -61,7 +61,7 @@ HMM_METHODS = STATIC_METHODS + [
         [None, "pyomo", "smoek"],
     ),
     ("viterbi", "viterbi", {}, [None]),
-    ("a_star", "a_star", {}, [None, "oracle", "recursive"]),
+    ("a_star", "a_star", {}, [None, "oracle", "recursive", "smoek"]),
     ("mvr_viterbi", "mvr_viterbi", {}, [None, "mvr"]),
 ]
 
@@ -239,7 +239,7 @@ def test_map_query_agrees_with_brute_force(kind, i):
 
 
 @pytest.mark.parametrize("kind,i", _ids(["hmm", "tiny-hmm"]))
-@pytest.mark.parametrize("family", [None, "oracle", "recursive"])
+@pytest.mark.parametrize("family", [None, "oracle", "recursive", "smoek"])
 def test_a_star_top_k_agrees_with_brute_force(kind, i, family):
     c = case(kind, i)
     k = int(_rng("top-k", i).integers(2, 6))

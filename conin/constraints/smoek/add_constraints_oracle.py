@@ -27,6 +27,19 @@ class StateSpace:
     def states_of(self, node):
         return self._states[node]
 
+    @classmethod
+    def of_hmm(cls, hmm, T):
+        """The nodes ``("H", t)`` and ``("E", t)`` of ``hmm`` unrolled over ``0..T-1``.
+
+        ``hmm`` is anything with ``hidden_states`` and ``observable_states``
+        (an HMM or its ``"matvec"`` representation).
+        """
+        states = {}
+        for t in range(T):
+            states[("H", t)] = list(hmm.hidden_states)
+            states[("E", t)] = list(hmm.observable_states)
+        return cls(states)
+
 
 def create_oracle_constraints_from_smoek(*, pgm, constraints, data, name=None):
     """

@@ -79,8 +79,9 @@ def a_star(
         ``0..T-1``); anything else raises ``InvalidInputError``.
     hmm : HiddenMarkovModel or ConstrainedGraphicalModel (of an HMM)
         The model. Constraints must have an ``"oracle"`` representation (no
-        constraints or ``"oracle"`` constraints); others raise
-        ``InvalidInputError``.
+        constraints, ``"oracle"`` or ``"smoek"`` constraints); others raise
+        ``InvalidInputError``.  smoek constraints are only checked on
+        complete sequences (they have no partial check).
     **kwargs
         ``num_solutions``, ``max_iterations``, ``max_time``, ``max_prefixes``
         and ``debug``.  ``max_iterations`` limits the number of prefixes
@@ -103,7 +104,7 @@ def a_star(
     """
     cmodel = ConstrainedGraphicalModel.ensure(hmm, HiddenMarkovModel)
     # Raises InvalidInputError for constraint families without an "oracle"
-    # representation (anything other than no constraints/"oracle").
+    # representation (anything other than no constraints/"oracle"/"smoek").
     return _a_star(
         cmodel.representation("oracle"),
         observed=as_sequence(observed, "observed sequence"),

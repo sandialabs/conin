@@ -177,7 +177,7 @@ builds a new one. HMMs register these kinds: ``"matvec"`` (the HMM
 parameters as read-only NumPy arrays on internal indices, with their logarithms;
 no constraints only; used by Viterbi, A*, sampling and the torch MVR kernels),
 ``"oracle"`` (feasibility checks
-for A* and rejection sampling; no constraints or oracle constraints),
+for A* and rejection sampling; no constraints, oracle or smoek constraints),
 ``"recursive"`` (for recursive A*; no constraints or recursive constraints),
 ``"variable_elimination"`` (the factors of the unrolled model; no constraints,
 factor-oracle or smoek constraints), ``"pyomo"`` (the integer program of the

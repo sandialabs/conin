@@ -303,8 +303,8 @@ Constrained models
   wrong model type raise InvalidInputError at construction.
 - Constraints of several families can be combined when one representation
   accepts all of them: "smoek" with "pyomo" for integer_program (both
-  formulations), with "toulbar2" for toulbar2, and with "factor_oracle" for
-  variable_elimination. The representation applies them family by family.
+  formulations), with "toulbar2" for toulbar2, with "factor_oracle" for
+  variable_elimination, and with "oracle" for a_star (HMMs). The representation applies them family by family.
   Other combinations raise InvalidInputError at construction, with the
   combinations that work in the message, and map_query raises
   InvalidInputError for a method whose representation does not accept the
@@ -413,6 +413,13 @@ Inference
 - New method="mvr_viterbi" (torch): the solution also has augmented; dict
   evidence is sparse.
 - method="a_star" with RecursiveConstraints runs recursive_a_star.
+- a_star, rejection_sample_hidden and partial_is_feasible accept smoek
+  constraints on the hidden states of an HMM, alone or with oracle
+  constraints (the "oracle" representation compiles them into one predicate
+  per sequence length, as variable elimination does). They have no partial
+  check, so A* rejects a sequence that violates them only when it is
+  complete. smoek constraints on the observations ("E", t) raise
+  NotImplementedError there.
   recursive_a_star takes hmm= (a constrained HMM with RecursiveConstraints or
   a bare HMM); a_star_(..., chmm=) is a_star_(..., oracle=).
 - A* prunes with the oracle constraints' partial_func (it never did), so it

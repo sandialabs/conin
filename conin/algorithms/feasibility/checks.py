@@ -181,7 +181,7 @@ def _is_feasible(model: HiddenMarkovModel, cmodel, assignment, observed):
         cmodel,
         assignment=dict(enumerate(hidden)),
         factor_assignment=factor_assignment,
-        state_space=_hmm_state_space(hmm, T),
+        state_space=StateSpace.of_hmm(hmm, T),
         data=merge_constraint_data(
             cmodel.data,
             hmm_time_fields(0, T - 1, hmm.representation("matvec").hidden_to_internal),
@@ -200,9 +200,11 @@ def _is_feasible(model: object, cmodel, assignment, observed):
 def partial_is_feasible(cmodel, *, T, seq):
     """Check whether a partial hidden sequence can still be extended feasibly.
 
-    Only constrained HMMs without constraints or with ``"oracle"``
-    constraints are supported: the check is the constraints'
-    ``partial_func(T, states)``, through ``cmodel.representation("oracle")``.
+    Only constrained HMMs without constraints or with ``"oracle"`` or
+    ``"smoek"`` constraints are supported: the check is the oracle
+    constraints' ``partial_func(T, states)``, through
+    ``cmodel.representation("oracle")`` (smoek constraints accept every
+    prefix).
 
     Parameters
     ----------
@@ -427,12 +429,3 @@ def mvr_accepts(mvr, hidden):
             f"Hidden state {exc.args[0]!r} is not one of the MVR's hidden states"
         ) from None
     return bool(mvr.evl[b - a][m] if is_inhom else mvr.evl[m])
-
-
-def _hmm_state_space(hmm, T):
-    """The nodes ``("H", t)`` and ``("E", t)`` of an HMM unrolled over ``0..T-1``."""
-    states = {}
-    for t in range(T):
-        states[("H", t)] = list(hmm.hidden_states)
-        states[("E", t)] = list(hmm.observable_states)
-    return StateSpace(states)

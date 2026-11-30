@@ -7,7 +7,7 @@ from conin.util import as_rng
 
 
 def rejection_sample_hidden(hmm, time_steps, *, max_failures=1000, rng=None):
-    """Sample a hidden-state sequence that satisfies the oracle constraints.
+    """Sample a hidden-state sequence that satisfies the oracle and smoek constraints.
 
     Sequences are drawn from the unconstrained HMM until one is feasible.
 
@@ -15,8 +15,8 @@ def rejection_sample_hidden(hmm, time_steps, *, max_failures=1000, rng=None):
     ----------
     hmm : HiddenMarkovModel or ConstrainedGraphicalModel (of an HMM)
         The model; a bare HMM is sampled without constraints.  Its constraints
-        must have an ``"oracle"`` representation (no constraints or
-        ``"oracle"`` constraints).
+        must have an ``"oracle"`` representation (no constraints,
+        ``"oracle"`` or ``"smoek"`` constraints).
     time_steps : int
         Length of the sequence.
     max_failures : int, optional
