@@ -22,7 +22,10 @@ from pyomo.repn import generate_standard_repn
 from pyomo.common.collections import ComponentMap
 from pyomo.common.timing import TicTocTimer
 
-from conin.constraints.smoek.decorators import build_smoek_model
+from conin.constraints.smoek.decorators import (
+    build_smoek_model,
+    smoek_variable_error,
+)
 from conin.io.uai import _uai_text
 from conin.representations.base import Representation, apply_constraints
 from conin.util import try_import, State
@@ -301,16 +304,17 @@ def _reset_toulbar2_input_format():
 def add_smoek_constraints_to_toulbar2_model(*, pgm, constraints, model, data):
     """Translate smoek constraints into linear toulbar2 constraints.
 
-    The constraints are generated on a temporary Pyomo model with one variable
-    per ``(node, state)`` of ``pgm`` and then added to ``model`` with
-    :func:`add_toulbar2_constraints`.
+    The constraints are generated on a block of a temporary Pyomo model with
+    one variable per ``(node, state)`` of ``pgm`` and then added to ``model``
+    with :func:`add_toulbar2_constraints`.
 
     Raises
     ------
     ImportError
         If smoek is not installed.
     NotImplementedError
-        For a nonlinear constraint.
+        For a nonlinear constraint, or one that uses a variable that the
+        smoek constraints declare themselves.
     """
     smoek_model = build_smoek_model(constraints, data)
 
@@ -329,9 +333,13 @@ def add_smoek_constraints_to_toulbar2_model(*, pgm, constraints, model, data):
 
     pyomo_model.V = PyomoVarWrapper(tmp)
 
-    pyomo_model = smoek.pymodel.pyomo.generate(
+    # A block of their own, so that the names the smoek constraints choose
+    # cannot replace V_to_tb2 or V_conin_temp.
+    pyomo_model.smoek_constraints = pyo.Block()
+    pyomo_model.smoek_constraints.V = pyomo_model.V
+    smoek.pymodel.pyomo.generate(
         model=smoek_model,
-        pyomo_model=pyomo_model,
+        pyomo_model=pyomo_model.smoek_constraints,
         data=data,
     )
     add_toulbar2_constraints(model=model, pyomo_model=pyomo_model)
@@ -360,7 +368,9 @@ def add_toulbar2_constraints(model, pyomo_model):
     Raises
     ------
     NotImplementedError
-        If a nonlinear constraint is encountered.
+        If a nonlinear constraint is encountered, or a variable that is not
+        in ``pyomo_model.V_to_tb2`` (a variable that smoek constraints
+        declare themselves).
 
     Notes
     -----
@@ -414,6 +424,8 @@ def add_toulbar2_constraints(model, pyomo_model):
             coefficients = []
 
             for var, coef in zip(repn.linear_vars, repn.linear_coefs):
+                if var not in pyomo_model.V_to_tb2:
+                    raise smoek_variable_error(var, "the toulbar2 translation")
                 variables.append(pyomo_model.V_to_tb2[var])
                 coefficients.append(float(coef))
 

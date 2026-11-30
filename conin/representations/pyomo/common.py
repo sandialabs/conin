@@ -64,8 +64,11 @@ of constraints is O(N + M + Mcl + Mc) = O(N + Mcl).
 def add_smoek_constraints_to_pyomo_model(*, pgm, constraints, model, data):
     """Translate smoek constraints into Pyomo components on ``model``.
 
-    ``model.V`` must be the :class:`PyomoVarWrapper` of the model.  ``pgm`` is
-    unused (kept for symmetry with the other backends).
+    The components go on a block, ``model.smoek_constraints``, so that the
+    names the smoek constraints choose (``o``, ``c1``, ``y``, ...) cannot
+    replace the components of CONIN's integer program.  ``model.V`` must be
+    the :class:`PyomoVarWrapper` of the model.  ``pgm`` is unused (kept for
+    symmetry with the other backends).
 
     Raises
     ------
@@ -73,9 +76,12 @@ def add_smoek_constraints_to_pyomo_model(*, pgm, constraints, model, data):
         If smoek is not installed.
     """
     smoek_model = build_smoek_model(constraints, data)
+    model.smoek_constraints = pe.Block()
+    # The generated rules read the variables as m_.V(...) on the block.
+    model.smoek_constraints.V = model.V
     smoek.pymodel.pyomo.generate(
         model=smoek_model,
-        pyomo_model=model,
+        pyomo_model=model.smoek_constraints,
         data=data,
         component_map=dict(V=model.V),
     )

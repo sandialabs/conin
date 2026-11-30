@@ -25,6 +25,7 @@ from conin.config import default_mip_solver
 from conin.examples.bayesian_network import cancer1_BN
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.algorithms.inference import map_query
+from conin.algorithms.feasibility import is_feasible
 from conin.algorithms.scoring import log_potential
 from conin.exceptions import InvalidInputError
 from conin import pyomo_constraint_fn, smoek_constraint_fn
@@ -218,3 +219,117 @@ class TestBasicSmoekConstraints:
         assert (1 - states["Dyspnoea"]) + (1 - states["Xray"]) <= 1
         with pytest.raises(InvalidInputError, match="constraint families"):
             map_query(both, method="toulbar2", evidence=evidence)
+
+
+def _aux_attached(m):
+    m.both = smoek.binary_variable()
+    return [m.both >= m.V("Dyspnoea", 1) + m.V("Xray", 1) - 1, m.both == 0]
+
+
+def _aux_detached(m):
+    both = smoek.binary_variable(name="both")
+    return [both >= m.V("Dyspnoea", 1) + m.V("Xray", 1) - 1, both == 0]
+
+
+def _aux_indexed(m):
+    m.slots = smoek.range(stop=2)
+    i = smoek.index()
+    m.both = smoek.variable(domain=smoek.Binary, forall=smoek.forall(i in m.slots))
+    return [m.both[0] >= m.V("Dyspnoea", 1) + m.V("Xray", 1) - 1, m.both[0] == 0]
+
+
+# Smoek constraints that declare their own variable: "not both Dyspnoea=1 and
+# Xray=1" through an auxiliary binary.
+AUX_VARIABLE_CASES = {
+    "attached": _aux_attached,
+    "detached": _aux_detached,
+    "indexed": _aux_indexed,
+}
+
+
+def _aux_variable_model(case):
+    constraint = smoek_constraint_fn(name="no_both")(AUX_VARIABLE_CASES[case])
+    return ConstrainedGraphicalModel(cancer1_BN().pgm, constraints=constraint)
+
+
+@needs_mip
+@pytest.mark.parametrize("case", list(AUX_VARIABLE_CASES))
+def test_integer_program_supports_smoek_variables(case):
+    result = map_query(
+        _aux_variable_model(case), method="integer_program", evidence=EVIDENCE
+    )
+    _, expected = brute_force_map(
+        cancer1_BN().pgm,
+        lambda s, d: V(s, "Dyspnoea", 1) + V(s, "Xray", 1) <= 1,
+        None,
+    )
+    assert dict(result.solution.states, **EVIDENCE) == expected
+
+
+# The components of CONIN's integer program (x, y, c1, c2 and the objective o).
+@needs_mip
+@pytest.mark.parametrize("name", ["x", "y", "c1", "c2", "o"])
+def test_smoek_names_do_not_replace_integer_program_components(name, caplog):
+    def no_both(m):
+        both = smoek.binary_variable()
+        con = smoek.constraint().expr(m.V("Dyspnoea", 1) + m.V("Xray", 1) <= 1)
+        aux = smoek.constraint().expr(both >= m.V("Dyspnoea", 1) + m.V("Xray", 1) - 1)
+        if name in ("x", "y"):
+            m.add_components(**{name: both, "c": con, "aux": aux})
+        else:
+            m.add_components(**{"both": both, name: con, "aux": aux})
+
+    cpgm = ConstrainedGraphicalModel(
+        cancer1_BN().pgm, constraints=smoek_constraint_fn(name="no_both")(no_both)
+    )
+    result = map_query(cpgm, method="integer_program", evidence=EVIDENCE)
+    score, expected = brute_force_map(
+        cancer1_BN().pgm,
+        lambda s, d: V(s, "Dyspnoea", 1) + V(s, "Xray", 1) <= 1,
+        None,
+    )
+    assert dict(result.solution.states, **EVIDENCE) == expected
+    assert result.solution.log_potential == pytest.approx(score)
+    assert "Implicitly replacing" not in caplog.text
+
+
+# The attributes of the temporary Pyomo model of the toulbar2 translation.
+@skipif_toulbar2_not_available
+@pytest.mark.parametrize("name", ["V_to_tb2", "V_conin_temp"])
+def test_smoek_names_do_not_replace_toulbar2_translation_attributes(name, caplog):
+    def no_both(m):
+        con = smoek.constraint().expr(m.V("Dyspnoea", 1) + m.V("Xray", 1) <= 1)
+        m.add_components(**{name: con})
+
+    cpgm = ConstrainedGraphicalModel(
+        cancer1_BN().pgm, constraints=smoek_constraint_fn(name="no_both")(no_both)
+    )
+    result = map_query(cpgm, method="toulbar2", evidence=EVIDENCE)
+    _, expected = brute_force_map(
+        cancer1_BN().pgm,
+        lambda s, d: V(s, "Dyspnoea", 1) + V(s, "Xray", 1) <= 1,
+        None,
+    )
+    assert dict(result.solution.states, **EVIDENCE) == expected
+    assert "replacing" not in caplog.text.lower()
+    assert "Reassigning" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "method",
+    [
+        pytest.param("toulbar2", marks=skipif_toulbar2_not_available),
+        "variable_elimination",
+    ],
+)
+@pytest.mark.parametrize("case", list(AUX_VARIABLE_CASES))
+def test_other_methods_reject_smoek_variables(case, method):
+    with pytest.raises(NotImplementedError, match=r"variable both(\[0\])?, which"):
+        map_query(_aux_variable_model(case), method=method, evidence=EVIDENCE)
+
+
+@pytest.mark.parametrize("case", list(AUX_VARIABLE_CASES))
+def test_is_feasible_rejects_smoek_variables(case):
+    states = dict(EVIDENCE, Cancer=1, Dyspnoea=1, Xray=0)
+    with pytest.raises(NotImplementedError, match="factor-oracle translation"):
+        is_feasible(_aux_variable_model(case), states)
