@@ -28,22 +28,22 @@ Selected Markov network examples live in ``conin.examples.markov_network``.
 
    * - Example
      - Description
-   * - ``example6_conin``
+   * - ``example6``
      - Two-node Markov network with unary and pairwise factors.
-   * - ``ABC_conin``
+   * - ``ABC``
      - Three-variable Markov network with pairwise interactions.
-   * - ``ABC2_conin``
-     - Variant of ``ABC_conin`` with ordered expected solutions for all-optimal-solution testing.
-   * - ``ABC_constrained_pyomo_conin``
-     - Adds an all-different Pyomo constraint to ``ABC_conin``.
-   * - ``ABC2_constrained_pyomo_conin``
-     - Adds the same all-different Pyomo constraint to ``ABC2_conin``.
-   * - ``ABC_constrained_toulbar2_conin``
-     - Adds an all-different Toulbar2 constraint to ``ABC_conin``.
-   * - ``ABC_constrained_oracle_conin``
-     - Adds an all-different oracle constraint to ``ABC_conin``.
-   * - ``ABC2_constrained_oracle_conin``
-     - Adds an all-different oracle constraint to ``ABC2_conin``.
+   * - ``ABC2``
+     - Variant of ``ABC`` with ordered expected solutions for all-optimal-solution testing.
+   * - ``ABC_constrained_pyomo``
+     - Adds an all-different Pyomo constraint to ``ABC``.
+   * - ``ABC2_constrained_pyomo``
+     - Adds the same all-different Pyomo constraint to ``ABC2``.
+   * - ``ABC_constrained_toulbar2``
+     - Adds an all-different Toulbar2 constraint to ``ABC``.
+   * - ``ABC_constrained_oracle``
+     - Adds an all-different oracle constraint to ``ABC``.
+   * - ``ABC2_constrained_oracle``
+     - Adds an all-different oracle constraint to ``ABC2``.
    * - ``random_markov_network``
      - A random Markov network (with a seed and options for the numbers of nodes, factors and states, and the factor sizes and density).
 
@@ -51,9 +51,9 @@ Example usage:
 
 .. testcode::
 
-   from conin.examples.markov_network import ABC_conin
+   from conin.examples.markov_network import ABC
 
-   example = ABC_conin()
+   example = ABC()
    pgm = example.pgm
    expected = example.solutions[0].states
 
@@ -67,30 +67,30 @@ Selected Bayesian network examples live in ``conin.examples.bayesian_network``.
 
    * - Example
      - Description
-   * - ``simple1_BN_conin``
+   * - ``simple1_BN``
      - Two-node Bayesian network with one conditional dependency.
-   * - ``cancer1_BN_conin``
+   * - ``cancer1_BN``
      - Five-node cancer network with explicit CPDs.
-   * - ``DBDA_5_1_conin``
+   * - ``DBDA_5_1``
      - Three-node diagnostic example based on exercise 5.1 from *Doing Bayesian Data Analysis*.
-   * - ``holmes_conin``
+   * - ``holmes``
      - Six-node alarm/call Bayesian network adapted from lecture notes.
-   * - ``tb2_BN_conin``
+   * - ``tb2_BN``
      - Three-node Bayesian network with non-binary state labels.
-   * - ``cancer1_BN_constrained_pyomo_conin``
+   * - ``cancer1_BN_constrained_pyomo``
      - Adds Pyomo constraints to the cancer network.
-   * - ``cancer1_BN_constrained_oracle_conin``
+   * - ``cancer1_BN_constrained_oracle``
      - Adds an oracle constraint to the cancer network.
-   * - ``cancer1_BN_constrained_toulbar2_conin``
+   * - ``cancer1_BN_constrained_toulbar2``
      - Adds Toulbar2 constraints to the cancer network.
 
 Example usage:
 
 .. testcode::
 
-   from conin.examples.bayesian_network import simple1_BN_conin
+   from conin.examples.bayesian_network import simple1_BN
 
-   example = simple1_BN_conin()
+   example = simple1_BN()
    pgm = example.pgm
    expected = example.solutions[0].states
 
@@ -105,32 +105,32 @@ Selected dynamic Bayesian network examples live in
 
    * - Example
      - Description
-   * - ``simple0_DDBN_conin``
+   * - ``simple0_DDBN``
      - One dynamic node with an initial CPD and transition CPD.
-   * - ``simple1_DDBN_conin``
+   * - ``simple1_DDBN``
      - Two dynamic nodes with intra-slice and transition dependencies.
-   * - ``weather_conin``
+   * - ``weather``
      - Larger weather, temperature, observation, and humidity model with named states.
-   * - ``simple1_DDBN_constrained_pyomo_conin``
-     - Adds Pyomo constraints to ``simple1_DDBN_conin``.
-   * - ``simple1_DDBN_constrained_oracle_conin``
-     - Adds oracle constraints to ``simple1_DDBN_conin``.
-   * - ``simple1_DDBN_constrained_toulbar2_conin``
-     - Adds Toulbar2 constraints to ``simple1_DDBN_conin``.
-   * - ``weather_constrained_pyomo_conin``
+   * - ``simple1_DDBN_constrained_pyomo``
+     - Adds Pyomo constraints to ``simple1_DDBN``.
+   * - ``simple1_DDBN_constrained_oracle``
+     - Adds oracle constraints to ``simple1_DDBN``.
+   * - ``simple1_DDBN_constrained_toulbar2``
+     - Adds Toulbar2 constraints to ``simple1_DDBN``.
+   * - ``weather_constrained_pyomo``
      - Adds a Pyomo constraint to the weather model.
-   * - ``weather_constrained_oracle_conin``
+   * - ``weather_constrained_oracle``
      - Adds an oracle constraint to the weather model.
-   * - ``weather_constrained_toulbar2_conin``
+   * - ``weather_constrained_toulbar2``
      - Adds a Toulbar2-style constraint to the weather model.
 
 Example usage:
 
 .. testcode::
 
-   from conin.examples.dynamic_bayesian_network import simple0_DDBN_conin
+   from conin.examples.dynamic_bayesian_network import simple0_DDBN
 
-   example = simple0_DDBN_conin()
+   example = simple0_DDBN()
    dbn = example.pgm
    expected = example.solutions[0].states
 

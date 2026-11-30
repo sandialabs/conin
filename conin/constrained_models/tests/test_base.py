@@ -114,11 +114,11 @@ def test_non_model_rejected():
 
 
 def _bn():
-    return conin.examples.bayesian_network.simple1_BN_conin().pgm
+    return conin.examples.bayesian_network.simple1_BN().pgm
 
 
 def _dbn():
-    return conin.examples.dynamic_bayesian_network.simple1_DDBN_conin().pgm
+    return conin.examples.dynamic_bayesian_network.simple1_DDBN().pgm
 
 
 MODELS = [

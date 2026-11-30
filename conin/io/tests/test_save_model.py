@@ -193,7 +193,7 @@ def test_save_model_cancer_mn_uai(cancer_mn_uai, tmp_path):
 #
 
 
-def test_save_model_toulbar2_conin(toulbar2_bn_uai, tmp_path):
+def test_save_model_toulbar2(toulbar2_bn_uai, tmp_path):
     fname = str(tmp_path / "toulbar2_bn_test.uai")
     save_model(toulbar2_bn_uai, fname)
 

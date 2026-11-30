@@ -121,10 +121,10 @@ def test_simple_parent_child_conversion():
 @require_pgmpy
 def test_cancer_model_conversion():
     """Test conversion using the complex cancer example."""
-    from conin.examples.bayesian_network import cancer1_BN_conin
+    from conin.examples.bayesian_network import cancer1_BN
 
     # Get conin cancer model
-    cancer_data = cancer1_BN_conin()
+    cancer_data = cancer1_BN()
     conin_pgm = cancer_data.pgm
 
     # Convert to pgmpy
@@ -285,13 +285,13 @@ def test_model_with_multiple_parents():
 def test_integration_with_bayesian_examples():
     """Test conversion works with various examples from the bayesian_network module."""
     from conin.examples.bayesian_network import (
-        simple1_BN_conin,
-        DBDA_5_1_conin,
-        holmes_conin,
-        tb2_BN_conin,
+        simple1_BN,
+        DBDA_5_1,
+        holmes,
+        tb2_BN,
     )
 
-    examples = [simple1_BN_conin(), DBDA_5_1_conin(), holmes_conin(), tb2_BN_conin()]
+    examples = [simple1_BN(), DBDA_5_1(), holmes(), tb2_BN()]
 
     for example_data in examples:
         conin_pgm = example_data.pgm

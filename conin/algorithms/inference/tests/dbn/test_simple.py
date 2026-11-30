@@ -33,8 +33,8 @@ skipif_toulbar2_not_available = pytest.mark.skipif(
 
 
 @skipif_no_mip_solver
-def test_simple0_DDBN_conin_mip():
-    example = examples.simple0_DDBN_conin()
+def test_simple0_DDBN_mip():
+    example = examples.simple0_DDBN()
     results = map_query(example.pgm, method="integer_program", solver=mip_solver)
     assert results.solution.states == example.solutions[0].states
 
@@ -45,15 +45,15 @@ def test_simple0_DDBN_conin_mip():
 
 
 @skipif_no_mip_solver
-def test_simple1_DDBN_conin_mip():
-    example = examples.simple1_DDBN_conin()
+def test_simple1_DDBN_mip():
+    example = examples.simple1_DDBN()
     results = map_query(example.pgm, method="integer_program", solver=mip_solver)
     assert results.solution.states == example.solutions[0].states
 
 
 @skipif_no_mip_solver
-def test2_simple1_DDBN_conin_mip():
-    example = examples.simple1_DDBN_conin()
+def test2_simple1_DDBN_mip():
+    example = examples.simple1_DDBN()
     q = {
         ("A", 1): 0,
         ("B", 0): 0,
@@ -67,8 +67,8 @@ def test2_simple1_DDBN_conin_mip():
 
 
 @skipif_no_mip_solver
-def test_simple1_DDBN_constrained_pyomo_conin():
-    example = examples.simple1_DDBN_constrained_pyomo_conin()
+def test_simple1_DDBN_constrained_pyomo():
+    example = examples.simple1_DDBN_constrained_pyomo()
     results = map_query(example.pgm, method="integer_program", solver=mip_solver)
     assert results.solution.states == example.solutions[0].states
 
@@ -85,8 +85,8 @@ def test_simple1_DDBN_constrained_pyomo_conin():
 
 
 @skipif_toulbar2_not_available
-def test_simple0_DDBN_conin_toulbar2():
-    example = examples.simple0_DDBN_conin()
+def test_simple0_DDBN_toulbar2():
+    example = examples.simple0_DDBN()
     results = map_query(example.pgm, method="toulbar2")
     assert results.solution.states == example.solutions[0].states
 
@@ -97,15 +97,15 @@ def test_simple0_DDBN_conin_toulbar2():
 
 
 @skipif_toulbar2_not_available
-def test_simple1_conin_toulbar2():
-    example = examples.simple1_DDBN_conin()
+def test_simple1_toulbar2():
+    example = examples.simple1_DDBN()
     results = map_query(example.pgm, method="toulbar2")
     assert results.solution.states == example.solutions[0].states
 
 
 @skipif_toulbar2_not_available
-def test2_simple1_DDBN_conin_toulbar2():
-    example = examples.simple1_DDBN_conin()
+def test2_simple1_DDBN_toulbar2():
+    example = examples.simple1_DDBN()
     q = {
         ("A", 1): 0,
         ("B", 0): 0,
@@ -117,8 +117,8 @@ def test2_simple1_DDBN_conin_toulbar2():
 
 
 @skipif_toulbar2_not_available
-def test_simple1_DDBN_constrained_toulbar2_conin():
-    example = examples.simple1_DDBN_constrained_toulbar2_conin()
+def test_simple1_DDBN_constrained_toulbar2():
+    example = examples.simple1_DDBN_constrained_toulbar2()
     results = map_query(example.pgm, method="toulbar2")
     assert results.solution.states == example.solutions[0].states
 
@@ -161,14 +161,14 @@ def _static_and_dynamic_DDBN():
 
 
 @skipif_no_mip_solver
-def test_static_and_dynamic_DDBN_conin_mip():
+def test_static_and_dynamic_DDBN_mip():
     pgm, expected = _static_and_dynamic_DDBN()
     results = map_query(pgm, method="integer_program", solver=mip_solver)
     assert results.solution.states == expected
 
 
 @skipif_toulbar2_not_available
-def test_static_and_dynamic_DDBN_conin_toulbar2():
+def test_static_and_dynamic_DDBN_toulbar2():
     pgm, expected = _static_and_dynamic_DDBN()
     results = map_query(pgm, method="toulbar2")
     assert results.solution.states == expected

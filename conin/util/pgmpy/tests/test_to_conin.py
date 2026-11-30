@@ -105,7 +105,7 @@ def test_convert_dbn_keeps_one_cpd_per_template():
     # pgmpy holds the intra-slice CPD of B for slices 0 and 1
     # (initialize_initial_state copies it); both used to become a template CPD of
     # (B, t), so the unrolled network had two CPDs for each (B, t).
-    from conin.examples.dynamic_bayesian_network import simple1_DDBN_conin
+    from conin.examples.dynamic_bayesian_network import simple1_DDBN
 
     from .pgmpy_models import simple1_DDBN_pgmpy
 
@@ -114,7 +114,7 @@ def test_convert_dbn_keeps_one_cpd_per_template():
     assert sorted(counts) == [(v, t) for v in "AB" for t in range(4)]
 
     dbn = convert_pgmpy_to_conin(simple1_DDBN_pgmpy().pgm)
-    expected = simple1_DDBN_conin().pgm
+    expected = simple1_DDBN().pgm
     assert len(dbn.cpds) == len(expected.cpds) == 3
 
 

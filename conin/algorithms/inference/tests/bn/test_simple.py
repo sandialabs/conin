@@ -30,13 +30,13 @@ skipif_toulbar2_not_available = pytest.mark.skipif(
 
 
 @skipif_no_mip_solvers
-def test1_simple1_BN_conin_mip():
+def test1_simple1_BN_mip():
     """
     A -> B
 
     Solve with mip
     """
-    example = examples.simple1_BN_conin()
+    example = examples.simple1_BN()
     q = example.solutions[0].states
 
     results = map_query(example.pgm, method="integer_program", solver=mip_solver)
@@ -44,13 +44,13 @@ def test1_simple1_BN_conin_mip():
 
 
 @skipif_no_mip_solvers
-def test2_simple1_BN_conin_mip():
+def test2_simple1_BN_mip():
     """
     A -> B, with evidence for A
 
     Solve with mip
     """
-    example = examples.simple1_BN_conin()
+    example = examples.simple1_BN()
     q = {"B": 0}
 
     results = map_query(
@@ -67,13 +67,13 @@ def test2_simple1_BN_conin_mip():
 
 
 @skipif_toulbar2_not_available
-def test1_simple1_BN_conin_toulbar2():
+def test1_simple1_BN_toulbar2():
     """
     A -> B
 
     Solve with toulbar2
     """
-    example = examples.simple1_BN_conin()
+    example = examples.simple1_BN()
     q = example.solutions[0].states
 
     results = map_query(example.pgm, method="toulbar2")
@@ -81,13 +81,13 @@ def test1_simple1_BN_conin_toulbar2():
 
 
 @skipif_toulbar2_not_available
-def test2_simple1_BN_conin_toulbar2():
+def test2_simple1_BN_toulbar2():
     """
     A -> B, with evidence for A
 
     Solve with toulbar2
     """
-    example = examples.simple1_BN_conin()
+    example = examples.simple1_BN()
     q = {"B": 0}
 
     results = map_query(example.pgm, method="toulbar2", evidence={"A": 1})

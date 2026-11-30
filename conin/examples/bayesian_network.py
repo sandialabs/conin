@@ -21,7 +21,7 @@ with try_import() as smoek_available:
 #
 
 
-def cancer1_BN_conin(debug=False):
+def cancer1_BN(debug=False):
     """
     Cancer example using conin
     """
@@ -93,8 +93,8 @@ def cancer1_BN_conin(debug=False):
 #
 
 
-def cancer1_BN_constrained_pyomo_conin(debug=False):
-    pgm = cancer1_BN_conin(debug=debug).pgm
+def cancer1_BN_constrained_pyomo(debug=False):
+    pgm = cancer1_BN(debug=debug).pgm
 
     @pyomo_constraint_fn()
     def constraints(model):
@@ -119,8 +119,8 @@ def cancer1_BN_constrained_pyomo_conin(debug=False):
     )
 
 
-def cancer1_BN_constrained_smoek_conin(debug=False):
-    pgm = cancer1_BN_conin(debug=debug).pgm
+def cancer1_BN_constrained_smoek(debug=False):
+    pgm = cancer1_BN(debug=debug).pgm
 
     @smoek_constraint_fn()
     def constraints(model):
@@ -146,8 +146,8 @@ def cancer1_BN_constrained_smoek_conin(debug=False):
     )
 
 
-def cancer1_BN_constrained_oracle_conin(debug=False):
-    pgm = cancer1_BN_conin(debug=debug).pgm
+def cancer1_BN_constrained_oracle(debug=False):
+    pgm = cancer1_BN(debug=debug).pgm
 
     @oracle_constraint_fn(nodes=["Dyspnoea", "Xray"])
     def constraints(states):
@@ -170,8 +170,8 @@ def cancer1_BN_constrained_oracle_conin(debug=False):
     )
 
 
-def cancer1_BN_constrained_toulbar2_conin(debug=False):
-    pgm = cancer1_BN_conin(debug=debug).pgm
+def cancer1_BN_constrained_toulbar2(debug=False):
+    pgm = cancer1_BN(debug=debug).pgm
 
     @toulbar2_constraint_fn()
     def constraints(M):
@@ -200,7 +200,7 @@ def cancer1_BN_constrained_toulbar2_conin(debug=False):
 #
 
 
-def simple1_BN_conin(debug=False):
+def simple1_BN(debug=False):
     cpd_A = DiscreteCPD(node="A", values=[0.9, 0.1])
     cpd_B = DiscreteCPD(
         node="B",
@@ -219,7 +219,7 @@ def simple1_BN_conin(debug=False):
 #
 
 
-def DBDA_5_1_conin(debug=False):
+def DBDA_5_1(debug=False):
     """
     Model used in exercise 5.1 from "Doing Bayesian Data Analysis" by John K. Kruschke:
     https://sites.google.com/site/doingbayesiandataanalysis/exercises
@@ -294,7 +294,7 @@ def DBDA_5_1_conin(debug=False):
 #
 
 
-def holmes_conin(debug=False):
+def holmes(debug=False):
     """
     Adapted from Lecture Notes by Alice Gao.
 
@@ -370,7 +370,7 @@ def holmes_conin(debug=False):
 #
 
 
-def tb2_BN_conin(debug=False):
+def tb2_BN(debug=False):
     cpd_A = DiscreteCPD(node="A", values=[0.436, 0.564])
     cpd_B = DiscreteCPD(
         node="B",
@@ -409,7 +409,7 @@ def tb2_BN_conin(debug=False):
 #
 
 
-def wide_BN_conin(debug=False):
+def wide_BN(debug=False):
     N = 10
 
     states = {("A", i): [0, 1] for i in range(N)}
@@ -452,9 +452,9 @@ def wide_BN_conin(debug=False):
 #
 
 
-def wide_BN_constrained1_conin_pyomo(debug=False):
+def wide_BN_constrained1_pyomo(debug=False):
     N = 10
-    pgm = wide_BN_conin(debug=debug).pgm
+    pgm = wide_BN(debug=debug).pgm
 
     @pyomo_constraint_fn()
     def constraints(model):
@@ -469,9 +469,9 @@ def wide_BN_constrained1_conin_pyomo(debug=False):
     return Munch(pgm=cpgm, solutions=[MPESolution(states=solution_states)])
 
 
-def wide_BN_constrained1_conin_smoek(debug=False):
+def wide_BN_constrained1_smoek(debug=False):
     N = 10
-    pgm = wide_BN_conin(debug=debug).pgm
+    pgm = wide_BN(debug=debug).pgm
 
     @smoek_constraint_fn()
     def constraints(model):
@@ -485,9 +485,9 @@ def wide_BN_constrained1_conin_smoek(debug=False):
     return Munch(pgm=cpgm, solutions=[MPESolution(states=solution_states)])
 
 
-def wide_BN_constrained1_conin_toulbar2(debug=False):
+def wide_BN_constrained1_toulbar2(debug=False):
     N = 10
-    pgm = wide_BN_conin(debug=debug).pgm
+    pgm = wide_BN(debug=debug).pgm
 
     @toulbar2_constraint_fn()
     def constraints(M):
@@ -501,9 +501,9 @@ def wide_BN_constrained1_conin_toulbar2(debug=False):
     return Munch(pgm=cpgm, solutions=[MPESolution(states=solution_states)])
 
 
-def wide_BN_constrained1_conin_oracle(debug=False):
+def wide_BN_constrained1_oracle(debug=False):
     N = 10
-    pgm = wide_BN_conin(debug=debug).pgm
+    pgm = wide_BN(debug=debug).pgm
 
     @oracle_constraint_fn(nodes=[("A", 8), ("A", 9)])
     def constraints(states):
@@ -522,9 +522,9 @@ def wide_BN_constrained1_conin_oracle(debug=False):
 #
 
 
-def wide_BN_constrained2_conin_pyomo(debug=False):
+def wide_BN_constrained2_pyomo(debug=False):
     N = 10
-    pgm = wide_BN_conin(debug=debug).pgm
+    pgm = wide_BN(debug=debug).pgm
 
     @pyomo_constraint_fn()
     def constraints(model):
@@ -549,9 +549,9 @@ def wide_BN_constrained2_conin_pyomo(debug=False):
     return Munch(pgm=cpgm, solutions=[MPESolution(states=solution_states)])
 
 
-def wide_BN_constrained2_conin_smoek(debug=False):
+def wide_BN_constrained2_smoek(debug=False):
     N = 10
-    pgm = wide_BN_conin(debug=debug).pgm
+    pgm = wide_BN(debug=debug).pgm
 
     @smoek_constraint_fn()
     def constraints(M):
@@ -576,9 +576,9 @@ def wide_BN_constrained2_conin_smoek(debug=False):
     return Munch(pgm=cpgm, solutions=[MPESolution(states=solution_states)])
 
 
-def wide_BN_constrained2_conin_toulbar2(debug=False):
+def wide_BN_constrained2_toulbar2(debug=False):
     N = 10
-    pgm = wide_BN_conin(debug=debug).pgm
+    pgm = wide_BN(debug=debug).pgm
 
     @toulbar2_constraint_fn()
     def constraints(M):
@@ -601,9 +601,9 @@ def wide_BN_constrained2_conin_toulbar2(debug=False):
     return Munch(pgm=cpgm, solutions=[MPESolution(states=solution_states)])
 
 
-def wide_BN_constrained2_conin_oracle(debug=False):
+def wide_BN_constrained2_oracle(debug=False):
     N = 10
-    pgm = wide_BN_conin(debug=debug).pgm
+    pgm = wide_BN(debug=debug).pgm
 
     @oracle_constraint_fn(nodes=[("A", t) for t in range(N)])
     def constraints(states):

@@ -40,15 +40,15 @@ MIP = dict(solver=default_mip_solver)
 
 
 def _mn():
-    return mex.ABC_conin().pgm
+    return mex.ABC().pgm
 
 
 def _bn():
-    return bex.cancer1_BN_conin().pgm
+    return bex.cancer1_BN().pgm
 
 
 def _dbn():
-    return dex.simple1_DDBN_conin().pgm
+    return dex.simple1_DDBN().pgm
 
 
 @pytest.mark.parametrize(

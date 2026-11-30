@@ -39,7 +39,7 @@ require_smoek = pytest.mark.skipif(not smoek_available, reason="smoek not instal
 
 
 def test_mn_factor_oracle():
-    mn = mn_examples.ABC_conin().pgm
+    mn = mn_examples.ABC().pgm
     for nodes in [["A", "B"], ["A", "B", "C"]]:
         c = FactorOracleConstraint(func=lambda s: s["A"] != s["B"], nodes=nodes)
         cmodel = ConstrainedGraphicalModel(mn, c)
@@ -50,10 +50,10 @@ def test_mn_factor_oracle():
 @pytest.mark.parametrize(
     "cls, pgm",
     [
-        (ConstrainedGraphicalModel, lambda: mn_examples.ABC_conin().pgm),
+        (ConstrainedGraphicalModel, lambda: mn_examples.ABC().pgm),
         (
             ConstrainedGraphicalModel,
-            lambda: bn_examples.cancer1_BN_conin().pgm,
+            lambda: bn_examples.cancer1_BN().pgm,
         ),
     ],
 )
@@ -73,7 +73,7 @@ def test_factor_oracle_sees_only_its_scope():
         seen.append(dict(states))
         return True
 
-    mn = mn_examples.ABC_conin().pgm
+    mn = mn_examples.ABC().pgm
     cmodel = ConstrainedGraphicalModel(
         mn, FactorOracleConstraint(func=func, nodes=["C", "A"])
     )
@@ -82,7 +82,7 @@ def test_factor_oracle_sees_only_its_scope():
 
 
 def test_all_constraints_must_hold():
-    mn = mn_examples.ABC_conin().pgm
+    mn = mn_examples.ABC().pgm
     cmodel = ConstrainedGraphicalModel(
         mn,
         [
@@ -96,12 +96,12 @@ def test_all_constraints_must_hold():
 
 
 def test_bn_example_solution_is_feasible():
-    example = bn_examples.cancer1_BN_constrained_oracle_conin()
+    example = bn_examples.cancer1_BN_constrained_oracle()
     assert is_feasible(example.pgm, example.solutions[0].states)
 
 
 def test_dbn_example_solution_is_feasible():
-    example = dbn_examples.simple1_DDBN_constrained_oracle_conin()
+    example = dbn_examples.simple1_DDBN_constrained_oracle()
     assert is_feasible(example.pgm, example.solutions[0].states)
     states = dict(example.solutions[0].states)
     states["B", 1] = 1 - states["B", 1]
@@ -110,7 +110,7 @@ def test_dbn_example_solution_is_feasible():
 
 def test_dbn_callable_scope_sees_data_T():
     """Callable node scopes see data = Munch(T), as for variable elimination."""
-    cmodel = dbn_examples.simple1_DDBN_constrained_oracle_conin().pgm
+    cmodel = dbn_examples.simple1_DDBN_constrained_oracle().pgm
     a = {(n, t): 0 for n in "AB" for t in range(3)}
     assert is_feasible(cmodel, a)
     a["A", 2] = 1
@@ -121,7 +121,7 @@ def test_dbn_callable_scope_sees_data_T():
 
 
 def test_factor_oracle_scope_outside_assignment():
-    mn = mn_examples.ABC_conin().pgm
+    mn = mn_examples.ABC().pgm
     cmodel = ConstrainedGraphicalModel(
         mn, FactorOracleConstraint(func=lambda s: True, nodes=["A", "D"])
     )
@@ -135,7 +135,7 @@ def test_pyomo_toulbar2_not_supported(decorator):
     def c(model):
         pass
 
-    pgm = bn_examples.cancer1_BN_conin().pgm
+    pgm = bn_examples.cancer1_BN().pgm
     cmodel = ConstrainedGraphicalModel(pgm, c)
     a = {"Cancer": 1, "Dyspnoea": 0, "Pollution": 0, "Smoker": 1, "Xray": 1}
     with pytest.raises(NotImplementedError, match="optimization feasibility"):
@@ -143,14 +143,14 @@ def test_pyomo_toulbar2_not_supported(decorator):
 
 
 def test_bad_assignment():
-    cmodel = ConstrainedGraphicalModel(bn_examples.cancer1_BN_conin().pgm)
+    cmodel = ConstrainedGraphicalModel(bn_examples.cancer1_BN().pgm)
     with pytest.raises(InvalidInputError, match="missing"):
         is_feasible(cmodel, {"Cancer": 1})
 
 
 @require_smoek
 def test_bn_smoek():
-    cmodel = bn_examples.cancer1_BN_constrained_smoek_conin().pgm
+    cmodel = bn_examples.cancer1_BN_constrained_smoek().pgm
     a = {"Cancer": 1, "Dyspnoea": 0, "Pollution": 0, "Smoker": 1, "Xray": 1}
     assert is_feasible(cmodel, a)
     assert not is_feasible(cmodel, {**a, "Xray": 0})
@@ -158,7 +158,7 @@ def test_bn_smoek():
 
 @require_smoek
 def test_dbn_smoek():
-    cmodel = dbn_examples.simple1_DDBN_constrained_smoek_conin().pgm
+    cmodel = dbn_examples.simple1_DDBN_constrained_smoek().pgm
     a = {("A", 0): 0, ("A", 1): 0, ("B", 0): 1, ("B", 1): 1}
     assert is_feasible(cmodel, a)
     assert not is_feasible(cmodel, {**a, ("A", 1): 1})
@@ -361,17 +361,17 @@ def test_constrained_models_have_no_feasibility_methods():
 
 def test_is_feasible_needs_a_constrained_model():
     with pytest.raises(TypeError, match="needs a ConstrainedGraphicalModel"):
-        is_feasible(mn_examples.ABC_conin().pgm, {"A": 0, "B": 0, "C": 0})
+        is_feasible(mn_examples.ABC().pgm, {"A": 0, "B": 0, "C": 0})
 
 
 def test_observed_is_only_for_hmms():
-    cmodel = ConstrainedGraphicalModel(mn_examples.ABC_conin().pgm)
+    cmodel = ConstrainedGraphicalModel(mn_examples.ABC().pgm)
     with pytest.raises(InvalidInputError, match="only used for HMMs"):
         is_feasible(cmodel, {"A": 0, "B": 0, "C": 0}, ["o0"])
 
 
 def test_partial_is_feasible_is_for_constrained_hmms_only():
-    cmodel = ConstrainedGraphicalModel(mn_examples.ABC_conin().pgm)
+    cmodel = ConstrainedGraphicalModel(mn_examples.ABC().pgm)
     with pytest.raises(
         TypeError, match="only defined for a constrained HiddenMarkovModel"
     ):

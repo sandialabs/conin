@@ -15,7 +15,7 @@ mip_solver = mip_solver[0] if mip_solver else None
 
 # ===============================================================================
 #
-# conin tests for holmes example
+# MIP tests for holmes example
 #
 # ===============================================================================
 
@@ -23,8 +23,8 @@ mip_solver = mip_solver[0] if mip_solver else None
 
 
 @pytest.mark.skipif(not mip_solver, reason="No mip solver installed")
-def test_holmes0_pyomo_conin():
-    example = examples.holmes_conin()
+def test_holmes0_pyomo():
+    example = examples.holmes()
     variables = None
     evidence = None
     q = example.solutions[0].states
@@ -47,8 +47,8 @@ def test_holmes0_pyomo_conin():
 
 
 @pytest.mark.skipif(not pytoulbar2_available, reason="pytoulbar2 not installed")
-def test_holmes0_toulbar2_conin():
-    example = examples.holmes_conin()
+def test_holmes0_toulbar2():
+    example = examples.holmes()
     variables = None
     evidence = None
 
@@ -80,7 +80,7 @@ def test_holmes0_toulbar2_conin():
 )
 def test_holmes_variable_elimination(variables, evidence, expected):
     results = map_query(
-        examples.holmes_conin().pgm,
+        examples.holmes().pgm,
         method="variable_elimination",
         variables=variables,
         evidence=evidence,

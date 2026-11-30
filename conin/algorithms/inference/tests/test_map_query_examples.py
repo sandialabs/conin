@@ -79,8 +79,8 @@ def _in_tmp_path(tmp_path, monkeypatch):
         ),
     ],
 )
-def test_ABC_conin(method, write_file, options):
-    example = conin.examples.markov_network.ABC_conin()
+def test_ABC(method, write_file, options):
+    example = conin.examples.markov_network.ABC()
 
     # Test without file writing
     kwargs = {"method": method}
@@ -111,53 +111,53 @@ def test_ABC_conin(method, write_file, options):
             "toulbar2",
             testfile_uai,
             {},
-            conin.examples.markov_network.ABC_constrained_toulbar2_conin,
+            conin.examples.markov_network.ABC_constrained_toulbar2,
             marks=skipif_toulbar2_not_available,
         ),
         pytest.param(
             "toulbar2",
             testfile_uai,
             {},
-            conin.examples.markov_network.ABC_constrained_smoek_conin,
+            conin.examples.markov_network.ABC_constrained_smoek,
             marks=[skipif_toulbar2_not_available, skipif_smoek_not_available],
         ),
         pytest.param(
             "integer_program",
             testfile_lp,
             dict(solver=mip_solver),
-            conin.examples.markov_network.ABC_constrained_pyomo_conin,
+            conin.examples.markov_network.ABC_constrained_pyomo,
             marks=skipif_no_mip_solver,
         ),
         pytest.param(
             "integer_program",
             testfile_lp,
             dict(solver=mip_solver, use_cut_generation=True),
-            conin.examples.markov_network.ABC_constrained_pyomo_conin,
+            conin.examples.markov_network.ABC_constrained_pyomo,
             marks=skipif_gurobi_not_available,
         ),
         pytest.param(
             "integer_program",
             testfile_lp,
             dict(solver=mip_solver),
-            conin.examples.markov_network.ABC_constrained_smoek_conin,
+            conin.examples.markov_network.ABC_constrained_smoek,
             marks=[skipif_no_mip_solver, skipif_smoek_not_available],
         ),
         pytest.param(
             "variable_elimination",
             testfile_uai,
             {},
-            conin.examples.markov_network.ABC_constrained_oracle_conin,
+            conin.examples.markov_network.ABC_constrained_oracle,
         ),
         pytest.param(
             "variable_elimination",
             testfile_uai,
             {},
-            conin.examples.markov_network.ABC_constrained_smoek_conin,
+            conin.examples.markov_network.ABC_constrained_smoek,
             marks=skipif_smoek_not_available,
         ),
     ],
 )
-def test_ABC_constrained_conin(method, write_file, options, example_factory):
+def test_ABC_constrained(method, write_file, options, example_factory):
     example = example_factory()
 
     # Test without file writing
@@ -177,9 +177,9 @@ def test_ABC_constrained_conin(method, write_file, options, example_factory):
     os.remove(write_file)
 
 
-def test_ABC2_constrained_oracle_conin():
+def test_ABC2_constrained_oracle():
     """Additional test case only available for variable elimination."""
-    example = conin.examples.markov_network.ABC2_constrained_oracle_conin()
+    example = conin.examples.markov_network.ABC2_constrained_oracle()
     results = map_query(example.pgm, method="variable_elimination")
     assert results.solution.states == example.solutions[0].states
     assert hasattr(results, "solvetime") and type(results.solvetime) is float
@@ -209,8 +209,8 @@ def test_ABC2_constrained_oracle_conin():
         pytest.param("variable_elimination", testfile_uai, {}),
     ],
 )
-def test_cancer1_BN_conin(method, write_file, options):
-    example = conin.examples.bayesian_network.cancer1_BN_conin()
+def test_cancer1_BN(method, write_file, options):
+    example = conin.examples.bayesian_network.cancer1_BN()
 
     # Test without file writing
     kwargs = {"method": method}
@@ -248,8 +248,8 @@ def test_cancer1_BN_conin(method, write_file, options):
         pytest.param("variable_elimination", testfile_uai, {}),
     ],
 )
-def test_wide_BN_conin(method, write_file, options):
-    example = conin.examples.bayesian_network.wide_BN_conin()
+def test_wide_BN(method, write_file, options):
+    example = conin.examples.bayesian_network.wide_BN()
 
     # Test without file writing
     kwargs = {"method": method}
@@ -280,53 +280,53 @@ def test_wide_BN_conin(method, write_file, options):
             "toulbar2",
             testfile_uai,
             {},
-            conin.examples.bayesian_network.cancer1_BN_constrained_toulbar2_conin,
+            conin.examples.bayesian_network.cancer1_BN_constrained_toulbar2,
             marks=skipif_toulbar2_not_available,
         ),
         pytest.param(
             "toulbar2",
             testfile_uai,
             {},
-            conin.examples.bayesian_network.cancer1_BN_constrained_smoek_conin,
+            conin.examples.bayesian_network.cancer1_BN_constrained_smoek,
             marks=[skipif_toulbar2_not_available, skipif_smoek_not_available],
         ),
         pytest.param(
             "integer_program",
             testfile_lp,
             dict(solver=mip_solver),
-            conin.examples.bayesian_network.cancer1_BN_constrained_pyomo_conin,
+            conin.examples.bayesian_network.cancer1_BN_constrained_pyomo,
             marks=skipif_no_mip_solver,
         ),
         pytest.param(
             "integer_program",
             testfile_lp,
             dict(solver=mip_solver, use_cut_generation=True),
-            conin.examples.bayesian_network.cancer1_BN_constrained_pyomo_conin,
+            conin.examples.bayesian_network.cancer1_BN_constrained_pyomo,
             marks=skipif_gurobi_not_available,
         ),
         pytest.param(
             "integer_program",
             testfile_lp,
             dict(solver=mip_solver),
-            conin.examples.bayesian_network.cancer1_BN_constrained_smoek_conin,
+            conin.examples.bayesian_network.cancer1_BN_constrained_smoek,
             marks=[skipif_no_mip_solver, skipif_smoek_not_available],
         ),
         pytest.param(
             "variable_elimination",
             testfile_uai,
             {},
-            conin.examples.bayesian_network.cancer1_BN_constrained_oracle_conin,
+            conin.examples.bayesian_network.cancer1_BN_constrained_oracle,
         ),
         pytest.param(
             "variable_elimination",
             testfile_uai,
             {},
-            conin.examples.bayesian_network.cancer1_BN_constrained_smoek_conin,
+            conin.examples.bayesian_network.cancer1_BN_constrained_smoek,
             marks=skipif_smoek_not_available,
         ),
     ],
 )
-def test_cancer1_BN_constrained_conin(method, write_file, options, example_factory):
+def test_cancer1_BN_constrained(method, write_file, options, example_factory):
     example = example_factory()
 
     # Test without file writing
@@ -353,53 +353,53 @@ def test_cancer1_BN_constrained_conin(method, write_file, options, example_facto
             "toulbar2",
             testfile_uai,
             {},
-            conin.examples.bayesian_network.wide_BN_constrained1_conin_toulbar2,
+            conin.examples.bayesian_network.wide_BN_constrained1_toulbar2,
             marks=skipif_toulbar2_not_available,
         ),
         pytest.param(
             "toulbar2",
             testfile_uai,
             {},
-            conin.examples.bayesian_network.wide_BN_constrained1_conin_smoek,
+            conin.examples.bayesian_network.wide_BN_constrained1_smoek,
             marks=[skipif_toulbar2_not_available, skipif_smoek_not_available],
         ),
         pytest.param(
             "integer_program",
             testfile_lp,
             dict(solver=mip_solver),
-            conin.examples.bayesian_network.wide_BN_constrained1_conin_pyomo,
+            conin.examples.bayesian_network.wide_BN_constrained1_pyomo,
             marks=skipif_no_mip_solver,
         ),
         pytest.param(
             "integer_program",
             testfile_lp,
             dict(solver=mip_solver, use_cut_generation=True),
-            conin.examples.bayesian_network.wide_BN_constrained1_conin_pyomo,
+            conin.examples.bayesian_network.wide_BN_constrained1_pyomo,
             marks=skipif_gurobi_not_available,
         ),
         pytest.param(
             "integer_program",
             testfile_lp,
             dict(solver=mip_solver),
-            conin.examples.bayesian_network.wide_BN_constrained1_conin_smoek,
+            conin.examples.bayesian_network.wide_BN_constrained1_smoek,
             marks=[skipif_no_mip_solver, skipif_smoek_not_available],
         ),
         pytest.param(
             "variable_elimination",
             testfile_uai,
             {},
-            conin.examples.bayesian_network.wide_BN_constrained1_conin_oracle,
+            conin.examples.bayesian_network.wide_BN_constrained1_oracle,
         ),
         pytest.param(
             "variable_elimination",
             testfile_uai,
             {},
-            conin.examples.bayesian_network.wide_BN_constrained1_conin_smoek,
+            conin.examples.bayesian_network.wide_BN_constrained1_smoek,
             marks=skipif_smoek_not_available,
         ),
     ],
 )
-def test_wide_BN_constrained1_conin(method, write_file, options, example_factory):
+def test_wide_BN_constrained1(method, write_file, options, example_factory):
     example = example_factory()
 
     # Test without file writing
@@ -426,53 +426,53 @@ def test_wide_BN_constrained1_conin(method, write_file, options, example_factory
             "toulbar2",
             testfile_uai,
             {},
-            conin.examples.bayesian_network.wide_BN_constrained2_conin_toulbar2,
+            conin.examples.bayesian_network.wide_BN_constrained2_toulbar2,
             marks=skipif_toulbar2_not_available,
         ),
         pytest.param(
             "toulbar2",
             testfile_uai,
             {},
-            conin.examples.bayesian_network.wide_BN_constrained2_conin_smoek,
+            conin.examples.bayesian_network.wide_BN_constrained2_smoek,
             marks=[skipif_toulbar2_not_available, skipif_smoek_not_available],
         ),
         pytest.param(
             "integer_program",
             testfile_lp,
             dict(solver=mip_solver),
-            conin.examples.bayesian_network.wide_BN_constrained2_conin_pyomo,
+            conin.examples.bayesian_network.wide_BN_constrained2_pyomo,
             marks=skipif_no_mip_solver,
         ),
         pytest.param(
             "integer_program",
             testfile_lp,
             dict(solver=mip_solver, use_cut_generation=True),
-            conin.examples.bayesian_network.wide_BN_constrained2_conin_pyomo,
+            conin.examples.bayesian_network.wide_BN_constrained2_pyomo,
             marks=skipif_gurobi_not_available,
         ),
         pytest.param(
             "integer_program",
             testfile_lp,
             dict(solver=mip_solver),
-            conin.examples.bayesian_network.wide_BN_constrained2_conin_smoek,
+            conin.examples.bayesian_network.wide_BN_constrained2_smoek,
             marks=[skipif_no_mip_solver, skipif_smoek_not_available],
         ),
         pytest.param(
             "variable_elimination",
             testfile_uai,
             {},
-            conin.examples.bayesian_network.wide_BN_constrained2_conin_oracle,
+            conin.examples.bayesian_network.wide_BN_constrained2_oracle,
         ),
         pytest.param(
             "variable_elimination",
             testfile_uai,
             {},
-            conin.examples.bayesian_network.wide_BN_constrained2_conin_smoek,
+            conin.examples.bayesian_network.wide_BN_constrained2_smoek,
             marks=skipif_smoek_not_available,
         ),
     ],
 )
-def test_wide_BN_constrained2_conin(method, write_file, options, example_factory):
+def test_wide_BN_constrained2(method, write_file, options, example_factory):
     example = example_factory()
 
     # Test without file writing
@@ -1089,8 +1089,8 @@ q_constrained = {
         pytest.param("variable_elimination", {}, testfile_uai),
     ],
 )
-def test_DPGM_weather_conin(method, options, write_file):
-    example = conin.examples.dynamic_bayesian_network.weather_conin()
+def test_DPGM_weather(method, options, write_file):
+    example = conin.examples.dynamic_bayesian_network.weather()
 
     # Test without evidence
     kwargs = {"method": method, "stop": 4}
@@ -1129,46 +1129,46 @@ def test_DPGM_weather_conin(method, options, write_file):
             "toulbar2",
             {},
             testfile_uai,
-            conin.examples.dynamic_bayesian_network.weather_constrained_toulbar2_conin,
+            conin.examples.dynamic_bayesian_network.weather_constrained_toulbar2,
             marks=skipif_toulbar2_not_available,
         ),
         pytest.param(
             "toulbar2",
             {},
             testfile_uai,
-            conin.examples.dynamic_bayesian_network.weather_constrained_smoek_conin,
+            conin.examples.dynamic_bayesian_network.weather_constrained_smoek,
             marks=[skipif_toulbar2_not_available, skipif_smoek_not_available],
         ),
         pytest.param(
             "integer_program",
             dict(solver=mip_solver),
             testfile_lp,
-            conin.examples.dynamic_bayesian_network.weather_constrained_pyomo_conin,
+            conin.examples.dynamic_bayesian_network.weather_constrained_pyomo,
             marks=skipif_no_mip_solver,
         ),
         pytest.param(
             "integer_program",
             dict(solver=mip_solver, use_cut_generation=True),
             testfile_lp,
-            conin.examples.dynamic_bayesian_network.weather_constrained_pyomo_conin,
+            conin.examples.dynamic_bayesian_network.weather_constrained_pyomo,
             marks=skipif_gurobi_not_available,
         ),
         pytest.param(
             "integer_program",
             dict(solver=mip_solver),
             testfile_lp,
-            conin.examples.dynamic_bayesian_network.weather_constrained_smoek_conin,
+            conin.examples.dynamic_bayesian_network.weather_constrained_smoek,
             marks=[skipif_no_mip_solver, skipif_smoek_not_available],
         ),
         pytest.param(
             "variable_elimination",
             {},
             testfile_uai,
-            conin.examples.dynamic_bayesian_network.weather_constrained_oracle_conin,
+            conin.examples.dynamic_bayesian_network.weather_constrained_oracle,
         ),
     ],
 )
-def test_DPGM_weather_constrained_conin(method, options, write_file, example_factory):
+def test_DPGM_weather_constrained(method, options, write_file, example_factory):
     example = example_factory()
 
     # Test without evidence

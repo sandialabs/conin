@@ -45,7 +45,7 @@ def check_values(factor, values):
 
 @require_pgmpy
 def test_ABC():
-    conin_pgm = conin.examples.markov_network.ABC_conin().pgm
+    conin_pgm = conin.examples.markov_network.ABC().pgm
 
     # Convert to pgmpy
     pgmpy_pgm = convert_conin_to_pgmpy_mn(conin_pgm)
@@ -83,7 +83,7 @@ def test_ABC():
 
 @require_pgmpy
 def test_ABC2():
-    conin_pgm = conin.examples.markov_network.ABC2_conin().pgm
+    conin_pgm = conin.examples.markov_network.ABC2().pgm
 
     # Convert to pgmpy
     pgmpy_pgm = convert_conin_to_pgmpy_mn(conin_pgm)
@@ -123,13 +123,13 @@ def test_ABC2():
 def test_integration_with_bayesian_examples():
     """Test conversion works with various examples from the bayesian_network module."""
     from conin.examples.bayesian_network import (
-        simple1_BN_conin,
-        DBDA_5_1_conin,
-        holmes_conin,
-        tb2_BN_conin,
+        simple1_BN,
+        DBDA_5_1,
+        holmes,
+        tb2_BN,
     )
 
-    examples = [simple1_BN_conin(), DBDA_5_1_conin(), holmes_conin(), tb2_BN_conin()]
+    examples = [simple1_BN(), DBDA_5_1(), holmes(), tb2_BN()]
 
     for example_data in examples:
         # Convert to pgmpy

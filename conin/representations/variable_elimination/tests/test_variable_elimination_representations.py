@@ -70,7 +70,7 @@ def test_factor_rejects_pyomo_constraints():
     def noop(M, D):
         pass
 
-    cmodel = ConstrainedGraphicalModel(mex.ABC_conin().pgm, noop)
+    cmodel = ConstrainedGraphicalModel(mex.ABC().pgm, noop)
     with pytest.raises(
         InvalidInputError, match="No 'variable_elimination' representation"
     ):
@@ -79,7 +79,7 @@ def test_factor_rejects_pyomo_constraints():
 
 def test_variable_elimination_rejects_pyomo_constraints():
     """Regression: this used to raise a TypeError."""
-    example = bex.cancer1_BN_constrained_pyomo_conin()
+    example = bex.cancer1_BN_constrained_pyomo()
     with pytest.raises(
         InvalidInputError, match="No 'variable_elimination' representation"
     ):
@@ -90,17 +90,17 @@ def test_variable_elimination_rejects_pyomo_constraints():
     "cmodel,params,cls",
     [
         (
-            ConstrainedGraphicalModel(mex.ABC_conin().pgm),
+            ConstrainedGraphicalModel(mex.ABC().pgm),
             {},
             VariableEliminationMNRepresentation,
         ),
         (
-            ConstrainedGraphicalModel(bex.cancer1_BN_conin().pgm),
+            ConstrainedGraphicalModel(bex.cancer1_BN().pgm),
             {},
             VariableEliminationBNRepresentation,
         ),
         (
-            ConstrainedGraphicalModel(dex.weather_conin().pgm),
+            ConstrainedGraphicalModel(dex.weather().pgm),
             dict(stop=4),
             VariableEliminationDBNRepresentation,
         ),
@@ -126,7 +126,7 @@ def test_factor_representation_classes(cmodel, params, cls):
 
 
 def test_indicator_factors_are_the_constraint_factors():
-    cmodel = ConstrainedGraphicalModel(mex.ABC_conin().pgm, _abc_all_different())
+    cmodel = ConstrainedGraphicalModel(mex.ABC().pgm, _abc_all_different())
     repn = cmodel.representation("variable_elimination")
     (indicator,) = repn.indicator_factors
     assert set(indicator.nodes) == {"A", "B", "C"}
@@ -139,7 +139,7 @@ def test_indicator_factors_are_the_constraint_factors():
 
 
 def test_dbn_structure_params():
-    dbn = dex.weather_conin().pgm
+    dbn = dex.weather().pgm
     cmodel = ConstrainedGraphicalModel(dbn)
     default = cmodel.representation("variable_elimination")
     assert (default.start, default.stop) == (0, 1)
@@ -185,10 +185,10 @@ def _recording_constraint(seen, nodes):
 def test_constraint_data_mn_bn_is_none():
     seen = []
     ConstrainedGraphicalModel(
-        mex.ABC_conin().pgm, _recording_constraint(seen, ["A"])
+        mex.ABC().pgm, _recording_constraint(seen, ["A"])
     ).representation("variable_elimination")
     ConstrainedGraphicalModel(
-        bex.cancer1_BN_conin().pgm, _recording_constraint(seen, ["Smoker"])
+        bex.cancer1_BN().pgm, _recording_constraint(seen, ["Smoker"])
     ).representation("variable_elimination")
     assert seen == [None, None]
 
@@ -196,7 +196,7 @@ def test_constraint_data_mn_bn_is_none():
 def test_constraint_data_dbn_and_hmm():
     seen = []
     ConstrainedGraphicalModel(
-        dex.simple1_DDBN_conin().pgm, _recording_constraint(seen, [("A", 0)])
+        dex.simple1_DDBN().pgm, _recording_constraint(seen, [("A", 0)])
     ).representation("variable_elimination", stop=2)
     hmm = hex_.create_hmm1()
     ConstrainedGraphicalModel(
@@ -218,7 +218,7 @@ def test_constraint_data_dbn_and_hmm():
 def test_constraints_are_materialised_at_build_time():
     seen = []
     cmodel = ConstrainedGraphicalModel(
-        bex.cancer1_BN_conin().pgm, _recording_constraint(seen, ["Smoker"])
+        bex.cancer1_BN().pgm, _recording_constraint(seen, ["Smoker"])
     )
     repn = cmodel.representation("variable_elimination")
     assert len(seen) == 1
@@ -235,7 +235,7 @@ def test_constraints_are_materialised_at_build_time():
 
 
 def test_one_repn_serves_several_queries():
-    repn = bex.cancer1_BN_constrained_oracle_conin().pgm.representation(
+    repn = bex.cancer1_BN_constrained_oracle().pgm.representation(
         "variable_elimination"
     )
     n_factors = len(repn.ve_model.factors)
@@ -251,7 +251,7 @@ def test_one_repn_serves_several_queries():
 def test_write_uai_file_writes_the_constrained_model(tmp_path):
     from conin.io import load_model
 
-    cmodel = bex.cancer1_BN_constrained_oracle_conin().pgm
+    cmodel = bex.cancer1_BN_constrained_oracle().pgm
     repn = cmodel.representation("variable_elimination")
     filename = str(tmp_path / "model.uai")
     map_query(cmodel, method="variable_elimination", write_uai_file=filename)
@@ -287,7 +287,7 @@ def _brute_force(pgm, constraint, evidence=None):
 
 def test_constrained_mn_keeps_user_evidence():
     """Regression: the ConstrainedMN overload replaced the user evidence with {}."""
-    pgm = mex.ABC_conin().pgm
+    pgm = mex.ABC().pgm
     con = _abc_all_different()
     cmodel = ConstrainedGraphicalModel(pgm, con)
     # The constrained optimum without evidence is A=0, B=2, C=1, so B=0 is
@@ -316,7 +316,7 @@ def test_constrained_mn_does_not_force_a_scope_node_to_one():
     def c_is_zero(states):
         return states["C"] == 0
 
-    pgm = mex.ABC_conin().pgm
+    pgm = mex.ABC().pgm
     cmodel = ConstrainedGraphicalModel(pgm, c_is_zero)
     results = map_query(cmodel, method="variable_elimination")
     assert results.solution.states == _brute_force(pgm, c_is_zero)
@@ -325,12 +325,12 @@ def test_constrained_mn_does_not_force_a_scope_node_to_one():
 
 def test_constrained_mn_partial_query_has_only_the_query_variables():
     """The result has only the query variables (no forced scope node)."""
-    cmodel = mex.ABC_constrained_oracle_conin().pgm
+    cmodel = mex.ABC_constrained_oracle().pgm
     results = map_query(cmodel, method="variable_elimination", variables=["A", "B"])
     assert set(results.solution.states) == {"A", "B"}
 
 
-@pytest.mark.parametrize("example", [mex.ABC_conin, mex.ABC2_conin])
+@pytest.mark.parametrize("example", [mex.ABC, mex.ABC2])
 def test_constrained_mn_matches_brute_force(example):
     pgm = example().pgm
     con = _abc_all_different()

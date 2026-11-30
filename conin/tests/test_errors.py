@@ -28,7 +28,7 @@ def test_constraint_functions_take_at_most_two_arguments(cls):
     "V",
     [
         lambda: ConinV(),
-        lambda: Toulbar2VarWrapper(markov_network.ABC_conin().pgm),
+        lambda: Toulbar2VarWrapper(markov_network.ABC().pgm),
     ],
     ids=["smoek", "toulbar2"],
 )

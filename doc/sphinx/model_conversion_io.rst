@@ -13,9 +13,9 @@ into a factor.
 .. testcode::
 
    from conin.graphical_models import create_mn_from_bn
-   from conin.examples.bayesian_network import simple1_BN_conin
+   from conin.examples.bayesian_network import simple1_BN
 
-   bn = simple1_BN_conin().pgm
+   bn = simple1_BN().pgm
    mn = create_mn_from_bn(bn)
 
    assert mn.nodes == ["A", "B"]
@@ -63,10 +63,10 @@ and a missing optional dependency raises ``ImportError``.
 
 .. testcode::
 
-   from conin.examples.bayesian_network import simple1_BN_conin
+   from conin.examples.bayesian_network import simple1_BN
    from conin import load_model, save_model
 
-   pgm = simple1_BN_conin().pgm
+   pgm = simple1_BN().pgm
    save_model(pgm, "simple.uai")
    loaded = load_model("simple.uai")
 
@@ -88,10 +88,10 @@ Unlike UAI files, BIF files keep the node and state names, as strings.
 
 .. testcode::
 
-   from conin.examples.bayesian_network import simple1_BN_conin
+   from conin.examples.bayesian_network import simple1_BN
    from conin import load_model, save_model
 
-   pgm = simple1_BN_conin().pgm
+   pgm = simple1_BN().pgm
    save_model(pgm, "simple.bif")
    loaded = load_model("simple.bif")
 
@@ -199,30 +199,30 @@ evidence (with the constraints) has probability zero.
 .. testcode::
 
    from conin.examples.bayesian_network import (
-       cancer1_BN_conin,
-       cancer1_BN_constrained_oracle_conin,
+       cancer1_BN,
+       cancer1_BN_constrained_oracle,
    )
    from conin import log_probability_query
 
-   pgm = cancer1_BN_conin().pgm
-   cpgm = cancer1_BN_constrained_oracle_conin().pgm
+   pgm = cancer1_BN().pgm
+   cpgm = cancer1_BN_constrained_oracle().pgm
    log_probability_query(pgm, {"Cancer": 1}, evidence={"Xray": 1})
    log_probability_query(cpgm, {"Cancer": 1})  # log P(Cancer=1 | constraints)
 
 .. doctest:: model_utilities
 
    >>> from conin.examples.bayesian_network import (
-   ...     cancer1_BN_constrained_oracle_conin,
-   ...     simple1_BN_conin,
+   ...     cancer1_BN_constrained_oracle,
+   ...     simple1_BN,
    ... )
    >>> from conin.graphical_models import is_polytree
    >>> from conin import is_feasible, log_potential, log_probability
-   >>> pgm = simple1_BN_conin().pgm
+   >>> pgm = simple1_BN().pgm
    >>> is_polytree(pgm)
    True
    >>> round(log_probability(pgm, {"A": 0, "B": 1}), 6)
    -0.328504
-   >>> cpgm = cancer1_BN_constrained_oracle_conin().pgm
+   >>> cpgm = cancer1_BN_constrained_oracle().pgm
    >>> x = {"Cancer": 1, "Dyspnoea": 0, "Pollution": 0, "Smoker": 1, "Xray": 1}
    >>> is_feasible(cpgm, x), round(log_potential(cpgm, x), 6)
    (True, -1.890152)

@@ -64,7 +64,7 @@ def test_toulbar2_rejects_pyomo_constraints():
     def noop(M, D):
         pass
 
-    cmodel = ConstrainedGraphicalModel(mex.ABC_conin().pgm, noop)
+    cmodel = ConstrainedGraphicalModel(mex.ABC().pgm, noop)
     with pytest.raises(InvalidInputError, match="No 'toulbar2' representation"):
         cmodel.representation("toulbar2")
 
@@ -73,17 +73,17 @@ def test_toulbar2_rejects_pyomo_constraints():
     "cmodel,params,cls",
     [
         (
-            ConstrainedGraphicalModel(mex.ABC_conin().pgm),
+            ConstrainedGraphicalModel(mex.ABC().pgm),
             {},
             Toulbar2MNRepresentation,
         ),
         (
-            ConstrainedGraphicalModel(bex.cancer1_BN_conin().pgm),
+            ConstrainedGraphicalModel(bex.cancer1_BN().pgm),
             {},
             Toulbar2BNRepresentation,
         ),
         (
-            ConstrainedGraphicalModel(dex.weather_conin().pgm),
+            ConstrainedGraphicalModel(dex.weather().pgm),
             dict(stop=4),
             Toulbar2DBNRepresentation,
         ),
@@ -106,10 +106,10 @@ def test_toulbar2_representation_classes(cmodel, params, cls):
 
 
 def test_uai_text_matches_save_model(tmp_path):
-    dbn = dex.weather_conin().pgm
+    dbn = dex.weather().pgm
     cases = [
-        (ConstrainedGraphicalModel(mex.ABC_conin().pgm), {}, None),
-        (ConstrainedGraphicalModel(bex.cancer1_BN_conin().pgm), {}, None),
+        (ConstrainedGraphicalModel(mex.ABC().pgm), {}, None),
+        (ConstrainedGraphicalModel(bex.cancer1_BN().pgm), {}, None),
         (
             ConstrainedGraphicalModel(dbn),
             dict(start=0, stop=3),
@@ -125,7 +125,7 @@ def test_uai_text_matches_save_model(tmp_path):
 
 
 def test_var_wrapper_follows_the_state_order():
-    pgm = bex.cancer1_BN_conin().pgm
+    pgm = bex.cancer1_BN().pgm
     repn = ConstrainedGraphicalModel(pgm).representation("toulbar2")
     from conin.representations.toulbar2 import Toulbar2VarWrapper
 
@@ -143,8 +143,8 @@ def test_var_wrapper_follows_the_state_order():
 
 @skipif_toulbar2_not_available
 def test_two_create_models_give_independent_cfns():
-    repn = ConstrainedGraphicalModel(mex.ABC_conin().pgm).representation("toulbar2")
-    expected = mex.ABC_conin().solutions[0].states
+    repn = ConstrainedGraphicalModel(mex.ABC().pgm).representation("toulbar2")
+    expected = mex.ABC().solutions[0].states
 
     M1 = repn.create_model()
     M1.Assign(M1.V["A"], 0)
@@ -159,7 +159,7 @@ def test_two_create_models_give_independent_cfns():
 
 @skipif_toulbar2_not_available
 def test_evidence_does_not_change_the_representation():
-    repn = ConstrainedGraphicalModel(mex.ABC_conin().pgm).representation("toulbar2")
+    repn = ConstrainedGraphicalModel(mex.ABC().pgm).representation("toulbar2")
     text = repn.uai_text
     M1 = repn.create_model(evidence={"B": 0})
     assert M1.V_evidence == {"B"}
@@ -169,7 +169,7 @@ def test_evidence_does_not_change_the_representation():
 
 
 def test_dbn_structure_params_start_and_stop():
-    cmodel = ConstrainedGraphicalModel(dex.weather_conin().pgm)
+    cmodel = ConstrainedGraphicalModel(dex.weather().pgm)
     r4 = cmodel.representation("toulbar2", stop=4)
     r5 = cmodel.representation("toulbar2", stop=5)
     assert (r4.start, r4.stop, r5.stop) == (0, 4, 5)
@@ -186,7 +186,7 @@ def test_hmm_structure_params_start_and_stop():
 
 @skipif_toulbar2_not_available
 def test_write_uai_file_writes_the_uai_text(tmp_path):
-    repn = ConstrainedGraphicalModel(mex.ABC_conin().pgm).representation("toulbar2")
+    repn = ConstrainedGraphicalModel(mex.ABC().pgm).representation("toulbar2")
     filename = str(tmp_path / "out.uai")
     repn.create_model(verbose=-1, write_uai_file=filename)
     with open(filename) as f:
@@ -204,8 +204,8 @@ def test_map_query_after_reading_a_cfn_file_with_pytoulbar2(name):
     )
     m = pytoulbar2.CFN(verbose=-1)
     m.Read(filename)
-    results = map_query(mex.ABC_conin().pgm, method="toulbar2")
-    assert results.solution.states == mex.ABC_conin().solutions[0].states
+    results = map_query(mex.ABC().pgm, method="toulbar2")
+    assert results.solution.states == mex.ABC().solutions[0].states
 
 
 @skipif_toulbar2_not_available
@@ -215,9 +215,9 @@ def test_write_uai_file_uses_the_exact_path(tmp_path):
     d = tmp_path / "a.b"
     d.mkdir()
     filename = str(d / "out.uai")
-    results = map_query(mex.ABC_conin().pgm, method="toulbar2", write_uai_file=filename)
+    results = map_query(mex.ABC().pgm, method="toulbar2", write_uai_file=filename)
     assert os.path.exists(filename)
-    assert results.solution.states == mex.ABC_conin().solutions[0].states
+    assert results.solution.states == mex.ABC().solutions[0].states
 
 
 # ---------------------------------------------------------------------
@@ -236,7 +236,7 @@ def _recording_constraint(seen):
 @skipif_toulbar2_not_available
 def test_constraint_data_mn():
     seen = []
-    cmodel = ConstrainedGraphicalModel(mex.ABC_conin().pgm, _recording_constraint(seen))
+    cmodel = ConstrainedGraphicalModel(mex.ABC().pgm, _recording_constraint(seen))
     cmodel.representation("toulbar2").create_model(evidence={"B": 0})
     assert seen == [munch.Munch(variables=None, evidence={"B": 0})]
 
@@ -244,9 +244,7 @@ def test_constraint_data_mn():
 @skipif_toulbar2_not_available
 def test_constraint_data_dbn():
     seen = []
-    cmodel = ConstrainedGraphicalModel(
-        dex.weather_conin().pgm, _recording_constraint(seen)
-    )
+    cmodel = ConstrainedGraphicalModel(dex.weather().pgm, _recording_constraint(seen))
     cmodel.representation("toulbar2", start=0, stop=2).create_model()
     assert seen == [
         munch.Munch(start=0, stop=2, variables=None, evidence=None, T=[0, 1, 2])
@@ -280,9 +278,9 @@ def test_constraint_data_hmm():
 
 
 _VERBOSE_CASES = [
-    (mex.ABC_conin, {}),
-    (bex.cancer1_BN_conin, {}),
-    (dex.weather_conin, dict(stop=2)),
+    (mex.ABC, {}),
+    (bex.cancer1_BN, {}),
+    (dex.weather, dict(stop=2)),
     (hex_.create_hmm1, dict(evidence=["o0", "o1", "o1"])),
 ]
 
@@ -314,7 +312,7 @@ def test_hmm_create_model_takes_the_observations():
 def test_add_function_with_infinite_cost_is_a_hard_constraint():
     # As toulbar2_constraint_fn documents: a large finite cost can be cheaper
     # than the model's (scaled) costs, so only float("inf") is sure to forbid.
-    mn = mex.ABC_conin().pgm
+    mn = mex.ABC().pgm
     assert map_query(mn, method="toulbar2").solution.states["A"] == 2
 
     @toulbar2_constraint_fn()
@@ -342,7 +340,7 @@ def test_add_function_with_infinite_cost_is_a_hard_constraint():
 @skipif_toulbar2_not_available
 def test_unknown_options_still_raise():
     with pytest.raises(TypeError):
-        map_query(mex.ABC_conin().pgm, method="toulbar2", no_such_option=1)
+        map_query(mex.ABC().pgm, method="toulbar2", no_such_option=1)
 
 
 # ---------------------------------------------------------------------
@@ -353,9 +351,9 @@ def test_unknown_options_still_raise():
 @pytest.mark.parametrize(
     "example,kwds",
     [
-        (mex.ABC_conin, {}),
-        (bex.cancer1_BN_conin, {}),
-        (dex.weather_conin, dict(stop=2)),
+        (mex.ABC, {}),
+        (bex.cancer1_BN, {}),
+        (dex.weather, dict(stop=2)),
         (hex_.create_hmm1, dict(evidence=["o0", "o1"])),
     ],
     ids=["mn", "bn", "dbn", "hmm"],

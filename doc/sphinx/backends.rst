@@ -74,9 +74,9 @@ You can also pass a solver explicitly to ``map_query``:
 
    from conin.config import default_mip_solver
    from conin import map_query
-   from conin.examples.markov_network import ABC_conin
+   from conin.examples.markov_network import ABC
 
-   pgm = ABC_conin().pgm
+   pgm = ABC().pgm
    results = map_query(pgm, method="integer_program", solver=default_mip_solver)
 
 If no supported solver is installed, Pyomo model construction may still work,

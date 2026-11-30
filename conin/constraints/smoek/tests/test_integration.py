@@ -22,7 +22,7 @@ if not smoek_available:
 import pyomo.environ as pyo
 
 from conin.config import default_mip_solver
-from conin.examples.bayesian_network import cancer1_BN_conin
+from conin.examples.bayesian_network import cancer1_BN
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.algorithms.inference import map_query
 from conin.algorithms.scoring import log_potential
@@ -130,7 +130,7 @@ def brute_force_map(pgm, accepts, data):
 @pytest.mark.parametrize("case", list(CASES))
 def test_smoek_constraints_match_brute_force(case, method):
     expression, accepts, data = CASES[case]
-    pgm = cancer1_BN_conin().pgm
+    pgm = cancer1_BN().pgm
 
     @smoek_constraint_fn()
     def constraint(model, data):
@@ -155,7 +155,7 @@ class TestBasicSmoekConstraints:
     @needs_mip
     def test_comparison_with_traditional_syntax(self):
         """Test that algebraic and traditional syntax produce same results."""
-        pgm = cancer1_BN_conin().pgm
+        pgm = cancer1_BN().pgm
 
         # Traditional syntax
         @pyomo_constraint_fn()
@@ -197,7 +197,7 @@ class TestBasicSmoekConstraints:
         The integer program accepts both families; toulbar2 accepts neither
         Pyomo constraints nor the mix.
         """
-        pgm = cancer1_BN_conin().pgm
+        pgm = cancer1_BN().pgm
 
         @pyomo_constraint_fn()
         def traditional_constraint(model):

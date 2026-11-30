@@ -68,6 +68,9 @@ Migration table (old -> new)
                                        bayesian_network,
                                        dynamic_bayesian_network,
                                        hidden_markov_model}
+  *_conin examples (e.g. ABC_conin, wide_BN_constrained1_conin_pyomo)
+                                    -> no _conin (ABC,
+                                       wide_BN_constrained1_pyomo)
   ExpressionVariable (DBN time index)
                                     -> conin.graphical_models.TimeIndex
   ConstraintFunctor                 -> conin.constraints.Constraint

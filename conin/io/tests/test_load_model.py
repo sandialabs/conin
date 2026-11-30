@@ -71,7 +71,7 @@ def test_load_model_uai_cardinalities():
 #
 
 
-def test_load_bn_model_cancer_conin():
+def test_load_bn_model_cancer():
     pgm = load_model(os.path.join(cwd, "cancer_bn.uai"))
     cpds = {cpd.node: cpd for cpd in pgm.cpds}
     assert cpds["var0"].values == {
@@ -86,7 +86,7 @@ def test_load_bn_model_cancer_conin():
     assert cpds["var4"].values == {0: {0: 0.9, 1: 0.1}, 1: {0: 0.2, 1: 0.8}}
 
 
-def test_load_mn_model_cancer_conin():
+def test_load_mn_model_cancer():
     pgm = load_model(os.path.join(cwd, "cancer_mn.uai"))
     factors = {
         tuple(f.nodes) if len(f.nodes) > 1 else f.nodes[0]: f.values
@@ -124,7 +124,7 @@ def test_load_mn_model_cancer_conin():
 #
 
 
-def test_load_bn_model_toulbar2_conin():
+def test_load_bn_model_toulbar2():
     pgm = load_model(os.path.join(cwd, "toulbar2_bn.uai"))
     cpds = {cpd.node: cpd for cpd in pgm.cpds}
 

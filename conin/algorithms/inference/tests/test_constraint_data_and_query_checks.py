@@ -33,11 +33,11 @@ skipif_toulbar2_not_available = pytest.mark.skipif(
 )
 
 _CLASSES = {
-    "mn": (ConstrainedGraphicalModel, lambda: mex.ABC_conin().pgm, {}),
-    "bn": (ConstrainedGraphicalModel, lambda: bex.cancer1_BN_conin().pgm, {}),
+    "mn": (ConstrainedGraphicalModel, lambda: mex.ABC().pgm, {}),
+    "bn": (ConstrainedGraphicalModel, lambda: bex.cancer1_BN().pgm, {}),
     "dbn": (
         ConstrainedGraphicalModel,
-        lambda: dex.weather_conin().pgm,
+        lambda: dex.weather().pgm,
         dict(start=0, stop=2),
     ),
     "hmm": (ConstrainedGraphicalModel, hex_.create_hmm1, dict(stop=1)),
@@ -101,7 +101,7 @@ def test_without_application_data_the_fields_are_unchanged(kind):
     if kind == "toulbar2" and not pytoulbar2_available:
         pytest.skip("pytoulbar2 not installed")
     seen = []
-    cmodel = ConstrainedGraphicalModel(mex.ABC_conin().pgm, _recorder(kind, seen))
+    cmodel = ConstrainedGraphicalModel(mex.ABC().pgm, _recorder(kind, seen))
     cmodel.representation(kind).create_model(evidence={"B": 0})
     assert seen == [munch.Munch(variables=None, evidence={"B": 0})]
 
@@ -109,7 +109,7 @@ def test_without_application_data_the_fields_are_unchanged(kind):
 def test_a_representation_field_replaces_an_application_field():
     seen = []
     cmodel = ConstrainedGraphicalModel(
-        dex.weather_conin().pgm,
+        dex.weather().pgm,
         _recorder("pyomo", seen),
         data=munch.Munch(T="user", other=1),
     )
@@ -190,7 +190,7 @@ def test_is_feasible_passes_the_application_data():
     def at_most_k(states, data):
         return sum(v for v in states.values()) <= data.k
 
-    mn = mex.ABC_conin().pgm
+    mn = mex.ABC().pgm
     constraint = FactorOracleConstraint(func=at_most_k, nodes=["A", "B"], name="c")
     cmodel = ConstrainedGraphicalModel(mn, constraint, data=munch.Munch(k=1))
     assert is_feasible(cmodel, {"A": 1, "B": 0, "C": 2})
@@ -204,7 +204,7 @@ def test_is_feasible_dbn_sets_T_on_a_copy_of_the_application_data():
         seen.append(data)
         return True
 
-    dbn = dex.simple1_DDBN_conin().pgm
+    dbn = dex.simple1_DDBN().pgm
     constraint = FactorOracleConstraint(func=func, nodes=[("A", 0)], name="c")
     cmodel = ConstrainedGraphicalModel(dbn, constraint, data=munch.Munch(k=1))
     is_feasible(cmodel, {("A", 0): 0, ("A", 1): 0, ("B", 0): 0, ("B", 1): 0})
@@ -240,9 +240,9 @@ def test_integer_program_solves_with_the_application_data():
 @pytest.mark.parametrize(
     "make,kwds,variables",
     [
-        (lambda: mex.ABC_conin().pgm, {}, ["A"]),
-        (lambda: bex.cancer1_BN_conin().pgm, {}, ["Cancer"]),
-        (lambda: dex.simple1_DDBN_conin().pgm, dict(stop=1), [("A", 0)]),
+        (lambda: mex.ABC().pgm, {}, ["A"]),
+        (lambda: bex.cancer1_BN().pgm, {}, ["Cancer"]),
+        (lambda: dex.simple1_DDBN().pgm, dict(stop=1), [("A", 0)]),
         (hex_.create_hmm1, dict(evidence=["o0", "o1"]), [("H", 0)]),
     ],
     ids=["mn", "bn", "dbn", "hmm"],
@@ -257,9 +257,9 @@ def test_toulbar2_partial_variables_raise_not_implemented_error(make, kwds, vari
 @pytest.mark.parametrize(
     "make,kwds,variables",
     [
-        (lambda: mex.ABC_conin().pgm, {}, ["A"]),
-        (lambda: bex.cancer1_BN_conin().pgm, {}, ["Cancer"]),
-        (lambda: dex.simple1_DDBN_conin().pgm, dict(stop=1), [("A", 0)]),
+        (lambda: mex.ABC().pgm, {}, ["A"]),
+        (lambda: bex.cancer1_BN().pgm, {}, ["Cancer"]),
+        (lambda: dex.simple1_DDBN().pgm, dict(stop=1), [("A", 0)]),
         (hex_.create_hmm1, dict(evidence=["o0", "o1"]), [("H", 0)]),
     ],
     ids=["mn", "bn", "dbn", "hmm"],
@@ -278,7 +278,7 @@ def test_partial_variables_raise_the_same_error_on_both_backends(make, kwds, var
 
 @skipif_toulbar2_not_available
 def test_toulbar2_all_variables_is_a_full_query():
-    bn = bex.cancer1_BN_conin().pgm
+    bn = bex.cancer1_BN().pgm
     full = map_query(bn, method="toulbar2")
     named = map_query(bn, method="toulbar2", variables=list(bn.nodes))
     assert named.solution.states == full.solution.states
@@ -313,7 +313,7 @@ def test_hmm_integer_program_solution_with_evidence(evidence):
 @pytest.mark.parametrize(
     "make,kwds",
     [
-        (lambda: dex.simple1_DDBN_conin().pgm, {}),
+        (lambda: dex.simple1_DDBN().pgm, {}),
         (hex_.create_hmm1, dict(evidence=["o0", "o1"])),
     ],
     ids=["dbn", "hmm"],
