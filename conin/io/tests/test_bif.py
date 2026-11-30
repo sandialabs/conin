@@ -405,6 +405,21 @@ def test_missing_file():
         load_model(os.path.join(cwd, "missing.bif"))
 
 
+def test_load_bif_reads_gzipped_files():
+    plain = load_bif(os.path.join(cwd, "asia.bif"))
+    compressed = load_bif(os.path.join(cwd, "asia_compressed.bif.gz"))
+    assert canonical(compressed) == canonical(plain)
+
+
+def test_load_bif_errors_for_unreadable_files(tmp_path):
+    with pytest.raises(FileNotFoundError, match="Cannot read missing BIF file"):
+        load_bif(str(tmp_path / "missing.bif"))
+    latin1 = tmp_path / "latin1.bif"
+    latin1.write_bytes("variable \xe9 { type discrete [ 1 ] { a }; }".encode("latin-1"))
+    with pytest.raises(ModelFileError, match="Cannot read"):
+        load_bif(str(latin1))
+
+
 def test_load_bif_needs_input():
     with pytest.raises(InvalidInputError):
         load_bif()

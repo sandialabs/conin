@@ -33,6 +33,8 @@ import re
 from conin.exceptions import InvalidInputError, ModelFileError
 from conin.graphical_models import DiscreteBayesianNetwork, DiscreteCPD
 
+from .text import read_text
+
 _PUNCTUATION = "{}()[]|,;"
 
 # Comments, quoted strings, punctuation, and words (anything else).
@@ -183,7 +185,7 @@ def load_bif(filename=None, string=None):
     Parameters
     ----------
     filename : str, optional
-        Path of a ``.bif`` file.
+        Path of a ``.bif`` or ``.bif.gz`` file.
     string : str, optional
         The BIF text (used when ``filename`` is not given).
 
@@ -197,14 +199,13 @@ def load_bif(filename=None, string=None):
     FileNotFoundError
         If ``filename`` does not exist.
     ModelFileError
-        If the data is malformed or does not describe a valid Bayesian
-        network.
+        If the file cannot be read (or decompressed), or the data is
+        malformed or does not describe a valid Bayesian network.
     NotImplementedError
         For a variable whose type is not ``discrete``.
     """
     if filename is not None:
-        with open(filename, encoding="utf-8") as INPUT:
-            string = INPUT.read()
+        string = read_text(filename, missing="Cannot read missing BIF file")
     if string is None:
         raise InvalidInputError("load_bif needs a filename or a string")
     try:

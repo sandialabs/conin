@@ -595,7 +595,9 @@ I/O and conversion
   old "probability ( node parents )" header, table entries (also for nodes
   with parents) and default entries. Loaded nodes and states are strings, in
   the file's order; save_bif writes labels with str (quoted when needed) and
-  probabilities exactly. They no longer need pgmpy.
+  probabilities exactly. They no longer need pgmpy. Saving any other model
+  than a Bayesian network as BIF raises TypeError (a Markov network was
+  converted to pgmpy first).
 - pgmax, pomegranate and pyagrum support (converters, loaders, model_type
   values and the pgmax/pomegranate/pyagrum/pgm-all extras) is removed;
   load_model with those model_type values raises InvalidInputError
