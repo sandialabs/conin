@@ -23,8 +23,13 @@ Highlights
   the representation, for every method; new method="mvr_viterbi".
 - Variable elimination is CONIN's own (numpy, in log space), so
   map_query(method="variable_elimination") and log_probability_query no
-  longer need pgmpy. pgmpy is used only by conin.io.pgmpy (BIF files and
-  model conversion); the algorithms take CONIN models only.
+  longer need pgmpy. BIF files are read and written by CONIN's own
+  conin.io.bif. pgmpy is used only by the model converters of
+  conin.util.pgmpy, which nothing else in CONIN uses; the algorithms take
+  CONIN models only.
+- pandas is no longer a dependency (CONIN did not use it; the MVR notebooks
+  print their tables without it). environment.yml and dev_environment.yml
+  now install ovld, a required dependency they were missing.
 - New conin.algorithms.scoring.log_probability_query: marginal and conditional
   log-probabilities, also under constraints.
 - New RecursiveConstraint for recursive A*; map_query(method="a_star") uses it.
@@ -42,7 +47,7 @@ Highlights
   notebooks import from conin.
 - import conin is several times faster: it no longer imports pgmpy (and
   with it torch, scikit-learn and pandas) or looks for a MIP solver. pgmpy
-  is imported the first time a pgmpy converter or file reader is used.
+  is imported the first time a pgmpy converter is called.
 - pgmax, pomegranate and pyagrum support is removed.
 - One error policy for the whole package (see conin.exceptions):
   InvalidInputError, now a ValueError, for invalid argument values;
@@ -143,9 +148,9 @@ Migration table (old -> new)
                                     -> conin.representations.toulbar2(.common)
   conin.common.load_model/save_model, conin.common.conin.* loaders/savers
                                     -> conin.io (load_model, save_model,
-                                       uai, cfn, pgmpy.files)
+                                       uai, cfn, bif)
   conin.common.pgmpy.convert_pgmpy_to_conin
-                                    -> conin.io.pgmpy.convert_pgmpy_to_conin
+                                    -> conin.util.pgmpy.convert_pgmpy_to_conin
   conin.common.pgmpy.MapCPD, is_polytree (pgmpy models), *_pgmpy examples
                                     -> removed
   log_probability, log_potential    -> conin.algorithms.scoring
@@ -313,11 +318,11 @@ Constrained models
   backend, as a shallow copy with the backend's fields (T, hmm, start, stop,
   variables, evidence, ...) set. The time fields are the same for every
   backend and for is_feasible: start, stop and T for both DBNs and HMMs,
-  plus hmm = Munch(hidden_to_internal) for an HMM (the pgmpy, oracle and
-  is_feasible data had only T or hmm.T, and network flow no start/stop). An
-  HMM constraint loops over data.T, as a DBN constraint does; data.hmm.T is
-  gone (no alias), and the network-flow index sets other than T stay in
-  data.hmm.
+  plus hmm = Munch(hidden_to_internal) for an HMM (the variable elimination,
+  oracle and is_feasible data had only T or hmm.T, and network flow no
+  start/stop). An HMM constraint loops over data.T, as a DBN constraint
+  does; data.hmm.T is gone (no alias), and the network-flow index sets other
+  than T stay in data.hmm.
 - The feasibility checks are functions, not methods:
   conin.algorithms.feasibility.is_feasible(cmodel, assignment) for every
   constrained model (and observed= for an HMM), and
@@ -528,7 +533,7 @@ Scoring
 - log_probability and log_potential move to conin.algorithms.scoring.
   log_potential accepts DBNs, HMMs and constrained models (-inf when
   infeasible); log_potential and log_probability raise TypeError for pgmpy
-  models (convert them with conin.io.pgmpy.convert_pgmpy_to_conin);
+  models (convert them with conin.util.pgmpy.convert_pgmpy_to_conin);
   evidence= is removed (it returned the joint); an assignment that is not
   total raises InvalidInputError; missing factor entries use the factor's
   default_value. New log_probability (BN, DBN, HMM).
@@ -576,15 +581,23 @@ Sampling and learning
 I/O and conversion
 
 - File I/O moves from conin.common to conin.io; load_model/save_model accept
-  model_type="conin" or "pgmpy". The convert_pgm script is
+  only model_type="conin" (the default): model_type="pgmpy" (loading and
+  saving pgmpy models) is removed. The convert_pgm script is
   conin.io.convert_pgm:main (same name and options).
-- pgmpy conversion moves from conin.common.pgmpy to conin.io.pgmpy
+- pgmpy conversion moves from conin.common.pgmpy to conin.util.pgmpy
   (convert_pgmpy_to_conin, and the new convert_conin_to_pgmpy_bn and
-  convert_conin_to_pgmpy_mn), with the pgmpy file readers and writers. MapCPD
-  and is_polytree for pgmpy models are removed; the new
-  conin.graphical_models.is_polytree checks CONIN Bayesian networks.
-- conin.io.pgmpy.files.load_model no longer loads a pgmpy example model by
-  name when the file is missing; it raises FileNotFoundError.
+  convert_conin_to_pgmpy_mn). MapCPD and is_polytree for pgmpy models are
+  removed; the new conin.graphical_models.is_polytree checks CONIN Bayesian
+  networks.
+- BIF files are read and written natively by the new conin.io.bif
+  (load_bif, save_bif), also gzipped (.bif.gz), for the bnlearn/JavaBayes
+  dialect: comments, property statements, quoted and multi-word names, the
+  old "probability ( node parents )" header, table entries (also for nodes
+  with parents) and default entries. Loaded nodes and states are strings, in
+  the file's order; save_bif writes labels with str (quoted when needed) and
+  probabilities exactly. They no longer need pgmpy. Saving any other model
+  than a Bayesian network as BIF raises TypeError (a Markov network was
+  converted to pgmpy first).
 - pgmax, pomegranate and pyagrum support (converters, loaders, model_type
   values and the pgmax/pomegranate/pyagrum/pgm-all extras) is removed;
   load_model with those model_type values raises InvalidInputError
@@ -599,8 +612,8 @@ I/O and conversion
   load_cfn (were load_conin_model_from_uai, save_model_uai and
   load_conin_model_from_cfn); load_model/save_model are unchanged.
 - New extras: toulbar2 (pytoulbar2) and torch.
-- conin.io.pgmpy imports pgmpy when it is first used (the new
-  conin.util.lazy_import), not when conin is imported.
+- conin.util.pgmpy imports pgmpy when a converter is called, not when conin
+  is imported.
 - Hidden Markov models are saved and loaded with save_model/load_model as
   CONIN JSON (.json or .json.gz): a tagged document ("format":
   "conin.HiddenMarkovModel", "version": 1) with the state order and the
@@ -618,10 +631,9 @@ I/O and conversion
   a filename or string raise InvalidInputError (were RuntimeError or
   ValueError); a model a format or converter cannot hold raises TypeError
   (save_uai, BIF, convert_conin_to_pgmpy_bn/mn and convert_pgmpy_to_conin
-  raised ValueError or RuntimeError); saving BIF or pgmpy files without
-  pgmpy's readers and writers raises ImportError (was RuntimeError, or an
-  "unknown format" error for .bif). NotImplementedError for unsupported CFN
-  features is unchanged. load_model now passes its options to the UAI and
+  raised ValueError or RuntimeError); the converters raise ImportError
+  without pgmpy. NotImplementedError for unsupported CFN features (as
+  before) and non-discrete BIF variables. load_model now passes its options to the UAI and
   JSON readers too, so an option they do not take raises TypeError.
 - load_cfn reads the knapsackv functions that toulbar2 1.4.0.3 and later
   write, with deltacosts, lb and assigneddeltas parameters, when those are
@@ -760,8 +772,6 @@ Bug fixes
   - a UAI file with an inconsistent function table raises ModelFileError, a
     missing UAI file FileNotFoundError (as for CFN files), and MapCPD
     argument errors ValueError.
-- pgmpy save_model with an unknown file suffix raises InvalidInputError (it
-  returned without writing), and the load_model message names the file.
 - The timing=True output of variable elimination prints its STOP line with
   the elapsed time.
 - mcem stops when the average log-probability converges (it never updated

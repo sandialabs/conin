@@ -14,9 +14,6 @@ from io import StringIO
 from conin.algorithms.inference import map_query
 from conin.io import load_model
 from conin.io.convert_pgm import main
-from conin.tests.optional import pgmpy_installed
-
-needs_pgmpy = pytest.mark.skipif(not pgmpy_installed, reason="pgmpy not installed")
 
 cwd = os.path.dirname(__file__)
 
@@ -89,7 +86,6 @@ def test_no_output_format(tmp_path):
     assert "output format" in stderr.lower()
 
 
-@needs_pgmpy
 def test_markov_network_to_bif_error(tmp_path):
     output_file = str(tmp_path / "out.bif")
     exit_code, stdout, stderr = run_convert_pgm(
@@ -142,7 +138,6 @@ def test_compressed_uai_auto_filename(tmp_path, assert_same_model):
     assert_same_model(load_model(expected_output), load_model(temp_input))
 
 
-@needs_pgmpy
 def test_bif_auto_filename(tmp_path):
     temp_input = copy_input("cancer_bn.uai", tmp_path)
     exit_code, stdout, stderr = run_convert_pgm([temp_input, "--bif", "--quiet"])
@@ -158,7 +153,6 @@ def test_bif_auto_filename(tmp_path):
     )
 
 
-@needs_pgmpy
 def test_both_formats_auto_filename(tmp_path):
     temp_input = copy_input("asia.bif", tmp_path)
     exit_code, stdout, stderr = run_convert_pgm(

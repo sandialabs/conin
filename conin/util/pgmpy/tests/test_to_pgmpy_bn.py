@@ -2,19 +2,23 @@ import pytest
 import numpy as np
 
 from conin.tests.optional import needs_pgmpy
-from conin.util import lazy_import
 from conin.graphical_models import DiscreteBayesianNetwork, DiscreteCPD
-from conin.io.pgmpy import convert_conin_to_pgmpy_bn
+from conin.util.pgmpy import convert_conin_to_pgmpy_bn
 
-# pgmpy is imported by the first test that uses it.
-pgmpy_models = lazy_import("pgmpy.models")
+
+def pgmpy_models():
+    # pgmpy is imported by the first test that uses it.
+    import pgmpy.models
+
+    return pgmpy.models
+
 
 require_pgmpy = needs_pgmpy
 
 
 def test_import_convert_function():
     """Test that the conversion function can be imported."""
-    from conin.io.pgmpy import convert_conin_to_pgmpy_bn
+    from conin.util.pgmpy import convert_conin_to_pgmpy_bn
 
     assert callable(convert_conin_to_pgmpy_bn)
 
@@ -22,7 +26,7 @@ def test_import_convert_function():
 @require_pgmpy
 def test_convert_invalid_input():
     """Test error handling for invalid input types."""
-    from conin.io.pgmpy import convert_conin_to_pgmpy_bn
+    from conin.util.pgmpy import convert_conin_to_pgmpy_bn
 
     with pytest.raises(TypeError, match="Expected conin DiscreteBayesianNetwork"):
         convert_conin_to_pgmpy_bn("not a model")
@@ -47,7 +51,7 @@ def test_simple_root_node_conversion():
     pgmpy_pgm = convert_conin_to_pgmpy_bn(conin_pgm)
 
     # Verify structure
-    assert isinstance(pgmpy_pgm, pgmpy_models.DiscreteBayesianNetwork)
+    assert isinstance(pgmpy_pgm, pgmpy_models().DiscreteBayesianNetwork)
     assert set(pgmpy_pgm.nodes()) == {"A", "B"}
     assert len(pgmpy_pgm.edges()) == 0  # No edges for root nodes
 
@@ -87,7 +91,7 @@ def test_simple_parent_child_conversion():
     pgmpy_pgm = convert_conin_to_pgmpy_bn(conin_pgm)
 
     # Verify structure
-    assert isinstance(pgmpy_pgm, pgmpy_models.DiscreteBayesianNetwork)
+    assert isinstance(pgmpy_pgm, pgmpy_models().DiscreteBayesianNetwork)
     assert set(pgmpy_pgm.nodes()) == {"A", "B"}
     assert len(pgmpy_pgm.edges()) == 1
     assert ("A", "B") in pgmpy_pgm.edges()
@@ -185,7 +189,7 @@ def test_model_equivalence():
     trip.  pgmpy's own probability is checked too.
     """
     from conin.algorithms.scoring import log_probability
-    from conin.io.pgmpy import convert_pgmpy_to_conin
+    from conin.util.pgmpy import convert_pgmpy_to_conin
 
     # Create test model
     conin_pgm = DiscreteBayesianNetwork(
@@ -297,7 +301,7 @@ def test_integration_with_bayesian_examples():
 
         # Verify basic properties
         assert len(pgmpy_pgm.nodes()) == len(conin_pgm.nodes)
-        assert isinstance(pgmpy_pgm, pgmpy_models.DiscreteBayesianNetwork)
+        assert isinstance(pgmpy_pgm, pgmpy_models().DiscreteBayesianNetwork)
 
         # Verify model validity
         pgmpy_pgm.check_model()

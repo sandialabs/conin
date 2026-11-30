@@ -1,11 +1,7 @@
 import itertools
-from conin.util import lazy_import
 from conin.graphical_models import DiscreteMarkovNetwork
 
-# pgmpy is imported when it is first used (it is slow to import).
-pgmpy_available = lazy_import("pgmpy")
-pgmpy_models = lazy_import("pgmpy.models")
-pgmpy_discrete = lazy_import("pgmpy.factors.discrete")
+from .importing import import_pgmpy
 
 
 def convert_conin_to_pgmpy_mn(conin_pgm, check_model=True):
@@ -29,8 +25,8 @@ def convert_conin_to_pgmpy_mn(conin_pgm, check_model=True):
     TypeError
         If the input is not a conin DiscreteMarkovNetwork
     """
-    if not pgmpy_available:
-        raise ImportError("Cannot convert to pgmpy without pgmpy installed")
+    pgmpy_models = import_pgmpy("pgmpy.models")
+    pgmpy_discrete = import_pgmpy("pgmpy.factors.discrete")
 
     if not isinstance(conin_pgm, DiscreteMarkovNetwork):
         raise TypeError(f"Expected conin DiscreteMarkovNetwork, got {type(conin_pgm)}")

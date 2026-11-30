@@ -2,16 +2,12 @@ import math
 from math import prod
 
 from conin.exceptions import InvalidInputError
-from conin.util import lazy_import
 from conin.graphical_models import DiscreteMarkovNetwork, DiscreteFactor
 from conin.graphical_models import DiscreteBayesianNetwork, DiscreteCPD
 from conin.graphical_models import DynamicDiscreteBayesianNetwork
 from conin.graphical_models import TimeIndex
 
-# pgmpy is imported when it is first used (it is slow to import).
-pgmpy_available = lazy_import("pgmpy")
-pgmpy_models = lazy_import("pgmpy.models")
-pgmpy_dbn = lazy_import("pgmpy.models.DynamicBayesianNetwork")
+from .importing import import_pgmpy
 
 
 def _get_factor_value(f, values):
@@ -85,6 +81,7 @@ def _as_tuple(var, t, offset):
 
 
 def convert_pgmpy_to_DynamicDiscreteBayesianNetwork(pgmpy_pgm):
+    pgmpy_dbn = import_pgmpy("pgmpy.models.DynamicBayesianNetwork")
 
     tmp = {}
     for k, v in pgmpy_pgm.states.items():
@@ -172,8 +169,7 @@ def convert_pgmpy_to_conin(pgmpy_pgm):
         If two time slices of a dynamic Bayesian network have different CPDs
         for the same template.
     """
-    if not pgmpy_available:
-        raise ImportError("Cannot convert a pgmpy model without importing pgmpy")
+    pgmpy_models = import_pgmpy("pgmpy.models")
 
     if type(pgmpy_pgm) is pgmpy_models.DiscreteMarkovNetwork:
         return convert_pgmpy_to_DiscreteMarkovNetwork(pgmpy_pgm)

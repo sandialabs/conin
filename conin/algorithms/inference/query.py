@@ -209,7 +209,7 @@ def map_query(
     ----------
     pgm : Graphical model to solve.
         A CONIN model or constrained model.  Convert a pgmpy model with
-        :func:`conin.io.pgmpy.convert_pgmpy_to_conin` first.
+        :func:`conin.util.pgmpy.convert_pgmpy_to_conin` first.
     method : string
         The string name of the inference method.
     variables : list, optional

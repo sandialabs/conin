@@ -22,7 +22,7 @@ from conin.graphical_models import (
     DynamicDiscreteBayesianNetwork,
     create_bn_from_dbn,
 )
-from conin.io.pgmpy import convert_pgmpy_to_conin
+from conin.util.pgmpy import convert_pgmpy_to_conin
 from conin.tests.optional import needs_pgmpy
 
 from . import pgmpy_models
@@ -95,5 +95,5 @@ def test_converted_model_has_the_map_solution(name):
 )
 def test_pgmpy_models_are_rejected(query):
     pgm = pgmpy_models.cancer1_BN_pgmpy().pgm
-    with pytest.raises(TypeError, match="convert them with conin.io.pgmpy"):
+    with pytest.raises(TypeError, match="convert them with conin.util.pgmpy"):
         query(pgm)

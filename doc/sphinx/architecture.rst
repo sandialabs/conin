@@ -48,14 +48,14 @@ Package layout
    share (the torch MVR kernels and variable elimination). ``map_query`` and ``log_probability_query``
    are the generic entry points.
 ``conin.io``
-   File I/O (UAI, CFN, JSON, BIF). ``conin.io.pgmpy`` is the only place that uses
-   pgmpy: BIF files and converting models between pgmpy and CONIN
-   (``convert_pgmpy_to_conin``, ``convert_conin_to_pgmpy_bn``/``_mn``).
-   Needs pgmpy only when called.
+   File I/O (UAI, CFN, JSON, BIF), all implemented in CONIN.
 ``conin.examples``
    The example factories used by the docs and the tests.
 ``conin.util``, ``conin.exceptions``
-   Small shared helpers.
+   Small shared helpers. ``conin.util.pgmpy`` converts models between pgmpy
+   and CONIN (``convert_pgmpy_to_conin``, ``convert_conin_to_pgmpy_bn``/``_mn``);
+   it is the only code that uses pgmpy, nothing else in CONIN imports it, and
+   it imports pgmpy only when a converter is called.
 
 Layering
 --------
@@ -74,15 +74,16 @@ Layering
   ``sampling``, ``learning``: each imports only the ones before it. ``examples`` and the
   ``algorithms`` package itself (which imports all of them) come next, and
   the top-level ``conin`` package, which re-exports the public API, is
-  above everything.
+  above everything. ``util.pgmpy`` sits with ``examples``: it imports the
+  models, and nothing imports it.
 - There are no module-level import cycles between modules. A conin module is
   imported inside a function only if it needs torch (the MVR algorithms and
   ``algorithms.util.mvr_kernels``); other function-level imports are of
-  optional dependencies (torch).
+  optional dependencies (torch, pgmpy).
 - ``import conin`` must not import torch or pgmpy (pgmpy imports torch, and
   takes several seconds to import). The MVR packages export their
-  algorithms through a lazy module ``__getattr__``, and ``conin.io.pgmpy``
-  imports pgmpy with ``conin.util.lazy_import``.
+  algorithms through a lazy module ``__getattr__``, and ``conin.util.pgmpy``
+  imports pgmpy inside the converters.
 - ``conin/tests/test_layering.py`` checks these rules; its ``LAYERS`` table
   is the authoritative layer order, and a new package must be added to it.
 - Optional dependencies are imported with ``conin.util.try_import``, which
@@ -178,11 +179,10 @@ Variable elimination is CONIN's own
    once, as an indicator factor, into a Markov network of the model's factors
    (a Bayesian network's CPDs). ``conin.algorithms.util.variable_elimination``
    eliminates on numpy tables of log values, in a greedy (smallest new table)
-   order, for MAP, partial MAP and ``log_probability_query``. It replaced
-   pgmpy's variable elimination, which needed a pgmpy model per query, a
-   constraint node with evidence for each constraint of a Bayesian network,
-   a second elimination to detect infeasibility, and summed in linear space
-   (long sequences underflowed).
+   order, for MAP, partial MAP and ``log_probability_query``. Working in
+   log space keeps long sequences from underflowing, and each constraint is
+   one factor (no extra nodes or evidence, and no second elimination to
+   detect infeasibility).
 Composition, not inheritance
    A constrained model holds its model (``cmodel.model``) rather than
    subclassing it, so code written for bare models cannot silently accept a

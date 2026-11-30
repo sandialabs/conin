@@ -17,7 +17,7 @@ def pgmpy_hint(model):
     if type(model).__module__.split(".")[0] == "pgmpy":
         return (
             " pgmpy models are not accepted: convert them with "
-            "conin.io.pgmpy.convert_pgmpy_to_conin."
+            "conin.util.pgmpy.convert_pgmpy_to_conin."
         )
     return ""
 

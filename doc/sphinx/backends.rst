@@ -12,7 +12,6 @@ The base package dependencies are declared in ``pyproject.toml``:
 
 - ``munch``
 - ``numpy``
-- ``pandas``
 - ``pyomo``
 - ``ovld``
 - ``smoek`` (the ``"smoek"`` constraint family)
@@ -43,7 +42,7 @@ Optional extras are declared in ``pyproject.toml``:
 
 .. code-block:: shell
 
-   python -m pip install -e '.[pgmpy]'     # pgmpy conversion, BIF files
+   python -m pip install -e '.[pgmpy]'     # pgmpy model conversion
    python -m pip install -e '.[toulbar2]'  # pytoulbar2
    python -m pip install -e '.[torch]'     # the MVR algorithms
    python -m pip install -e '.[regex]'     # greenery, for mvr_regex
@@ -136,21 +135,12 @@ pgmpy
 
    python -m pip install -e '.[pgmpy]'
 
-Features requiring ``pgmpy`` include:
-
-- Loading and saving BIF files through ``conin.io.load_model`` and
-  ``conin.io.save_model``
-- ``conin.io.load_model(..., model_type="pgmpy")``
-- ``conin.io.save_model(..., model_type="pgmpy")``
-- ``conin.io.pgmpy.convert_pgmpy_to_conin``
-- ``conin.io.pgmpy.convert_conin_to_pgmpy_bn``
-- ``conin.io.pgmpy.convert_conin_to_pgmpy_mn``
-
-CONIN's algorithms take CONIN models only; a pgmpy model is converted with
-``convert_pgmpy_to_conin`` first. Variable elimination
-(``map_query(..., method="variable_elimination")`` and
-``log_probability_query``) is part of the base package; it does not need
-pgmpy.
+It is needed only by the converters of ``conin.util.pgmpy``
+(``convert_pgmpy_to_conin``, ``convert_conin_to_pgmpy_bn`` and
+``convert_conin_to_pgmpy_mn``), which import it when they are called. CONIN's
+algorithms take CONIN models only; a pgmpy model is converted with
+``convert_pgmpy_to_conin`` first. CONIN reads and writes BIF files itself,
+and its variable elimination does not need pgmpy.
 
 torch (MVR algorithms)
 ----------------------
@@ -194,8 +184,6 @@ Quick Selection Guide
      - Base package
    * - Use smoek constraints
      - Base package plus the selected inference backend
-   * - Convert to/from pgmpy models
-     - ``pgmpy``
    * - Run integer-programming inference
      - Pyomo plus ``gurobi``, ``highs``, or ``glpk``
    * - Enumerate several optimal solutions

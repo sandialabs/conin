@@ -1,25 +1,22 @@
 import pytest
 import os.path
-import importlib
+import sys
 
-from conin.io import load_model
-from conin.io.pgmpy import convert_pgmpy_to_conin
-from conin.tests.optional import pgmpy_installed
-
-pgmpy_available = pgmpy_installed
-pgmpy_readwrite_available = pgmpy_installed
-
+from conin.util.pgmpy import convert_pgmpy_to_conin
+from conin.tests.optional import needs_pgmpy
 
 # The model files of conin/io/tests
-cwd = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "tests")
+cwd = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__)))),
+    "io",
+    "tests",
+)
 
 
 def test_convert_pgmpy_to_conin_requires_pgmpy(monkeypatch):
-    module = importlib.import_module("conin.io.pgmpy.to_conin")
-    monkeypatch.setattr(module, "pgmpy_available", False)
-
-    with pytest.raises(ImportError, match="pgmpy"):
-        module.convert_pgmpy_to_conin(object())
+    monkeypatch.setitem(sys.modules, "pgmpy.models", None)
+    with pytest.raises(ImportError, match="requires pgmpy"):
+        convert_pgmpy_to_conin(object())
 
 
 #
@@ -27,9 +24,11 @@ def test_convert_pgmpy_to_conin_requires_pgmpy(monkeypatch):
 #
 
 
-@pytest.mark.skipif(not pgmpy_readwrite_available, reason="pgmpy not installed")
+@needs_pgmpy
 def test_convert_bn_from_pgmpy_cancer():
-    pgmpy_pgm = load_model(os.path.join(cwd, "cancer_bn.bif"), model_type="pgmpy")
+    from pgmpy.readwrite import BIFReader
+
+    pgmpy_pgm = BIFReader(os.path.join(cwd, "cancer_bn.bif")).get_model()
     pgmpy_pgm.check_model()
     pgm = convert_pgmpy_to_conin(pgmpy_pgm)
 
@@ -49,9 +48,11 @@ def test_convert_bn_from_pgmpy_cancer():
     assert cpds["Xray"].values == {"0": {"0": 0.9, "1": 0.1}, "1": {"0": 0.2, "1": 0.8}}
 
 
-@pytest.mark.skipif(not pgmpy_readwrite_available, reason="pgmpy not installed")
+@needs_pgmpy
 def test_convert_mn_from_pgmpy_cancer():
-    pgmpy_pgm = load_model(os.path.join(cwd, "cancer_mn.uai"), model_type="pgmpy")
+    from pgmpy.readwrite import UAIReader
+
+    pgmpy_pgm = UAIReader(os.path.join(cwd, "cancer_mn.uai")).get_model()
     pgmpy_pgm.check_model()
     pgm = convert_pgmpy_to_conin(pgmpy_pgm)
 
@@ -99,7 +100,7 @@ def _unrolled_cpd_counts(pgmpy_pgm, stop):
     return Counter(cpd.node for cpd in bn.cpds)
 
 
-@pytest.mark.skipif(not pgmpy_available, reason="pgmpy not installed")
+@needs_pgmpy
 def test_convert_dbn_keeps_one_cpd_per_template():
     # pgmpy holds the intra-slice CPD of B for slices 0 and 1
     # (initialize_initial_state copies it); both used to become a template CPD of
@@ -117,7 +118,7 @@ def test_convert_dbn_keeps_one_cpd_per_template():
     assert len(dbn.cpds) == len(expected.cpds) == 3
 
 
-@pytest.mark.skipif(not pgmpy_available, reason="pgmpy not installed")
+@needs_pgmpy
 def test_convert_dbn_refuses_conflicting_slice_cpds():
     from pgmpy.factors.discrete import TabularCPD
     from pgmpy.models import DynamicBayesianNetwork
@@ -136,7 +137,7 @@ def test_convert_dbn_refuses_conflicting_slice_cpds():
         convert_pgmpy_to_conin(G)
 
 
-@pytest.mark.skipif(not pgmpy_available, reason="pgmpy not installed")
+@needs_pgmpy
 def test_convert_pgmpy_issue_1177_example():
     # The example fitted with estimator=MaximumLikelihoodEstimator (a class),
     # which newer pgmpy versions refuse ("Pass an initialized estimator").
@@ -147,3 +148,33 @@ def test_convert_pgmpy_issue_1177_example():
     assert len(model.get_cpds()) == 17
     pgm = convert_pgmpy_to_conin(model)
     assert len(pgm.nodes) == 17
+
+
+@needs_pgmpy
+def test_map_query_on_a_pgmpy_model_names_the_converter():
+    from pgmpy.readwrite import BIFReader
+
+    from conin import map_query
+
+    pgmpy_pgm = BIFReader(os.path.join(cwd, "cancer_bn.bif")).get_model()
+    with pytest.raises(TypeError, match="conin.util.pgmpy.convert_pgmpy_to_conin"):
+        map_query(pgmpy_pgm, method="variable_elimination")
+
+
+@needs_pgmpy
+@pytest.mark.parametrize("filename", ["asia.bif", "cancer_bn.bif"])
+def test_convert_bif_matches_load_model(filename):
+    # CONIN's BIF reader and pgmpy's reader with the converter agree.
+    from pgmpy.readwrite import BIFReader
+
+    from conin.io import load_model
+
+    name = os.path.join(cwd, filename)
+    a = load_model(name)
+    b = convert_pgmpy_to_conin(BIFReader(name).get_model())
+    assert a.nodes == b.nodes
+    assert a.states == b.states
+    # The converter gives a root node parents=[], the reader parents=None.
+    assert {c.node: (c.parents or [], c.values) for c in a.cpds} == {
+        c.node: (c.parents or [], c.values) for c in b.cpds
+    }

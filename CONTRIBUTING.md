@@ -129,8 +129,8 @@ python -m sphinx -W --keep-going -b html doc/sphinx doc/sphinx/_build/html
 ```
 
 The CI ``docs`` job runs both, with warnings treated as errors. Examples that
-need an optional backend declare it with ``:skipif:`` (``not pgmpy_available``,
-``not toulbar2_available``, ``not mip_solver_available``; see
+need an optional backend declare it with ``:skipif:``
+(``not toulbar2_available``, ``not mip_solver_available``; see
 ``doctest_global_setup`` in ``doc/sphinx/conf.py``), so the docs also build
 without the backends; the CI job installs them and sets
 ``CONIN_DOCS_REQUIRE_BACKENDS=1``, so there every example runs. No example
@@ -154,8 +154,9 @@ Read ``doc/sphinx/architecture.rst`` (the "Architecture and Design Notes"
 page of the documentation) before adding a backend, a constraint family or a
 model type. It describes the package layout, the import layering rules
 (``graphical_models``, ``util`` and ``exceptions`` import nothing from the
-packages above them, and ``pgmpy`` imports only those; ``import conin`` must
-not import torch), the representation registry, the argument naming
+packages above them, except ``util.pgmpy``, the pgmpy converters, which
+nothing imports; ``import conin`` must not import torch or pgmpy), the
+representation registry, the argument naming
 conventions, immutability and the design decisions behind them.
 ``conin/tests/test_layering.py`` checks the layering; a new package needs an
 entry in its ``LAYERS`` table.
@@ -171,6 +172,9 @@ entry in its ``LAYERS`` table.
   change.
 - No module shares its name with a function its package re-exports (the
   function would shadow the module).
+- File formats are read and written by CONIN itself (``conin/io``: UAI,
+  BIF, CFN, JSON); don't add a third-party graphical-model library as a
+  dependency.
 - Optional dependencies are imported with ``conin.util.try_import``, and
   ``import conin`` must not probe for MIP solvers: library code takes
   ``solver=None`` and calls ``conin.config.mip_solver(solver)``.

@@ -7,10 +7,10 @@ channels:
 dependencies:
   - munch
   - numpy
-  - pandas
   - pip
   - pip:
     - highspy
+    - ovld
     - pytoulbar2!=1.4.0.2  # its x86_64 wheels need AVX-512
     - smoek
     - -e git+https://github.com/sandialabs/or_topas.git#egg=or_topas

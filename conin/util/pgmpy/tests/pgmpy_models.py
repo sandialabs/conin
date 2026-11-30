@@ -6,38 +6,45 @@ which returns a fitted pgmpy model.  :data:`CONIN_TWINS` names the CONIN
 example that describes the same model.
 """
 
+import importlib
+
 from munch import Munch
 import numpy as np
 
 from conin.examples.dynamic_bayesian_network import q_weather_A
-from conin.util import MPESolution, lazy_import
+from conin.util import MPESolution
 
 # pgmpy (with pandas, scipy and scikit-learn) takes seconds to import, and
 # pytest-xdist imports every test module in every worker, so it is imported
 # when a model is first built.
-pd = lazy_import("pandas")
-_models = lazy_import("pgmpy.models")
-_discrete = lazy_import("pgmpy.factors.discrete")
+
+
+def _models():
+    return importlib.import_module("pgmpy.models")
+
+
+def _discrete():
+    return importlib.import_module("pgmpy.factors.discrete")
 
 
 def pgmpy_DiscreteBayesianNetwork(*args, **kwds):
-    return _models.DiscreteBayesianNetwork(*args, **kwds)
+    return _models().DiscreteBayesianNetwork(*args, **kwds)
 
 
 def pgmpy_MarkovNetwork(*args, **kwds):
-    return _models.DiscreteMarkovNetwork(*args, **kwds)
+    return _models().DiscreteMarkovNetwork(*args, **kwds)
 
 
 def pgmpy_DynamicBayesianNetwork(*args, **kwds):
-    return _models.DynamicBayesianNetwork(*args, **kwds)
+    return _models().DynamicBayesianNetwork(*args, **kwds)
 
 
 def pgmpy_DiscreteFactor(*args, **kwds):
-    return _discrete.DiscreteFactor(*args, **kwds)
+    return _discrete().DiscreteFactor(*args, **kwds)
 
 
 def pgmpy_TabularCPD(*args, **kwds):
-    return _discrete.TabularCPD(*args, **kwds)
+    return _discrete().TabularCPD(*args, **kwds)
 
 
 TabularCPD = pgmpy_TabularCPD
@@ -285,6 +292,8 @@ def pgmpy_issue_1177_pgmpy(debug=False):
         ]
     )
     np.random.seed(837498373)
+    import pandas as pd
+
     data = pd.DataFrame(
         np.random.randint(0, 2, size=(1000, 17)),
         columns=[

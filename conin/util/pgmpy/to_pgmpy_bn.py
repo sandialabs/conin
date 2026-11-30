@@ -1,11 +1,7 @@
 import itertools
-from conin.util import lazy_import
 from conin.graphical_models import DiscreteBayesianNetwork
 
-# pgmpy is imported when it is first used (it is slow to import).
-pgmpy_available = lazy_import("pgmpy")
-pgmpy_models = lazy_import("pgmpy.models")
-pgmpy_discrete = lazy_import("pgmpy.factors.discrete")
+from .importing import import_pgmpy
 
 
 def convert_conin_to_pgmpy_bn(conin_pgm, check_model=True):
@@ -29,8 +25,7 @@ def convert_conin_to_pgmpy_bn(conin_pgm, check_model=True):
     TypeError
         If the input is not a conin DiscreteBayesianNetwork
     """
-    if not pgmpy_available:
-        raise ImportError("Cannot convert to pgmpy without pgmpy installed")
+    pgmpy_models = import_pgmpy("pgmpy.models")
 
     if not isinstance(conin_pgm, DiscreteBayesianNetwork):
         raise TypeError(
@@ -98,6 +93,7 @@ def _convert_conin_cpd_to_pgmpy_cpd(conin_cpd, conin_pgm):
     pgmpy.factors.discrete.TabularCPD
         The converted pgmpy CPD
     """
+    pgmpy_discrete = import_pgmpy("pgmpy.factors.discrete")
     # Get variable cardinality
     variable_states = conin_pgm.states_of(conin_cpd.node)
     variable_card = len(variable_states)

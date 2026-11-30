@@ -2,21 +2,25 @@ import pytest
 import numpy as np
 
 from conin.tests.optional import needs_pgmpy
-from conin.util import lazy_import
-from conin.io.pgmpy import convert_conin_to_pgmpy_mn
+from conin.util.pgmpy import convert_conin_to_pgmpy_mn
 from conin.graphical_models import create_mn_from_bn
 import conin.examples.markov_network
 import conin.examples.bayesian_network
 
-# pgmpy is imported by the first test that uses it.
-pgmpy_models = lazy_import("pgmpy.models")
+
+def pgmpy_models():
+    # pgmpy is imported by the first test that uses it.
+    import pgmpy.models
+
+    return pgmpy.models
+
 
 require_pgmpy = needs_pgmpy
 
 
 def test_import_convert_function():
     """Test that the conversion function can be imported."""
-    from conin.io.pgmpy import convert_conin_to_pgmpy_mn
+    from conin.util.pgmpy import convert_conin_to_pgmpy_mn
 
     assert callable(convert_conin_to_pgmpy_mn)
 
@@ -24,7 +28,7 @@ def test_import_convert_function():
 @require_pgmpy
 def test_convert_invalid_input():
     """Test error handling for invalid input types."""
-    from conin.io.pgmpy import convert_conin_to_pgmpy_mn
+    from conin.util.pgmpy import convert_conin_to_pgmpy_mn
 
     with pytest.raises(TypeError, match="Expected conin DiscreteMarkovNetwork"):
         convert_conin_to_pgmpy_mn("not a model")
@@ -47,7 +51,7 @@ def test_ABC():
     pgmpy_pgm = convert_conin_to_pgmpy_mn(conin_pgm)
 
     # Verify structure
-    assert isinstance(pgmpy_pgm, pgmpy_models.DiscreteMarkovNetwork)
+    assert isinstance(pgmpy_pgm, pgmpy_models().DiscreteMarkovNetwork)
     assert set(pgmpy_pgm.nodes()) == {"A", "B", "C"}
     assert len(pgmpy_pgm.edges()) == 3
     assert len(pgmpy_pgm.factors) == 6
@@ -85,7 +89,7 @@ def test_ABC2():
     pgmpy_pgm = convert_conin_to_pgmpy_mn(conin_pgm)
 
     # Verify structure
-    assert isinstance(pgmpy_pgm, pgmpy_models.DiscreteMarkovNetwork)
+    assert isinstance(pgmpy_pgm, pgmpy_models().DiscreteMarkovNetwork)
     assert set(pgmpy_pgm.nodes()) == {"A", "B", "C"}
     assert len(pgmpy_pgm.edges()) == 3
     assert len(pgmpy_pgm.factors) == 6
@@ -135,7 +139,7 @@ def test_integration_with_bayesian_examples():
 
         # Verify basic properties
         assert len(pgmpy_pgm.nodes()) == len(conin_mn.nodes)
-        assert isinstance(pgmpy_pgm, pgmpy_models.DiscreteMarkovNetwork)
+        assert isinstance(pgmpy_pgm, pgmpy_models().DiscreteMarkovNetwork)
 
         # Verify model validity
         pgmpy_pgm.check_model()
