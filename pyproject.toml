@@ -68,3 +68,41 @@ exclude_also = [
   'except BaseException:',
   'except ImportError:',
 ]
+
+[tool.mypy]
+# The oldest Python version CI tests.
+python_version = "3.11"
+files = ["conin"]
+exclude = ['/tests/']
+warn_unused_ignores = true
+warn_redundant_casts = true
+
+[[tool.mypy.overrides]]
+# These packages have no type hints; mypy treats their names as Any.
+module = [
+  "greenery.*",
+  "munch.*",
+  "or_topas.*",
+  "pgmpy.*",
+  "pyomo.*",
+  "pytoulbar2.*",
+  "smoek.*",
+  "torch.*",
+]
+ignore_missing_imports = true
+follow_imports = "skip"
+
+[[tool.mypy.overrides]]
+# Not annotated yet.
+module = [
+  "conin.algorithms.*",
+  "conin.config",
+  "conin.constrained_models.*",
+  "conin.constraints.*",
+  "conin.examples.*",
+  "conin.graphical_models.*",
+  "conin.io.*",
+  "conin.representations.*",
+  "conin.util.*",
+]
+ignore_errors = true
