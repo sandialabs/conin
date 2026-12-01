@@ -218,6 +218,11 @@ out rather than write a wrong or misleading one.
   ``Dict``. Don't use ``from __future__ import annotations``: ovld
   dispatches on the annotations of its overloads at run time. Quote forward
   references (``-> "DiscreteFactor"``).
+- Annotations are evaluated when a module is imported, and the docs build
+  mocks torch, where ``torch.Tensor | None`` raises ``TypeError``. Quote an
+  annotation or alias in which a torch class is an operand of ``|``
+  (``generator: "torch.Generator | None"``); ``list[torch.Tensor] | None``
+  works unquoted.
 - Parameters take abstract types (``Iterable``, ``Sequence``, ``Mapping``
   from ``collections.abc``) when the function accepts any of them, return
   values concrete ones (``list``, ``dict``).

@@ -37,7 +37,7 @@ def _positive_int(name: str, value: Any) -> None:
 
 
 def _draw(
-    log_weights: torch.Tensor, num_samples: int, generator: torch.Generator | None
+    log_weights: torch.Tensor, num_samples: int, generator: "torch.Generator | None"
 ) -> torch.Tensor:
     """Draw flat indices from log-weights, independently per row."""
     weights = (log_weights - log_weights.amax(dim=-1, keepdim=True)).exp()
@@ -54,7 +54,7 @@ def _backward_sample(
     start_flat: torch.Tensor,
     start_time: int,
     *,
-    generator: torch.Generator | None,
+    generator: "torch.Generator | None",
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Sample augmented states back to ``0`` from the indices at ``start_time``."""
     K = ctx["K"]
@@ -130,7 +130,7 @@ def mvr_sample(
     time_horizon: int | None = ...,
     dtype: torch.dtype = ...,
     device: Device = ...,
-    generator: torch.Generator | None = ...,
+    generator: "torch.Generator | None" = ...,
     return_indices: Literal[False] = ...,
     return_augmented: Literal[False] = ...,
 ) -> list[list[Any]]: ...
@@ -145,7 +145,7 @@ def mvr_sample(
     time_horizon: int | None = ...,
     dtype: torch.dtype = ...,
     device: Device = ...,
-    generator: torch.Generator | None = ...,
+    generator: "torch.Generator | None" = ...,
     return_indices: bool = ...,
     return_augmented: bool = ...,
 ) -> list[list[Any]] | tuple[Any, ...]: ...
@@ -159,7 +159,7 @@ def mvr_sample(
     time_horizon: int | None = None,
     dtype: torch.dtype = torch.float64,
     device: Device = "cpu",
-    generator: torch.Generator | None = None,
+    generator: "torch.Generator | None" = None,
     return_indices: bool = False,
     return_augmented: bool = False,
 ) -> list[list[Any]] | tuple[Any, ...]:

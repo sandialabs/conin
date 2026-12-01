@@ -49,7 +49,7 @@ def mvr_stopped_sample(
     time_horizon: int | None = ...,
     dtype: torch.dtype = ...,
     device: Device = ...,
-    generator: torch.Generator | None = ...,
+    generator: "torch.Generator | None" = ...,
     return_times: Literal[False] = ...,
 ) -> list[list[Any]]: ...
 
@@ -65,7 +65,7 @@ def mvr_stopped_sample(
     time_horizon: int | None = ...,
     dtype: torch.dtype = ...,
     device: Device = ...,
-    generator: torch.Generator | None = ...,
+    generator: "torch.Generator | None" = ...,
     return_times: Literal[True],
 ) -> tuple[list[list[Any]], torch.Tensor]: ...
 
@@ -80,7 +80,7 @@ def mvr_stopped_sample(
     time_horizon: int | None = None,
     dtype: torch.dtype = torch.float64,
     device: Device = "cpu",
-    generator: torch.Generator | None = None,
+    generator: "torch.Generator | None" = None,
     return_times: bool = False,
 ) -> list[list[Any]] | tuple[list[list[Any]], torch.Tensor]:
     """Sample hidden-state prefixes that stop when a target MVR is first satisfied.

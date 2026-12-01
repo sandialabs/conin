@@ -18,8 +18,9 @@ ACCUM_DTYPE = torch.float64
 
 #: An HMM, a constrained HMM, or its ``"matvec"`` representation.
 HMMLike = HiddenMarkovModel | ConstrainedGraphicalModel | MatVecHMMRepresentation
-#: A torch device (``"cpu"``, ...).
-Device: TypeAlias = str | torch.device
+#: A torch device (``"cpu"``, ...).  A string, so that importing this module
+#: works when torch is mocked (the docs build): ``str | <mock>`` raises.
+Device: TypeAlias = "str | torch.device"
 
 
 def _matvec(hmm: HMMLike) -> MatVecHMMRepresentation:

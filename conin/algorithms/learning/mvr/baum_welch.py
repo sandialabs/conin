@@ -68,9 +68,7 @@ def _transition_posterior(
 
 def _forward_backward(
     ctx: dict[str, Any], *, want_xi: bool = False, want_augmented: bool = False
-) -> tuple[
-    torch.Tensor, torch.Tensor, float, torch.Tensor | None, list[torch.Tensor] | None
-]:
+) -> "tuple[torch.Tensor, torch.Tensor, float, torch.Tensor | None, list[torch.Tensor] | None]":
     """Constrained forward-backward; returns gamma, counts, loglik, xi, gamma_aug."""
     K, T = ctx["K"], ctx["T"]
     dtype, device = ctx["dtype"], ctx["device"]
