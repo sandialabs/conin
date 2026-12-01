@@ -13,6 +13,7 @@ import sys
 import os
 
 from conin.io import load_model, save_model
+from conin.constrained_models import ConstrainedGraphicalModel
 from conin.graphical_models import DiscreteBayesianNetwork
 from conin.graphical_models import DiscreteMarkovNetwork
 
@@ -95,6 +96,11 @@ Examples:
             print(f"Loading model from: {args.input_file}")
 
         pgm = load_model(args.input_file, model_type="conin", quiet=args.quiet)
+        if isinstance(pgm, ConstrainedGraphicalModel):
+            raise TypeError(
+                f"{args.input_file} has constraints, which UAI and BIF files "
+                "cannot hold. Only unconstrained models can be converted."
+            )
 
         # Save to UAI format if requested
         if args.uai is not None:
@@ -109,9 +115,7 @@ Examples:
             if not args.quiet:
                 print(f"Saving model to UAI format: {output_file}")
 
-            # A CFN file with constraints loads as a ConstrainedGraphicalModel,
-            # for which save_model raises TypeError.
-            save_model(pgm, output_file, quiet=args.quiet)  # type: ignore[arg-type]
+            save_model(pgm, output_file, quiet=args.quiet)
 
             if not args.quiet:
                 print(f"Successfully saved to: {output_file}")

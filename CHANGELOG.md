@@ -846,6 +846,9 @@ Bug fixes
   state); the error says how many samples were rejected (max_failures + 1).
 - load_uai with neither a filename nor a string raises InvalidInputError,
   as load_bif, load_cfn and load_json do (it raised AttributeError).
+- convert_pgm says that a model with constraints (a CFN file with knapsack
+  constraints) can't be written to UAI or BIF, instead of failing in
+  save_model with an error that didn't say why.
 
 Known issues
 
