@@ -1,13 +1,11 @@
-from __future__ import annotations
-
 import numbers
 import re
 import warnings
-
-from typing import Any
+from collections.abc import Collection, Sequence
+from typing import Any, cast
 
 from conin.exceptions import InvalidInputError
-from .base import HomMVR, InhomMVR
+from .base import HasHiddenStates, HomMVR, InhomMVR
 from .operators import mvr_already_satisfied, mvr_not_yet
 from conin.util import try_import
 
@@ -18,7 +16,7 @@ with try_import() as greenery_available:
 _COLLECTION_TYPES = (list, tuple, set, frozenset)
 
 
-def _model_hidden_states(hidden_markov_model) -> list[Any]:
+def _model_hidden_states(hidden_markov_model: HasHiddenStates) -> list[Any]:
     """
     Validate and returns the external hidden-state labels of a loaded model.
     """
@@ -42,7 +40,7 @@ def _model_hidden_states(hidden_markov_model) -> list[Any]:
 
 
 def mvr_constant(
-    hidden_markov_model,
+    hidden_markov_model: HasHiddenStates,
     value: bool,
 ) -> HomMVR:
     """
@@ -70,8 +68,8 @@ def mvr_constant(
 
 
 def mvr_current_state(
-    hidden_markov_model,
-    states,
+    hidden_markov_model: HasHiddenStates,
+    states: Collection[Any],
 ) -> HomMVR:
     """Accept exactly when the current hidden state is in ``states``."""
     hidden_states = _model_hidden_states(hidden_markov_model)
@@ -108,8 +106,8 @@ def mvr_current_state(
 
 
 def mvr_current_transition(
-    hidden_markov_model,
-    transitions,
+    hidden_markov_model: HasHiddenStates,
+    transitions: Collection[tuple[Any, Any]],
 ) -> HomMVR:
     """Accept when the last transition is in ``transitions``; reject at time 0."""
     hidden_states = _model_hidden_states(hidden_markov_model)
@@ -177,8 +175,8 @@ def mvr_current_transition(
 
 
 def mvr_current_sequencelist(
-    hidden_markov_model,
-    sequences,
+    hidden_markov_model: HasHiddenStates,
+    sequences: Collection[Sequence[Any]],
 ) -> HomMVR:
     """Accept a suffix in ``sequences`` via an Aho-Corasick-style automaton."""
     hidden_states = _model_hidden_states(hidden_markov_model)
@@ -266,7 +264,7 @@ def mvr_current_sequencelist(
 
 
 def mvr_jump(
-    hidden_markov_model,
+    hidden_markov_model: HasHiddenStates,
 ) -> HomMVR:
     """Accept when the hidden state changes; reject at time 0."""
     hidden_states = _model_hidden_states(hidden_markov_model)
@@ -315,57 +313,67 @@ def mvr_jump(
 # Visit/Forbidden
 # ------------------------------------------------------------------
 
+# mvr_already_satisfied and mvr_not_yet keep a HomMVR homogeneous.
+
 
 def mvr_visit_state(
-    hidden_markov_model,
-    states,
+    hidden_markov_model: HasHiddenStates,
+    states: Collection[Any],
 ) -> HomMVR:
     """Accept once the chain has visited ``states``."""
-    return mvr_already_satisfied(mvr_current_state(hidden_markov_model, states))
+    return cast(
+        HomMVR, mvr_already_satisfied(mvr_current_state(hidden_markov_model, states))
+    )
 
 
 def mvr_forbid_state(
-    hidden_markov_model,
-    states,
+    hidden_markov_model: HasHiddenStates,
+    states: Collection[Any],
 ) -> HomMVR:
     """Accept while the chain has never visited ``states``."""
-    return mvr_not_yet(mvr_current_state(hidden_markov_model, states))
+    return cast(HomMVR, mvr_not_yet(mvr_current_state(hidden_markov_model, states)))
 
 
 def mvr_visit_transition(
-    hidden_markov_model,
-    transitions,
+    hidden_markov_model: HasHiddenStates,
+    transitions: Collection[tuple[Any, Any]],
 ) -> HomMVR:
     """Accept once the chain has taken one of ``transitions``."""
-    return mvr_already_satisfied(
-        mvr_current_transition(hidden_markov_model, transitions)
+    return cast(
+        HomMVR,
+        mvr_already_satisfied(mvr_current_transition(hidden_markov_model, transitions)),
     )
 
 
 def mvr_forbid_transition(
-    hidden_markov_model,
-    transitions,
+    hidden_markov_model: HasHiddenStates,
+    transitions: Collection[tuple[Any, Any]],
 ) -> HomMVR:
     """Accept while the chain has taken none of ``transitions``."""
-    return mvr_not_yet(mvr_current_transition(hidden_markov_model, transitions))
+    return cast(
+        HomMVR, mvr_not_yet(mvr_current_transition(hidden_markov_model, transitions))
+    )
 
 
 def mvr_visit_sequencelist(
-    hidden_markov_model,
-    sequences,
+    hidden_markov_model: HasHiddenStates,
+    sequences: Collection[Sequence[Any]],
 ) -> HomMVR:
     """Accept once the chain contains an entry in ``sequences``."""
-    return mvr_already_satisfied(
-        mvr_current_sequencelist(hidden_markov_model, sequences)
+    return cast(
+        HomMVR,
+        mvr_already_satisfied(mvr_current_sequencelist(hidden_markov_model, sequences)),
     )
 
 
 def mvr_forbid_sequencelist(
-    hidden_markov_model,
-    sequences,
+    hidden_markov_model: HasHiddenStates,
+    sequences: Collection[Sequence[Any]],
 ) -> HomMVR:
     """Accept while the chain contains no entry in ``sequences``."""
-    return mvr_not_yet(mvr_current_sequencelist(hidden_markov_model, sequences))
+    return cast(
+        HomMVR, mvr_not_yet(mvr_current_sequencelist(hidden_markov_model, sequences))
+    )
 
 
 # ------------------------------------------------------------------
@@ -374,9 +382,9 @@ def mvr_forbid_sequencelist(
 
 
 def mvr_holdingtime(
-    hidden_markov_model,
+    hidden_markov_model: HasHiddenStates,
     k: int,
-    states=None,
+    states: Collection[Any] | None = None,
 ) -> HomMVR:
     """Require completed runs in ``states`` to last ``k`` steps.
 
@@ -411,10 +419,10 @@ def mvr_holdingtime(
 
     fail_state = ("__holdingtime_fail__",)
 
-    def run_start(h):
+    def run_start(h: Any) -> tuple[Any, int]:
         return (h, 1 if h in target_states else k)
 
-    mediation_states = [
+    mediation_states: list[Any] = [
         (h, count)
         for h in hidden_states
         for count in (range(1, k + 1) if h in target_states else [k])
@@ -443,7 +451,7 @@ def mvr_holdingtime(
 
     ini = {h: run_start(h) for h in hidden_states}
 
-    upd = {}
+    upd: dict[Any, Any] = {}
 
     for m in mediation_states:
         for h_curr in hidden_states:
@@ -478,7 +486,7 @@ def mvr_holdingtime(
 
 
 def mvr_jumpcounts(
-    hidden_markov_model,
+    hidden_markov_model: HasHiddenStates,
     condition: str,
 ) -> HomMVR:
     """Count hidden-state changes and apply an ``mvr_count`` condition."""
@@ -514,7 +522,7 @@ def mvr_jumpcounts(
         # With no jump possible the count never leaves 0, so the rest is unreachable.
         max_count = upper if can_jump else 0
 
-        mediation_states = [
+        mediation_states: list[Any] = [
             (h, count) for h in hidden_states for count in range(max_count + 1)
         ]
 
@@ -523,7 +531,7 @@ def mvr_jumpcounts(
 
         ini = {h: (h, 0) for h in hidden_states}
 
-        upd = {}
+        upd: dict[Any, Any] = {}
 
         for m in mediation_states:
             for h_curr in hidden_states:
@@ -608,7 +616,9 @@ def mvr_jumpcounts(
 # ------------------------------------------------------------------
 
 
-def _states_within_bounds(hidden_states, bounds, label: str) -> list[Any]:
+def _states_within_bounds(
+    hidden_states: list[Any], bounds: Sequence[float], label: str
+) -> list[Any]:
     """
     The hidden states inside one [lower, upper] pair, inclusive.
     """
@@ -638,9 +648,9 @@ def _states_within_bounds(hidden_states, bounds, label: str) -> list[Any]:
 
 
 def mvr_withinbounds(
-    hidden_markov_model,
-    bounds,
-    time_horizon: int = None,
+    hidden_markov_model: HasHiddenStates,
+    bounds: Sequence[float] | dict[int, Sequence[float]],
+    time_horizon: int | None = None,
 ) -> HomMVR | InhomMVR:
     """Constrain numeric states to a pair or a ``{time: pair}`` schedule."""
     hidden_states = _model_hidden_states(hidden_markov_model)
@@ -696,11 +706,11 @@ def mvr_withinbounds(
                 f"time_horizon {time_horizon} is before the last bounds key {last_time}"
             )
 
-    def ok_at(t, h):
+    def ok_at(t: int, h: Any) -> bool:
         return t not in within or h in within[t]
 
     # The mediation state records whether every bound so far has been met.
-    mediation_states = []
+    mediation_states: list[list[bool]] = []
     can_fail = False
 
     for t in range(time_horizon + 1):
@@ -799,7 +809,7 @@ def _translate_pattern(pattern: str, char_of: dict[str, str]) -> str:
 
 
 def mvr_regex(
-    hidden_markov_model,
+    hidden_markov_model: HasHiddenStates,
     pattern: str,
 ) -> HomMVR:
     """Compile a full-sequence regex with ``<label>`` tokens; requires greenery."""

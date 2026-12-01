@@ -7,11 +7,13 @@ build new oracle constraints from existing ones.
 """
 
 import inspect
+from collections.abc import Sequence
+from typing import Any
 
 from .constraint import OracleConstraint, oracle_constraint_fn
 
 
-def constraint_name():
+def constraint_name() -> str:
     """Return the name of the calling function.
 
     This helper is used internally when naming generated constraints.
@@ -19,7 +21,7 @@ def constraint_name():
     return inspect.stack()[1].function
 
 
-def _as_seq(states):
+def _as_seq(states: dict[Any, Any]) -> list[Any]:
     """Convert a dict with sortable keys into an ordered list of values.
 
     This is a convenience helper for constraints that are inherently
@@ -41,7 +43,7 @@ def _as_seq(states):
 
 
 @oracle_constraint_fn(same_partial_as_func=True)
-def all_diff_constraint(states):
+def all_diff_constraint(states: dict[Any, Any]) -> bool:
     """Require every value in ``states`` to be unique.
 
     Parameters
@@ -57,7 +59,7 @@ def all_diff_constraint(states):
     return len(states) == len(set(states.values()))
 
 
-def always_appears_before(seq, val1, val2):
+def always_appears_before(seq: Sequence[Any], val1: Any, val2: Any) -> bool:
     """Check whether all occurrences of ``val1`` precede ``val2``.
 
     Parameters
@@ -83,15 +85,15 @@ def always_appears_before(seq, val1, val2):
     return True
 
 
-def always_appears_before_constraint(val1, val2):
+def always_appears_before_constraint(val1: Any, val2: Any) -> OracleConstraint:
     @oracle_constraint_fn(name=constraint_name(), same_partial_as_func=True)
-    def constraint(states):
+    def constraint(states: dict[Any, Any]) -> bool:
         return always_appears_before(_as_seq(states), val1, val2)
 
     return constraint
 
 
-def appears_at_least_once_before_constraint(val1, val2):
+def appears_at_least_once_before_constraint(val1: Any, val2: Any) -> OracleConstraint:
     """Return a constraint requiring ``val1`` before the first ``val2``.
 
     Parameters
@@ -108,7 +110,7 @@ def appears_at_least_once_before_constraint(val1, val2):
     """
 
     @oracle_constraint_fn(name=constraint_name(), same_partial_as_func=True)
-    def constraint(states):
+    def constraint(states: dict[Any, Any]) -> bool:
         seq = _as_seq(states)
         found_val1 = False
 
@@ -123,7 +125,7 @@ def appears_at_least_once_before_constraint(val1, val2):
     return constraint
 
 
-def always_appears_after_constraint(val1, val2):
+def always_appears_after_constraint(val1: Any, val2: Any) -> OracleConstraint:
     """Return a constraint requiring ``val1`` to appear only after ``val2``.
 
     Parameters
@@ -140,13 +142,13 @@ def always_appears_after_constraint(val1, val2):
     """
 
     @oracle_constraint_fn(name=constraint_name(), same_partial_as_func=True)
-    def constraint(states):
+    def constraint(states: dict[Any, Any]) -> bool:
         return always_appears_before(_as_seq(states), val2, val1)
 
     return constraint
 
 
-def appears_at_least_once_after_constraint(val1, val2):
+def appears_at_least_once_after_constraint(val1: Any, val2: Any) -> OracleConstraint:
     """Return a constraint requiring ``val1`` after the first ``val2``.
 
     Parameters
@@ -164,7 +166,7 @@ def appears_at_least_once_after_constraint(val1, val2):
 
     # No partial here because val2 could appear at the very last time step
     @oracle_constraint_fn(name=constraint_name())
-    def constraint(states):
+    def constraint(states: dict[Any, Any]) -> bool:
         seq = _as_seq(states)
         for index1, x1 in enumerate(seq):
             if x1 == val2:
@@ -178,7 +180,7 @@ def appears_at_least_once_after_constraint(val1, val2):
 
 
 @oracle_constraint_fn(same_partial_as_func=True)
-def citation_constraint(states):
+def citation_constraint(states: dict[Any, Any]) -> bool:
     """Require each value to appear in a single contiguous block.
 
     For example, ``{0: 1, 1: 1, 2: 2, 3: 2, 4: 7, 5: 7}`` is feasible, but
@@ -203,7 +205,9 @@ def citation_constraint(states):
     return True
 
 
-def has_minimum_number_of_occurrences(states, *, val, count):
+def has_minimum_number_of_occurrences(
+    states: dict[Any, Any], *, val: Any, count: int
+) -> bool:
     """Check whether ``val`` appears at least ``count`` times.
 
     The misspelling in this function name is preserved for API compatibility.
@@ -225,7 +229,9 @@ def has_minimum_number_of_occurrences(states, *, val, count):
     return sum(1 for v in states.values() if v == val) >= count
 
 
-def has_minimum_number_of_occurrences_constraint(*, val, count):
+def has_minimum_number_of_occurrences_constraint(
+    *, val: Any, count: int
+) -> OracleConstraint:
     """Return a constraint requiring at least ``count`` occurrences of ``val``.
 
     The misspelling in this function name is preserved for API compatibility.
@@ -241,7 +247,9 @@ def has_minimum_number_of_occurrences_constraint(*, val, count):
     )
 
 
-def has_maximum_number_of_occurrences(states, *, val, count):
+def has_maximum_number_of_occurrences(
+    states: dict[Any, Any], *, val: Any, count: int
+) -> bool:
     """Check whether ``val`` appears at most ``count`` times.
 
     The misspelling in this function name is preserved for API compatibility.
@@ -263,26 +271,32 @@ def has_maximum_number_of_occurrences(states, *, val, count):
     return sum(1 for v in states.values() if v == val) <= count
 
 
-def has_maximum_number_of_occurrences_constraint(*, val, count):
+def has_maximum_number_of_occurrences_constraint(
+    *, val: Any, count: int
+) -> OracleConstraint:
     """Return a constraint requiring at most ``count`` occurrences of ``val``.
 
     The misspelling in this function name is preserved for API compatibility.
     """
 
     @oracle_constraint_fn(name=constraint_name(), same_partial_as_func=True)
-    def constraint(states):
+    def constraint(states: dict[Any, Any]) -> bool:
         return has_maximum_number_of_occurrences(states, val=val, count=count)
 
     return constraint
 
 
-def has_exact_number_of_occurrences_constraint(*, val, count):
+def has_exact_number_of_occurrences_constraint(
+    *, val: Any, count: int
+) -> OracleConstraint:
     """Return a constraint requiring exactly ``count`` occurrences of ``val``.
 
     The misspelling in this function name is preserved for API compatibility.
     """
 
-    def has_exact_number_of_occurrences(states, *, val, count):
+    def has_exact_number_of_occurrences(
+        states: dict[Any, Any], *, val: Any, count: int
+    ) -> bool:
         """
         Check if states has val appear exactly count times
 
@@ -306,7 +320,7 @@ def has_exact_number_of_occurrences_constraint(*, val, count):
     )
 
 
-def appears_at_least_once_constraint(val):
+def appears_at_least_once_constraint(val: Any) -> OracleConstraint:
     """Return a constraint requiring ``val`` to appear at least once.
 
     Parameters
@@ -321,13 +335,13 @@ def appears_at_least_once_constraint(val):
     """
 
     @oracle_constraint_fn(name=constraint_name())
-    def constraint(states):
+    def constraint(states: dict[Any, Any]) -> bool:
         return has_minimum_number_of_occurrences(states, val=val, count=1)
 
     return constraint
 
 
-def does_not_occur_constraint(val):
+def does_not_occur_constraint(val: Any) -> OracleConstraint:
     """Return a constraint requiring ``val`` to be absent.
 
     Parameters
@@ -342,13 +356,13 @@ def does_not_occur_constraint(val):
     """
 
     @oracle_constraint_fn(name=constraint_name(), same_partial_as_func=True)
-    def constraint(states):
+    def constraint(states: dict[Any, Any]) -> bool:
         return has_maximum_number_of_occurrences(states, val=val, count=0)
 
     return constraint
 
 
-def fix_final_state_constraint(val):
+def fix_final_state_constraint(val: Any) -> OracleConstraint:
     """Return a constraint requiring the final sequence value to be ``val``.
 
     Parameters
@@ -364,7 +378,7 @@ def fix_final_state_constraint(val):
 
     # No partial because it only involves the final state
     @oracle_constraint_fn(name=constraint_name())
-    def constraint(states):
+    def constraint(states: dict[Any, Any]) -> bool:
         if not states:
             # Return false if states is empty
             return False
@@ -373,7 +387,9 @@ def fix_final_state_constraint(val):
     return constraint
 
 
-def occurs_only_in_time_frame_constraint(val, *, lower_t=None, upper_t=None):
+def occurs_only_in_time_frame_constraint(
+    val: Any, *, lower_t: int | None = None, upper_t: int | None = None
+) -> OracleConstraint:
     """Return a constraint limiting where ``val`` may occur.
 
     Parameters
@@ -392,7 +408,7 @@ def occurs_only_in_time_frame_constraint(val, *, lower_t=None, upper_t=None):
         Constraint that evaluates sequences according to this rule.
     """
 
-    def func(states):
+    def func(states: dict[Any, Any]) -> bool:
         seq = _as_seq(states)
         lower = 0 if lower_t is None else lower_t
         upper = len(seq) if upper_t is None else upper_t
@@ -401,7 +417,7 @@ def occurs_only_in_time_frame_constraint(val, *, lower_t=None, upper_t=None):
             seq[upper - 1 : len(seq)].count(val) == 0
         )
 
-    def partial_func(T, states):
+    def partial_func(T: int, states: dict[Any, Any]) -> bool:
         # The forbidden indices of the full sequence (of length T), as in
         # func; the prefix is infeasible iff it already has val at one of them.
         seq = _as_seq(states)
@@ -416,7 +432,9 @@ def occurs_only_in_time_frame_constraint(val, *, lower_t=None, upper_t=None):
     )
 
 
-def occurs_at_least_once_in_time_frame_constraint(val, *, lower_t=None, upper_t=None):
+def occurs_at_least_once_in_time_frame_constraint(
+    val: Any, *, lower_t: int | None = None, upper_t: int | None = None
+) -> OracleConstraint:
     """Return a constraint requiring ``val`` inside a time window.
 
     Parameters
@@ -434,14 +452,14 @@ def occurs_at_least_once_in_time_frame_constraint(val, *, lower_t=None, upper_t=
         Constraint that evaluates sequences according to this rule.
     """
 
-    def func(states):
+    def func(states: dict[Any, Any]) -> bool:
         seq = _as_seq(states)
         lower = 0 if lower_t is None else lower_t
         upper = len(seq) if upper_t is None else upper_t
 
         return seq[lower:upper].count(val) >= 1
 
-    def partial_func(T, states):
+    def partial_func(T: int, states: dict[Any, Any]) -> bool:
         # The window of the full sequence (of length T), as in func; the prefix
         # can still be completed unless the whole window is in it and has no val.
         seq = _as_seq(states)
@@ -460,7 +478,7 @@ def occurs_at_least_once_in_time_frame_constraint(val, *, lower_t=None, upper_t=
 # ------------------------------------------
 
 
-def or_constraints(constraints):
+def or_constraints(constraints: Sequence[OracleConstraint]) -> OracleConstraint:
     """Return a constraint satisfied when any input constraint is satisfied.
 
     Parameters
@@ -479,13 +497,13 @@ def or_constraints(constraints):
     name = name[:-1]  # Remove trailing underscore
     name += ")"
 
-    def or_func(states):
+    def or_func(states: dict[Any, Any]) -> bool:
         for constraint in constraints:
             if constraint(states):
                 return True
         return False
 
-    def or_partial_func(T, states):
+    def or_partial_func(T: int, states: dict[Any, Any]) -> bool:
         for constraint in constraints:
             if constraint.partial_func(T, states):
                 return True
@@ -494,7 +512,7 @@ def or_constraints(constraints):
     return OracleConstraint(func=or_func, partial_func=or_partial_func, name=name)
 
 
-def xor_constraints(constraints):
+def xor_constraints(constraints: Sequence[OracleConstraint]) -> OracleConstraint:
     """Return a constraint satisfied when exactly one input is satisfied.
 
     Parameters
@@ -513,7 +531,7 @@ def xor_constraints(constraints):
     name = name[:-1]  # Remove trailing underscore
     name += ")"
 
-    def xor_func(states):
+    def xor_func(states: dict[Any, Any]) -> bool:
         at_least_one_true = False
         for constraint in constraints:
             if constraint(states):
@@ -527,7 +545,7 @@ def xor_constraints(constraints):
 
     # Not a strong partial_func, it's false only if all partial_funcs are false
     # Same as or_partial_func actually
-    def xor_partial_func(T, states):
+    def xor_partial_func(T: int, states: dict[Any, Any]) -> bool:
         for constraint in constraints:
             if constraint.partial_func(T, states):
                 return True
@@ -536,7 +554,7 @@ def xor_constraints(constraints):
     return OracleConstraint(func=xor_func, partial_func=xor_partial_func, name=name)
 
 
-def not_constraint(constraint):
+def not_constraint(constraint: OracleConstraint) -> OracleConstraint:
     """Return a constraint that negates another constraint.
 
     The negated constraint cannot generally provide a strong ``partial_func``.
@@ -555,13 +573,13 @@ def not_constraint(constraint):
 
     # No partial func for not_constraint
     @oracle_constraint_fn(name=name)
-    def not_func(states):
+    def not_func(states: dict[Any, Any]) -> bool:
         return not constraint(states)
 
     return not_func
 
 
-def and_constraints(constraints):
+def and_constraints(constraints: Sequence[OracleConstraint]) -> OracleConstraint:
     """Return a constraint satisfied when every input constraint is satisfied.
 
     For most models, adding each constraint separately is preferable. This helper
@@ -584,13 +602,13 @@ def and_constraints(constraints):
     name = name[:-1]  # Remove trailing underscore
     name += ")"
 
-    def and_func(states):
+    def and_func(states: dict[Any, Any]) -> bool:
         for constraint in constraints:
             if not constraint(states):
                 return False
         return True
 
-    def and_partial_func(T, states):
+    def and_partial_func(T: int, states: dict[Any, Any]) -> bool:
         for constraint in constraints:
             if not constraint.partial_func(T, states):
                 return False

@@ -97,7 +97,6 @@ follow_imports = "skip"
 module = [
   "conin.algorithms.*",
   "conin.constrained_models.*",
-  "conin.constraints.*",
   "conin.examples.*",
   "conin.io.*",
   "conin.representations.*",

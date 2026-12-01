@@ -6,6 +6,8 @@ allowing conin model.V() variable references to participate in smoek's
 algebraic expression building.
 """
 
+from typing import Any
+
 from conin.util import try_import
 
 with try_import() as smoek_available:
@@ -13,7 +15,8 @@ with try_import() as smoek_available:
 
 if not smoek_available:
 
-    class ExprLeaf(object):  # noqa: F811
+    # The stand-in for smoek's ExprLeaf when smoek is missing.
+    class ExprLeaf(object):  # type: ignore[no-redef]  # noqa: F811
         pass
 
 
@@ -42,7 +45,7 @@ class ConinVarNode(ExprLeaf):
         ('X', 1, 5)
     """
 
-    def __init__(self, node, state, time=None):
+    def __init__(self, node: Any, state: Any, time: int | None = None) -> None:
         """
         Initialize a conin variable node.
 
@@ -56,13 +59,13 @@ class ConinVarNode(ExprLeaf):
         self.state = state
         self.time = time
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         if self.time is None:
             return f"ConinVarNode({self.node!r}, {self.state!r})"
         else:
             return f"ConinVarNode({self.node!r}, {self.state!r}, time={self.time!r})"
 
-    def __str__(self):
+    def __str__(self) -> str:
         if type(self.node) is str:
             index = f'"{self.node}"'
         else:
@@ -76,6 +79,6 @@ class ConinVarNode(ExprLeaf):
         else:
             return f"m_.V({index}, {self.time}, {state})"
 
-    def to_string(self):
+    def to_string(self) -> str:
         """Return string representation for smoek walkers."""
         return str(self)

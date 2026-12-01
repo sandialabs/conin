@@ -1,13 +1,12 @@
 """Parse MVR formulas and lower them through existing primitives and operators."""
 
-from __future__ import annotations
-
 import dataclasses
 import re
+from collections.abc import Callable, Iterable
+from typing import Any, cast
 
-from typing import Any
-
-from .constraint import mvr_constraint_fn
+from .base import BaseMVR, HasHiddenStates
+from .constraint import MVRConstraint, mvr_constraint_fn
 from conin.exceptions import InvalidInputError
 from .primitives import (
     mvr_constant,
@@ -21,6 +20,7 @@ from .primitives import (
     mvr_withinbounds,
 )
 from .operators import (
+    MVROperator,
     mvr_already_satisfied,
     mvr_and,
     mvr_concatenate,
@@ -49,7 +49,7 @@ _PRECEDENCE_RELATION = {
     "at or after": ">=",
 }
 
-_UNARY_OPERATORS = {
+_UNARY_OPERATORS: dict[str, MVROperator[Any]] = {
     "not": mvr_not,
     "never": mvr_not_yet,
     "reach": mvr_already_satisfied,
@@ -57,7 +57,11 @@ _UNARY_OPERATORS = {
     "reverse": mvr_reverse,
 }
 
-_BINARY_OPERATORS = {"and": mvr_and, "or": mvr_or, "but not": mvr_setdiff}
+_BINARY_OPERATORS: dict[str, MVROperator[Any]] = {
+    "and": mvr_and,
+    "or": mvr_or,
+    "but not": mvr_setdiff,
+}
 
 _KEYWORDS = frozenset(
     {
@@ -114,7 +118,7 @@ class _Token:
 
 def _tokenize(formula: str) -> list[_Token]:
     """Tokenize a formula, reporting the column of the first bad character."""
-    tokens = []
+    tokens: list[_Token] = []
     position = 0
 
     while position < len(formula):
@@ -123,7 +127,8 @@ def _tokenize(formula: str) -> list[_Token]:
         if match is None:
             raise _formula_error(formula, position, "unexpected character")
 
-        kind = match.lastgroup
+        # Every alternative of _TOKEN_RE is a named group.
+        kind = cast(str, match.lastgroup)
         text = match.group()
         position = match.end()
 
@@ -245,6 +250,24 @@ class _Window:
     column: int
 
 
+_Node = (
+    _States
+    | _Constant
+    | _Jump
+    | _Transition
+    | _Sequence
+    | _Holding
+    | _JumpCounts
+    | _WithinBounds
+    | _Regex
+    | _Unary
+    | _Binary
+    | _Count
+    | _Repeat
+    | _Window
+)
+
+
 # ------------------------------------------------------------------
 # Parser
 # ------------------------------------------------------------------
@@ -253,7 +276,7 @@ class _Window:
 class _Parser:
     """Recursive-descent parser with one method per precedence level."""
 
-    def __init__(self, formula: str):
+    def __init__(self, formula: str) -> None:
         self.formula = formula
         self.tokens = _tokenize(formula)
         self.position = 0
@@ -365,7 +388,7 @@ class _Parser:
     def parse_temporal(self) -> Any:
         node = self.parse_cat()
         operands = [node]
-        relations = []
+        relations: list[str] = []
         column = self.token.column
 
         while True:
@@ -478,18 +501,18 @@ class _Parser:
         if self.at("hold"):
             self.advance()
             k = self.parse_integer()
-            labels = None
+            held: tuple[str, ...] | None = None
 
             if self.at("in"):
                 self.advance()
                 if self.at("("):
                     self.advance()
-                    labels = self.parse_label_list()
+                    held = self.parse_label_list()
                     self.expect(")")
                 else:
-                    labels = (self.parse_label(),)
+                    held = (self.parse_label(),)
 
-            return _Holding(k, labels, token.column)
+            return _Holding(k, held, token.column)
 
         if self.at("jumps"):
             self.advance()
@@ -549,7 +572,7 @@ class _Parser:
 
     def try_parse_label_group_body(self) -> tuple[str, ...] | None:
         """Read 'A, B)' as a group; leave '(A)' to expression parsing."""
-        labels = []
+        labels: list[str] = []
 
         while True:
             if not self.at_label():
@@ -647,11 +670,11 @@ class _Parser:
             "like '>= 2'"
         )
 
-    def parse_bounds(self) -> Any:
+    def parse_bounds(self) -> list[float] | dict[int, list[float]]:
         """Parse a bounds pair or a map of time to bounds pairs."""
         if self.at("{"):
             self.advance()
-            bounds = {}
+            bounds: dict[int, list[float]] = {}
 
             while not self.at("}"):
                 time = self.parse_integer()
@@ -667,7 +690,7 @@ class _Parser:
 
         return self.parse_bounds_pair()
 
-    def parse_bounds_pair(self) -> list:
+    def parse_bounds_pair(self) -> list[float]:
         self.expect("[")
         lower = self.parse_number()
         self.expect(",")
@@ -682,7 +705,12 @@ class _Parser:
 # ------------------------------------------------------------------
 
 
-def _resolve_labels(hidden_markov_model, labels, formula, column):
+def _resolve_labels(
+    hidden_markov_model: HasHiddenStates,
+    labels: Iterable[str],
+    formula: str,
+    column: int,
+) -> list[Any]:
     """Resolve label text against the model's hidden states by str()."""
     hidden_states = list(getattr(hidden_markov_model, "hidden_states", None) or [])
     by_text = {str(h): h for h in hidden_states}
@@ -706,10 +734,12 @@ def _resolve_labels(hidden_markov_model, labels, formula, column):
     return [by_text[label] for label in labels]
 
 
-def _lower(node, hidden_markov_model, formula):
+def _lower(
+    node: "_Node", hidden_markov_model: HasHiddenStates, formula: str
+) -> BaseMVR:
     """Lower one syntax node through the MVR algebra."""
 
-    def labels(values):
+    def labels(values: Iterable[str]) -> list[Any]:
         return _resolve_labels(hidden_markov_model, values, formula, node.column)
 
     if isinstance(node, _States):
@@ -791,7 +821,7 @@ def _lower(node, hidden_markov_model, formula):
     raise InvalidInputError(f"unsupported formula node: {type(node).__name__}")
 
 
-def _conjuncts(node) -> list:
+def _conjuncts(node: "_Node") -> list["_Node"]:
     """Split a top-level conjunction, distributing its window to each part."""
     if isinstance(node, _Binary) and node.op == "and":
         return _conjuncts(node.left) + _conjuncts(node.right)
@@ -810,7 +840,7 @@ def _conjuncts(node) -> list:
 # ------------------------------------------------------------------
 
 
-def _named_parts(formula: str, name: str = None) -> list:
+def _named_parts(formula: str, name: str | None = None) -> list[tuple["_Node", str]]:
     """Parse a formula into (conjunct, name) pairs."""
     if not isinstance(formula, str):
         raise InvalidInputError("formula must be a string")
@@ -824,21 +854,27 @@ def _named_parts(formula: str, name: str = None) -> list:
     ]
 
 
-def _build_named(part, hidden_markov_model, formula, name):
+def _build_named(
+    part: "_Node", hidden_markov_model: HasHiddenStates, formula: str, name: str
+) -> BaseMVR:
     """Name the lowered conjunct after operators have dropped _name."""
     return _lower(part, hidden_markov_model, formula).with_name(name)
 
 
-def _builder(part, formula, name):
+def _builder(
+    part: "_Node", formula: str, name: str
+) -> Callable[[HasHiddenStates], BaseMVR]:
     """Close over one conjunct without changing the factory's arity."""
 
-    def build(hidden_markov_model):
+    def build(hidden_markov_model: HasHiddenStates) -> BaseMVR:
         return _build_named(part, hidden_markov_model, formula, name)
 
     return build
 
 
-def build_mvr(hidden_markov_model, formula: str, *, name: str = None) -> list:
+def build_mvr(
+    hidden_markov_model: HasHiddenStates, formula: str, *, name: str | None = None
+) -> list[BaseMVR]:
     """Build a list of MVRs, one per top-level conjunct, for a constrained HMM.
 
     Names use the formula (or ``name``), indexed when there are multiple results.
@@ -850,7 +886,7 @@ def build_mvr(hidden_markov_model, formula: str, *, name: str = None) -> list:
     ]
 
 
-def mvr_constraints(formula: str, *, name: str = None) -> list:
+def mvr_constraints(formula: str, *, name: str | None = None) -> list[MVRConstraint]:
     """Return MVRConstraint factories for a constrained HMM.
 
     Parse immediately; lower when an HMM is supplied. Naming follows build_mvr

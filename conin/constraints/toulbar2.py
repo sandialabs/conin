@@ -1,4 +1,6 @@
 import inspect
+from collections.abc import Callable
+from typing import Any, overload
 
 from conin.exceptions import InvalidInputError
 
@@ -9,7 +11,11 @@ class Toulbar2Constraint(Constraint):
 
     family = "toulbar2"
 
-    def __init__(self, func, name=None):
+    func: Callable[..., Any]
+    num_args: int
+    name: str
+
+    def __init__(self, func: Callable[..., Any], name: str | None = None) -> None:
         num_args = len(inspect.signature(func).parameters)
         if num_args > 2:
             raise InvalidInputError(
@@ -23,7 +29,7 @@ class Toulbar2Constraint(Constraint):
             name=name if name is not None else func.__name__,
         )
 
-    def __call__(self, model, data):
+    def __call__(self, model: Any, data: Any) -> Any:
         if self.num_args == 1:
             model_ = self.func(model)
         else:
@@ -31,7 +37,21 @@ class Toulbar2Constraint(Constraint):
         return model if model_ is None else model_
 
 
-def toulbar2_constraint_fn(func=None, /, *, name=None):
+@overload
+def toulbar2_constraint_fn(
+    func: Callable[..., Any], /, *, name: str | None = None
+) -> Toulbar2Constraint: ...
+
+
+@overload
+def toulbar2_constraint_fn(
+    func: None = None, /, *, name: str | None = None
+) -> Callable[[Callable[..., Any]], Toulbar2Constraint]: ...
+
+
+def toulbar2_constraint_fn(
+    func: Callable[..., Any] | None = None, /, *, name: str | None = None
+) -> Toulbar2Constraint | Callable[[Callable[..., Any]], Toulbar2Constraint]:
     """Decorator factory that turns a function into a :class:`Toulbar2Constraint`.
 
     The function is called as ``func(model)`` or ``func(model, data)`` while
@@ -67,7 +87,7 @@ def toulbar2_constraint_fn(func=None, /, *, name=None):
     made hard this way.
     """
 
-    def decorator(func):
+    def decorator(func: Callable[..., Any]) -> Toulbar2Constraint:
         """
         The actual decorator that wraps the user constraint function in a Toulbar2Constraint class.
         """

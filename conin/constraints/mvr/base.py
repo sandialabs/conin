@@ -1,15 +1,32 @@
-from __future__ import annotations
-
-from typing import Any
+from collections.abc import Collection, Mapping, Sequence
+from typing import Any, NoReturn, Protocol, TypeVar
 
 import numpy as np
+from numpy.typing import NDArray
 
 from conin.exceptions import InvalidInputError
 from conin.constraints.base import Constraint
 from conin.util.frozen import freeze
 
+FloatArray = NDArray[np.float64]
+# The class of an MVR (typing.Self needs Python 3.11).
+M = TypeVar("M", bound="BaseMVR")
 
-def _has_product_domain(mapping, first, second):
+
+class HasHiddenStates(Protocol):
+    """A hidden Markov model, or anything else with its hidden states.
+
+    The MVR primitives and operators read only the hidden states, so they also
+    take the ``"matvec"`` representation of an HMM.
+    """
+
+    @property
+    def hidden_states(self) -> Sequence[Any]: ...
+
+
+def _has_product_domain(
+    mapping: Mapping[Any, Any], first: Collection[Any], second: Collection[Any]
+) -> bool:
     """Whether a mapping is defined on exactly ``first x second``."""
     return len(mapping) == len(first) * len(second) and all(
         (left, right) in mapping for left in first for right in second
@@ -42,7 +59,7 @@ def _normalize_time_range(
     return list(time_range)
 
 
-def _checked_name(name):
+def _checked_name(name: str | None) -> str | None:
     """Return ``name`` if it is a string or None, else raise ``InvalidInputError``."""
     if name is not None and not isinstance(name, str):
         raise InvalidInputError(
@@ -61,25 +78,25 @@ class BaseMVR(Constraint):
 
     family = "mvr"
 
-    hidden_states: Any
+    hidden_states: list[Any]
     mediation_states: Any
-    ini: Any
+    ini: dict[Any, Any]
     upd: Any
     evl: Any
 
-    _repn: MVR_MatVecRepn  # numerical representation like HMM_MatVecRepn
+    _repn: "MVR_MatVecRepn | None"  # numerical representation like HMM_MatVecRepn
     _prefix: bool  # certifies if prefix-free
     _time_range: list[int] | None
     _name: str | None  # optional label for this instance
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._set(_repn=None, _prefix=False, _time_range=None, _name=None)
 
     @property
-    def name(self):
+    def name(self) -> str | None:
         return self._name
 
-    def with_name(self, name):
+    def with_name(self: M, name: str | None) -> M:
         """Return a copy of this MVR named ``name`` (a string or ``None``).
 
         The operators return unnamed MVRs; the name is what the MVR queries
@@ -88,49 +105,57 @@ class BaseMVR(Constraint):
         return self._replace(_name=_checked_name(name))
 
     @property
-    def prefix(self):
+    def prefix(self) -> bool:
         return self._prefix
 
     @property
-    def time_range(self):
+    def time_range(self) -> list[int] | None:
         return self._time_range
 
     @property
-    def repn(self):
+    def repn(self) -> "MVR_MatVecRepn":
         if self._repn is None:
-            self.initialize()
+            return self.initialize()
         return self._repn
 
-    def initialize(self):
+    def initialize(self) -> "MVR_MatVecRepn":
         """Convert the MVR into an integer-indexed NumPy array representation."""
-        if getattr(self, "_repn", None) is not None:
-            return self._repn
+        repn = getattr(self, "_repn", None)
+        if repn is not None:
+            return repn
 
         ini_array, upd_array, evl_array = self._build_array_repn()
 
         # A cache: the representation is a function of the (immutable) MVR.
-        self._set(
-            _repn=MVR_MatVecRepn(
-                ini_array=ini_array,
-                upd_array=upd_array,
-                evl_array=evl_array,
-            )
+        repn = MVR_MatVecRepn(
+            ini_array=ini_array,
+            upd_array=upd_array,
+            evl_array=evl_array,
         )
+        self._set(_repn=repn)
 
-        return self._repn
+        return repn
 
-    def _build_array_repn(self):
+    def _build_array_repn(
+        self,
+    ) -> tuple[
+        FloatArray, FloatArray | list[FloatArray], FloatArray | list[FloatArray]
+    ]:
         raise NotImplementedError(
             "_build_array_repn must be implemented by subclasses."
         )
 
-    def prune(self):
+    def prune(self) -> "BaseMVR":
         """Return an equivalent MVR with unreachable mediation states removed."""
         raise NotImplementedError("prune must be implemented by subclasses.")
 
 
 class HomMVR(BaseMVR):
     """Time-homogeneous mediation variable representation."""
+
+    mediation_states: list[Any]
+    upd: dict[tuple[Any, Any], Any]
+    evl: dict[Any, bool]
 
     def __init__(
         self,
@@ -140,9 +165,9 @@ class HomMVR(BaseMVR):
         ini: dict[Any, Any],
         upd: dict[tuple[Any, Any], Any],
         evl: dict[Any, bool],
-        time_range: list[int] = None,
-        name: str = None,
-    ):
+        time_range: list[int] | None = None,
+        name: str | None = None,
+    ) -> None:
         # Validation
         if len(hidden_states) == 0:
             raise InvalidInputError("hidden_states must be nonempty")
@@ -200,7 +225,7 @@ class HomMVR(BaseMVR):
         # Build repn
         self.initialize()
 
-    def prune(self):
+    def prune(self) -> "HomMVR":
         reachable = set(self.ini.values())
         frontier = list(reachable)
 
@@ -235,7 +260,7 @@ class HomMVR(BaseMVR):
 
         return pruned._replace(_prefix=self._prefix)
 
-    def _build_array_repn(self):
+    def _build_array_repn(self) -> tuple[FloatArray, FloatArray, FloatArray]:
         """Build integer-indexed NumPy arrays for a homogeneous MVR."""
         hidden_to_internal = {h: i for i, h in enumerate(self.hidden_states)}
         mediation_to_internal = {m: i for i, m in enumerate(self.mediation_states)}
@@ -277,6 +302,11 @@ class HomMVR(BaseMVR):
 class InhomMVR(BaseMVR):
     """MVR whose mediation states, updates, and evaluations vary with time."""
 
+    mediation_states: list[list[Any]]
+    upd: list[dict[tuple[Any, Any], Any]]
+    evl: list[dict[Any, bool]]
+    time_horizon: int
+
     def __init__(
         self,
         *,
@@ -285,9 +315,9 @@ class InhomMVR(BaseMVR):
         ini: dict[Any, Any],
         upd: list[dict[tuple[Any, Any], Any]],
         evl: list[dict[Any, bool]],
-        time_range: list[int] = None,
-        name: str = None,
-    ):
+        time_range: list[int] | None = None,
+        name: str | None = None,
+    ) -> None:
         # Validation
         h_space = set(hidden_states)
         time_horizon = len(mediation_states) - 1
@@ -310,19 +340,19 @@ class InhomMVR(BaseMVR):
                 f"upd length {len(upd)} must be one less than mediation_states length {time_horizon}"
             )
 
-        m_space_prev = None
-        for t, m_space in enumerate(mediation_states):
-            if len(m_space) == 0:
+        m_space_prev: set[Any] = set()
+        for t, m_states_t in enumerate(mediation_states):
+            if len(m_states_t) == 0:
                 raise InvalidInputError(
                     f"mediation_states at time {t} must be nonempty"
                 )
 
             # duplicates in mediation space
-            if len(m_space) != len(set(m_space)):
+            if len(m_states_t) != len(set(m_states_t)):
                 raise InvalidInputError(
                     f"mediation_states at time {t} must not contain duplicates"
                 )
-            m_space = set(m_space)
+            m_space = set(m_states_t)
 
             # ini
             if t == 0:
@@ -381,7 +411,7 @@ class InhomMVR(BaseMVR):
         # Build repn
         self.initialize()
 
-    def prune(self):
+    def prune(self) -> "InhomMVR":
         reachable = [set(self.ini.values())]
 
         for t in range(self.time_horizon):
@@ -422,7 +452,9 @@ class InhomMVR(BaseMVR):
 
         return pruned._replace(_prefix=self._prefix)
 
-    def _build_array_repn(self):
+    def _build_array_repn(
+        self,
+    ) -> tuple[FloatArray, list[FloatArray], list[FloatArray]]:
         """Build integer-indexed NumPy arrays for an inhomogeneous MVR."""
         hidden_to_internal = {h: i for i, h in enumerate(self.hidden_states)}
 
@@ -447,7 +479,7 @@ class InhomMVR(BaseMVR):
             ini_array[h_idx, m0_idx] = 1.0
 
         # evl_array[t][m_t]
-        evl_array = []
+        evl_array: list[FloatArray] = []
 
         for t in range(T + 1):
             Mt = len(self.mediation_states[t])
@@ -460,7 +492,7 @@ class InhomMVR(BaseMVR):
             evl_array.append(eval_t)
 
         # upd_array[t][h_curr, m_curr, m_prev]. t indexes the transition from time t to time t + 1.
-        upd_array = []
+        upd_array: list[FloatArray] = []
 
         for t in range(T):
             M_prev = len(self.mediation_states[t])
@@ -484,7 +516,7 @@ class InhomMVR(BaseMVR):
         return ini_array, upd_array, evl_array
 
 
-def _as_float_array(value, name):
+def _as_float_array(value: Any, name: str) -> FloatArray:
     """Convert ``value`` to a NumPy float array, or raise ``InvalidInputError``.
 
     Without this, ragged nested lists and non-numeric entries surface as a
@@ -498,14 +530,14 @@ def _as_float_array(value, name):
         ) from None
 
 
-def _is_3d(value):
+def _is_3d(value: Any) -> bool:
     try:
         return np.asarray(value, dtype=float).ndim == 3
     except (TypeError, ValueError):
         return False
 
 
-def _is_per_time_upd(upd_array):
+def _is_per_time_upd(upd_array: Any) -> bool:
     """Whether ``upd_array`` is a list of per-transition arrays (inhomogeneous).
 
     A list counts as per-transition if it is empty, holds a NumPy array, or
@@ -519,7 +551,7 @@ def _is_per_time_upd(upd_array):
     )
 
 
-def _read_only(array):
+def _read_only(array: Any) -> Any:
     """Return a read-only copy of ``array`` (or of each array in a list)."""
     if isinstance(array, list):
         return [_read_only(a) for a in array]
@@ -538,14 +570,27 @@ class MVR_MatVecRepn:
     representation that shares it.
     """
 
+    # The homogeneous MVRs have one upd_array, evl_array and next_idx; the
+    # inhomogeneous ones a list of them, one per time step.
+    ini_array: FloatArray
+    upd_array: Any
+    evl_array: Any
+    ini_idx: NDArray[np.intp]
+    next_idx: Any
+    num_hidden_states: int
+    hidden_states: list[int]
+    num_mediation_states: Any
+    mediation_states: Any
+    time_horizon: int
+
     def __init__(
         self,
         *,
-        ini_array,
-        upd_array,
-        evl_array,
-        check_errors=True,
-    ):
+        ini_array: Any,
+        upd_array: Any,
+        evl_array: Any,
+        check_errors: bool = True,
+    ) -> None:
         self.load_ini_array(ini_array, check_errors=check_errors)
         self.load_upd_array(upd_array, check_errors=check_errors)
         self.load_evl_array(evl_array, check_errors=check_errors)
@@ -557,31 +602,31 @@ class MVR_MatVecRepn:
         self.load_index_maps()
         self._freeze()
 
-    def _freeze(self):
+    def _freeze(self) -> None:
         for name in ("ini_array", "upd_array", "evl_array", "ini_idx", "next_idx"):
             object.__setattr__(self, name, _read_only(getattr(self, name)))
         for name in ("hidden_states", "mediation_states", "num_mediation_states"):
             object.__setattr__(self, name, freeze(getattr(self, name)))
         object.__setattr__(self, "_frozen", True)
 
-    def __setattr__(self, name, value):
+    def __setattr__(self, name: str, value: Any) -> None:
         if getattr(self, "_frozen", False):
             raise AttributeError(
                 f"{type(self).__name__} is immutable; cannot set {name!r}"
             )
         object.__setattr__(self, name, value)
 
-    def __delattr__(self, name):
+    def __delattr__(self, name: str) -> NoReturn:
         raise AttributeError(
             f"{type(self).__name__} is immutable; cannot delete {name!r}"
         )
 
-    def __setstate__(self, state):
+    def __setstate__(self, state: dict[str, Any]) -> None:
         # copy.deepcopy and pickle give writeable arrays; make them read-only again.
         self.__dict__.update(state)
         self._freeze()
 
-    def load_index_maps(self):
+    def load_index_maps(self) -> None:
         """Cache deterministic initial and successor indices."""
         self.ini_idx = self.ini_array.argmax(axis=1)
 
@@ -590,7 +635,7 @@ class MVR_MatVecRepn:
         else:
             self.next_idx = self.upd_array.argmax(axis=1)
 
-    def load_ini_array(self, ini_array, check_errors=True):
+    def load_ini_array(self, ini_array: Any, check_errors: bool = True) -> None:
         ini_array = _as_float_array(ini_array, "ini_array")
 
         if check_errors:
@@ -609,7 +654,7 @@ class MVR_MatVecRepn:
 
         self.ini_array = ini_array
 
-    def load_upd_array(self, upd_array, check_errors=True):
+    def load_upd_array(self, upd_array: Any, check_errors: bool = True) -> None:
         """Load updates; alignment may bypass validation with ``check_errors=False``."""
         if _is_per_time_upd(upd_array):
             upd_array = [
@@ -647,7 +692,7 @@ class MVR_MatVecRepn:
 
         self.upd_array = upd_array
 
-    def load_evl_array(self, evl_array, check_errors=True):
+    def load_evl_array(self, evl_array: Any, check_errors: bool = True) -> None:
         # A list is per-time if the updates are, or if it holds NumPy arrays;
         # a plain list of numbers is the homogeneous evaluation vector.
         if isinstance(evl_array, list) and (
@@ -682,7 +727,7 @@ class MVR_MatVecRepn:
 
         self.evl_array = evl_array
 
-    def check_dimensions(self):
+    def check_dimensions(self) -> None:
         if isinstance(self.evl_array, list) != isinstance(self.upd_array, list):
             raise InvalidInputError(
                 "evl_array and upd_array must either both be lists or both be arrays."
@@ -749,7 +794,7 @@ class MVR_MatVecRepn:
                     f"upd_array[{t}] current mediation dimension must match evl_array[{t + 1}]."
                 )
 
-    def load_dimensions(self):
+    def load_dimensions(self) -> None:
         self.num_hidden_states = self.ini_array.shape[0]
         self.hidden_states = list(range(self.num_hidden_states))
 

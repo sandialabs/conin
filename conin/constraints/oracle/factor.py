@@ -1,4 +1,6 @@
 import inspect
+from collections.abc import Callable, Iterable
+from typing import Any
 
 from conin.constraints.base import Constraint
 from conin.exceptions import InvalidInputError
@@ -34,7 +36,18 @@ class FactorOracleConstraint(Constraint):
 
     family = "factor_oracle"
 
-    def __init__(self, *, func, nodes, name=None):
+    func: Callable[..., Any]
+    nodes: list[Any] | Callable[[Any], Iterable[Any]]
+    num_args: int
+    name: str
+
+    def __init__(
+        self,
+        *,
+        func: Callable[..., Any],
+        nodes: Iterable[Any] | Callable[[Any], Iterable[Any]],
+        name: str | None = None,
+    ) -> None:
         if nodes is None:
             raise InvalidInputError(
                 "FactorOracleConstraint requires a nodes scope (a list or a callable)."
@@ -46,7 +59,7 @@ class FactorOracleConstraint(Constraint):
             name=name if name is not None else func.__name__,
         )
 
-    def __call__(self, assignment, data=None):
+    def __call__(self, assignment: dict[Any, Any], data: Any = None) -> bool:
         """
         Evaluate the predicate on ``assignment``.
 

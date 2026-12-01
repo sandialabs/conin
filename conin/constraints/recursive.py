@@ -1,10 +1,13 @@
 """Recursive constraints on HMM hidden-state sequences (used by recursive A*)."""
 
+from collections.abc import Callable
+from typing import Any
+
 from ..exceptions import InvalidInputError
 from .base import Constraint
 
 
-def _always_true(state, t, T):
+def _always_true(state: Any, t: int, T: int) -> bool:
     return True
 
 
@@ -61,7 +64,21 @@ class RecursiveConstraint(Constraint):
 
     family = "recursive"
 
-    def __init__(self, *, initial, update, feasible, feasible_partial=None, name=None):
+    initial: Callable[[Any], Any]
+    update: Callable[[Any, Any], Any]
+    feasible: Callable[[Any], bool]
+    feasible_partial: Callable[[Any, int, int], bool]
+    name: str
+
+    def __init__(
+        self,
+        *,
+        initial: Callable[[Any], Any],
+        update: Callable[[Any, Any], Any],
+        feasible: Callable[[Any], bool],
+        feasible_partial: Callable[[Any, int, int], bool] | None = None,
+        name: str | None = None,
+    ) -> None:
         for arg, value in (
             ("initial", initial),
             ("update", update),
