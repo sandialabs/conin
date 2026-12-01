@@ -4,7 +4,6 @@ import random
 from typing import Any
 
 from munch import Munch
-import numpy as np
 
 from conin.constraints import (
     pyomo_constraint_fn,
@@ -143,11 +142,9 @@ def ABC() -> Munch:
     f1 = DiscreteFactor(nodes=["A"], values=[1, 1, 2])
     f2 = DiscreteFactor(nodes=["B"], values=[1, 1, 3])
     f3 = DiscreteFactor(nodes=["C"], values=[1, 2, 1])
-    # TODO: DiscreteFactor's values hint (a list or a dict) rejects the arrays
-    # it accepts.
-    f4 = DiscreteFactor(nodes=["A", "B"], values=np.ones(9))  # type: ignore[arg-type]
-    f5 = DiscreteFactor(nodes=["B", "C"], values=np.ones(9))  # type: ignore[arg-type]
-    f6 = DiscreteFactor(nodes=["A", "C"], values=np.ones(9))  # type: ignore[arg-type]
+    f4 = DiscreteFactor(nodes=["A", "B"], values=[1.0] * 9)
+    f5 = DiscreteFactor(nodes=["B", "C"], values=[1.0] * 9)
+    f6 = DiscreteFactor(nodes=["A", "C"], values=[1.0] * 9)
     pgm = DiscreteMarkovNetwork(
         states={"A": [0, 1, 2], "B": [0, 1, 2], "C": [0, 1, 2]},
         edges=[("A", "B"), ("B", "C"), ("A", "C")],
@@ -171,11 +168,9 @@ def ABC2() -> Munch:
     f1 = DiscreteFactor(nodes=["A"], values=[10, 19, 20])
     f2 = DiscreteFactor(nodes=["B"], values=[10, 10, 30])
     f3 = DiscreteFactor(nodes=["C"], values=[10, 20, 10])
-    # TODO: DiscreteFactor's values hint (a list or a dict) rejects the arrays
-    # it accepts.
-    f4 = DiscreteFactor(nodes=["A", "B"], values=np.ones(9))  # type: ignore[arg-type]
-    f5 = DiscreteFactor(nodes=["B", "C"], values=np.ones(9))  # type: ignore[arg-type]
-    f6 = DiscreteFactor(nodes=["A", "C"], values=np.ones(9))  # type: ignore[arg-type]
+    f4 = DiscreteFactor(nodes=["A", "B"], values=[1.0] * 9)
+    f5 = DiscreteFactor(nodes=["B", "C"], values=[1.0] * 9)
+    f6 = DiscreteFactor(nodes=["A", "C"], values=[1.0] * 9)
     pgm = DiscreteMarkovNetwork(
         states={"A": [0, 1, 2], "B": [0, 1, 2], "C": [0, 1, 2]},
         edges=[("A", "B"), ("B", "C"), ("A", "C")],
