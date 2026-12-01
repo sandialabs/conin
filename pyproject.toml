@@ -97,7 +97,6 @@ follow_imports = "skip"
 # Not annotated yet.
 module = [
   "conin.algorithms",
-  "conin.algorithms.inference.*",
   "conin.algorithms.learning.*",
   "conin.algorithms.mvr",
   "conin.algorithms.other_queries.*",
@@ -108,5 +107,8 @@ ignore_errors = true
 
 [[tool.mypy.overrides]]
 # ovld overloads redefine the same function name.
-module = ["conin.algorithms.feasibility.checks"]
+module = [
+  "conin.algorithms.feasibility.checks",
+  "conin.algorithms.inference.query",
+]
 disable_error_code = ["no-redef"]

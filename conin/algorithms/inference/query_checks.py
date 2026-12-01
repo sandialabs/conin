@@ -4,20 +4,23 @@ Neither backend can run a partial MAP query (summing out the other variables
 needs variable elimination).
 """
 
+from collections.abc import Collection, Iterable, Mapping
+from typing import Any
+
 import munch
 
 
 def map_query_args(
     *,
-    model=None,
-    variables=None,
-    evidence=None,
-    observed=None,
-    timing=False,
-    start=0,
-    stop=None,
-    options=None,
-):
+    model: Any = None,
+    variables: Collection[Any] | None = None,
+    evidence: Any = None,
+    observed: list[Any] | None = None,
+    timing: bool = False,
+    start: int = 0,
+    stop: int | None = None,
+    options: Mapping[str, Any] | None = None,
+) -> munch.Munch:
     """The query that :func:`~conin.algorithms.inference.map_query` passes to the solvers.
 
     ``model`` is the queried model without its constraints (the solutions are
@@ -37,7 +40,9 @@ def map_query_args(
     )
 
 
-def full_query_variables(variables, nodes):
+def full_query_variables(
+    variables: Collection[Any] | None, nodes: Iterable[Any]
+) -> None:
     """Return ``None`` if ``variables`` is empty or names every node of ``nodes``.
 
     Raises

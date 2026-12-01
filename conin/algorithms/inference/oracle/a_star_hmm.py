@@ -1,25 +1,31 @@
+from typing import Any
+
+import munch
+
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.graphical_models import HiddenMarkovModel
-from conin.graphical_models.assignments import as_sequence
+from conin.graphical_models.assignments import TimeSequence, as_sequence
 from conin.algorithms.inference.hmm_a_star import hmm_a_star
 from conin.algorithms.inference.results import (
     map_results,
     map_solution,
     score_hmm_solutions,
 )
+from conin.representations.matvec import MatVecHMMRepresentation
+from conin.representations.oracle import OracleHMMRepresentation
 
 
 def a_star_(
     *,
-    observed,
-    oracle=None,
-    hmm=None,
-    num_solutions=1,
-    max_iterations=None,
-    max_time=None,
-    max_prefixes=None,
-    debug=False,
-):
+    observed: list[int],
+    oracle: OracleHMMRepresentation | None = None,
+    hmm: MatVecHMMRepresentation | None = None,
+    num_solutions: int = 1,
+    max_iterations: int | None = None,
+    max_time: float | None = None,
+    max_prefixes: int | None = None,
+    debug: bool = False,
+) -> munch.Munch:
     """A* search on internal indices, with optional oracle feasibility checks.
 
     Parameters:
@@ -42,6 +48,7 @@ def a_star_(
     if oracle is not None and hmm is None:
         hmm = oracle.hmm
 
+    checks: dict[str, Any]
     if oracle is None:
         checks = {}
     else:
@@ -53,7 +60,8 @@ def a_star_(
             feasible=lambda state, seq: oracle.is_feasible(seq),
         )
     return hmm_a_star(
-        hmm,
+        # TODO: with neither oracle nor hmm, this fails with AttributeError.
+        hmm,  # type: ignore[arg-type]
         observed,
         num_solutions=num_solutions,
         max_iterations=max_iterations,
@@ -66,10 +74,10 @@ def a_star_(
 
 def a_star(
     *,
-    observed,
-    hmm,
-    **kwargs,
-):
+    observed: TimeSequence,
+    hmm: HiddenMarkovModel | ConstrainedGraphicalModel,
+    **kwargs: Any,
+) -> munch.Munch:
     """A* search for the most likely hidden states of an (oracle-)constrained HMM.
 
     Parameters
@@ -113,25 +121,24 @@ def a_star(
 
 
 def _a_star(
-    oracle,
+    oracle: OracleHMMRepresentation,
     *,
-    observed,
-    num_solutions=1,
-    max_iterations=None,
-    max_time=None,
-    max_prefixes=None,
-    debug=False,
-):
+    observed: list[Any],
+    num_solutions: int = 1,
+    max_iterations: int | None = None,
+    max_time: float | None = None,
+    max_prefixes: int | None = None,
+    debug: bool = False,
+) -> munch.Munch:
     """:func:`a_star` on an ``"oracle"`` representation (external labels)."""
     matvec = oracle.hmm
     hmm = oracle.model
-    if not oracle.constraints:
-        oracle = None
+    oracle_checks = oracle if oracle.constraints else None
 
     observed_ = [matvec.observable_to_internal[o] for o in observed]
     ans_ = a_star_(
         observed=observed_,
-        oracle=oracle,
+        oracle=oracle_checks,
         hmm=matvec,
         num_solutions=num_solutions,
         max_iterations=max_iterations,

@@ -4,6 +4,9 @@ The models are built by the ``"pyomo"`` representations
 (:mod:`conin.representations.pyomo`); this module only solves them.
 """
 
+from collections.abc import Mapping
+from typing import Any
+
 import munch
 import pyomo.environ as pe
 from pyomo.common.timing import TicTocTimer
@@ -17,7 +20,11 @@ from conin.algorithms.inference.results import (
     no_solution_results,
 )
 from conin.representations.methods import reject_options_not_taken
-from conin.representations.pyomo.common import C5LazyCutGenerator, has_omitted_c5
+from conin.representations.pyomo.common import (
+    C5LazyCutGenerator,
+    PyomoFactorRepresentation,
+    has_omitted_c5,
+)
 from conin.util import try_import
 
 with try_import() as or_topas_available:
@@ -30,7 +37,7 @@ _INFEASIBLE = (
 )
 
 
-def is_infeasible(res):
+def is_infeasible(res: Any) -> bool:
     """Return whether the solver proved the model infeasible; raise unless optimal.
 
     The MAP integer programs are bounded (binary variables), so
@@ -48,7 +55,7 @@ def is_infeasible(res):
     return False
 
 
-def solve_model(opt, model, *, tee=False):
+def solve_model(opt: Any, model: Any, *, tee: bool = False) -> tuple[Any, bool]:
     """Solve ``model`` with the (non-persistent) solver ``opt``.
 
     Returns ``(results, infeasible)``.  The solution is loaded into ``model``
@@ -68,7 +75,9 @@ def solve_model(opt, model, *, tee=False):
     return res, False
 
 
-def solve_with_or_topas(model, solver_options, *, tee=False):
+def solve_with_or_topas(
+    model: Any, solver_options: Mapping[str, Any] | None, *, tee: bool = False
+) -> tuple[list[Any], float]:
     """Enumerate solutions of the Pyomo ``model`` with or_topas.
 
     ``solver_options`` are the or_topas options, plus ``topas_method``:
@@ -112,7 +121,7 @@ def solve_with_or_topas(model, solver_options, *, tee=False):
     return aos_pm.solutions, solvetime
 
 
-def _solve_pyomo(repn, q):
+def _solve_pyomo(repn: PyomoFactorRepresentation, q: munch.Munch) -> munch.Munch:
     """Solve a MAP query on a ``"pyomo"`` representation of an MN, BN or DBN.
 
     ``q`` is the query of :func:`~conin.algorithms.inference.map_query` (``variables``,
@@ -134,7 +143,10 @@ def _solve_pyomo(repn, q):
     )
     model = repn.create_model(
         evidence=q.evidence,
-        variables=full_query_variables(q.variables, repn.nodes),
+        # None, or raises for a partial MAP query.
+        variables=full_query_variables(  # type: ignore[func-returns-value]
+            q.variables, repn.nodes
+        ),
         omit_c5=use_cut_generation,
         timing=q.timing,
     )
@@ -144,20 +156,20 @@ def _solve_pyomo(repn, q):
 
 
 def solve_pyomo_map_query_model(
-    model,
+    model: Any,
     *,
-    solver=None,
-    tee=False,
-    solution_with_fixed=False,
-    solution_with_evidence=False,
-    timing=False,
-    solver_options=None,
-    evidence=None,
-    write_lp_file=None,
-    c5_user_cuts=False,
-    c5_cut_tol=1e-6,
-    c5_max_cuts_per_node=100,
-):
+    solver: str | None = None,
+    tee: bool = False,
+    solution_with_fixed: bool = False,
+    solution_with_evidence: bool = False,
+    timing: bool = False,
+    solver_options: Mapping[str, Any] | None = None,
+    evidence: Mapping[Any, Any] | None = None,
+    write_lp_file: str | None = None,
+    c5_user_cuts: bool = False,
+    c5_cut_tol: float = 1e-6,
+    c5_max_cuts_per_node: int = 100,
+) -> munch.Munch:
     """Solve a MAP query model.
 
     If the model was created with ``use_cut_generation=True`` and ``solver="gurobi"``,
@@ -293,10 +305,12 @@ def solve_pyomo_map_query_model(
     return results
 
 
-def parse_model_solution_pyomo_map_query(model, solution_with_fixed):
-    var = {}
-    variables = set()
-    fixed_variables = set()
+def parse_model_solution_pyomo_map_query(
+    model: Any, solution_with_fixed: bool
+) -> munch.Munch:
+    var: dict[Any, Any] = {}
+    variables: set[Any] = set()
+    fixed_variables: set[Any] = set()
     for r, s in model.V:
         variables.add(r)
         if model.V(r, s).is_fixed():
@@ -312,10 +326,12 @@ def parse_model_solution_pyomo_map_query(model, solution_with_fixed):
     return map_solution(var, solver_objective=pe.value(model.o))
 
 
-def parse_aos_solution_pyomo_map_query(model, aos_solution, solution_with_fixed):
-    var = {}
-    variables = set()
-    fixed_variables = set()
+def parse_aos_solution_pyomo_map_query(
+    model: Any, aos_solution: Any, solution_with_fixed: bool
+) -> munch.Munch:
+    var: dict[Any, Any] = {}
+    variables: set[Any] = set()
+    fixed_variables: set[Any] = set()
     for r, s in model.V:
         variables.add(r)
         aos_var_X_r_s = aos_solution.variable(model.V(r, s).name)

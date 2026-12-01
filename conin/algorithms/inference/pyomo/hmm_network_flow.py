@@ -6,14 +6,20 @@ The model is built by the ``"pyomo_network_flow"`` representation
 
 import logging
 import math
+from collections.abc import Mapping
+from typing import Any
+
+import munch
 
 from conin.config import mip_solver
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.exceptions import InfeasibleQueryError, InvalidInputError
-from conin.graphical_models.assignments import as_sequence
+from conin.graphical_models import HiddenMarkovModel
+from conin.graphical_models.assignments import TimeSequence, as_sequence
 from conin.algorithms.inference.hmm_results import key_solutions_by_time
 from conin.algorithms.inference.pyomo.solve import solve_model, solve_with_or_topas
 from conin.representations.methods import reject_options_not_taken
+from conin.representations.pyomo import PyomoNetworkFlowHMMRepresentation
 from conin.algorithms.inference.results import (
     map_results,
     map_solution,
@@ -28,7 +34,9 @@ from pyomo.contrib.alternative_solutions.aos_utils import get_model_variables
 logger = logging.getLogger("conin")
 
 
-def _solver_factory(solver, solver_options):
+def _solver_factory(
+    solver: str | None, solver_options: Mapping[str, Any] | None
+) -> Any:
     """The Pyomo solver ``solver``, with the options ``solver_options`` (a dict or ``None``)."""
     opt = pyo.SolverFactory(mip_solver(solver))
     if solver_options:
@@ -36,7 +44,9 @@ def _solver_factory(solver, solver_options):
     return opt
 
 
-def _solve_network_flow(repn, q):
+def _solve_network_flow(
+    repn: PyomoNetworkFlowHMMRepresentation, q: munch.Munch
+) -> munch.Munch:
     """Solve a MAP query on the ``"pyomo_network_flow"`` representation of an HMM.
 
     ``q`` is the query of :func:`~conin.algorithms.inference.map_query`.  Without
@@ -64,14 +74,14 @@ def _solve_network_flow(repn, q):
 
 def lp_inference(
     *,
-    hmm,
-    observed,
-    num_solutions=1,
-    solver=None,
-    solver_options=None,
-    debug=False,
-    quiet=True,
-):
+    hmm: HiddenMarkovModel,
+    observed: TimeSequence,
+    num_solutions: int = 1,
+    solver: str | None = None,
+    solver_options: Mapping[str, Any] | None = None,
+    debug: bool = False,
+    quiet: bool = True,
+) -> munch.Munch:
     """Solve the network-flow model of an unconstrained HMM.
 
     Parameters
@@ -110,15 +120,15 @@ def lp_inference(
 
 
 def _lp_inference(
-    repn,
+    repn: PyomoNetworkFlowHMMRepresentation,
     *,
-    observed,
-    num_solutions=1,
-    solver=None,
-    solver_options=None,
-    debug=False,
-    quiet=True,
-):
+    observed: list[Any],
+    num_solutions: int = 1,
+    solver: str | None = None,
+    solver_options: Mapping[str, Any] | None = None,
+    debug: bool = False,
+    quiet: bool = True,
+) -> munch.Munch:
     """:func:`lp_inference` on a ``"pyomo_network_flow"`` representation."""
     if num_solutions != 1:
         raise InvalidInputError(
@@ -154,7 +164,7 @@ def _lp_inference(
     T = len(observed)
 
     objective = pyo.value(M.hmm.o)
-    hidden = ["__UNKNOWN__"] * T
+    hidden: list[Any] = ["__UNKNOWN__"] * T
     for t in range(T):
         for a in data.hmm.A:
             if pyo.value(M.hmm.x[t, a]) > 0.5:
@@ -182,13 +192,13 @@ def _lp_inference(
 
 def ip_inference(
     *,
-    hmm,
-    observed,
-    solver=None,
-    solver_options=None,
-    debug=False,
-    quiet=True,
-):
+    hmm: ConstrainedGraphicalModel,
+    observed: TimeSequence,
+    solver: str | None = None,
+    solver_options: Mapping[str, Any] | None = None,
+    debug: bool = False,
+    quiet: bool = True,
+) -> munch.Munch:
     """Solve the network-flow model of a constrained HMM.
 
     Parameters
@@ -227,14 +237,14 @@ def ip_inference(
 
 
 def _ip_inference(
-    repn,
+    repn: PyomoNetworkFlowHMMRepresentation,
     *,
-    observed,
-    solver=None,
-    solver_options=None,
-    debug=False,
-    quiet=True,
-):
+    observed: list[Any],
+    solver: str | None = None,
+    solver_options: Mapping[str, Any] | None = None,
+    debug: bool = False,
+    quiet: bool = True,
+) -> munch.Munch:
     """:func:`ip_inference` on a ``"pyomo_network_flow"`` representation."""
     hmm = repn.hidden_markov_model
     if debug:
@@ -304,8 +314,10 @@ def _ip_inference(
     return score_hmm_solutions(results, hmm, observed)
 
 
-def parse_model_solution_pyomo_ip_inference(M, hmm, T, objective, *, data):
-    hidden = ["__UNKNOWN__"] * T
+def parse_model_solution_pyomo_ip_inference(
+    M: Any, hmm: HiddenMarkovModel, T: int, objective: float, *, data: munch.Munch
+) -> munch.Munch:
+    hidden: list[Any] = ["__UNKNOWN__"] * T
     for t in range(T):
         for a in data.hmm.A:
             if pyo.value(M.hmm.x[t, a]) > 0.5:
@@ -322,12 +334,14 @@ def parse_model_solution_pyomo_ip_inference(M, hmm, T, objective, *, data):
     return map_solution(hidden, solver_objective=objective, variables=variables)
 
 
-def parse_aos_solution_pyomo_ip_inference(aos_solution, M, hmm, T, *, data):
+def parse_aos_solution_pyomo_ip_inference(
+    aos_solution: Any, M: Any, hmm: HiddenMarkovModel, T: int, *, data: munch.Munch
+) -> munch.Munch:
     obj_list = aos_solution._objectives
     assert len(obj_list) > 0, "Solution in parse_aos_solution has empty objective list"
     # this implicitly forces an assumption that there is only 1 objective
     objective = obj_list[0].value
-    hidden = ["__UNKNOWN__"] * T
+    hidden: list[Any] = ["__UNKNOWN__"] * T
     for t in range(T):
         for a in data.hmm.A:
             aos_var_hmm_x_t_a = aos_solution.variable(M.hmm.x[t, a].name)

@@ -1,12 +1,14 @@
-from __future__ import annotations
-
 import math
 import warnings
+from collections.abc import Iterable
+from typing import Any
 
 import numpy as np
 import torch
 
+from conin.constrained_models import ConstrainedGraphicalModel
 from conin.exceptions import InvalidInputError
+from conin.graphical_models import HiddenMarkovModel
 
 from conin.algorithms.util.mvr_kernels import (
     ACCUM_DTYPE,
@@ -25,7 +27,7 @@ from conin.algorithms.util.mvr_kernels import (
 # ======================================================================
 
 
-def _forward_prefix(ctx, first_query):
+def _forward_prefix(ctx: dict[str, Any], first_query: int) -> Any:
     """Sum forward from ``t = 0``, giving the weight of every augmented state there."""
     log_P = _initial_sumprod_message(ctx)
 
@@ -35,7 +37,7 @@ def _forward_prefix(ctx, first_query):
     return log_P[0]
 
 
-def _is_allocation_failure(exc):
+def _is_allocation_failure(exc: BaseException) -> bool:
     """Whether an exception is torch failing to allocate rather than a real bug."""
     if isinstance(exc, MemoryError):
         return True
@@ -51,7 +53,7 @@ def _is_allocation_failure(exc):
     )
 
 
-def _gap_is_bare(ctx, s, s_next):
+def _gap_is_bare(ctx: dict[str, Any], s: int, s_next: int) -> bool:
     """Whether ``(s, s_next]`` carries no mediation axis and no interior observation."""
     if any(ctx["active_by_time"][t] for t in range(s, s_next + 1)):
         return False
@@ -59,7 +61,7 @@ def _gap_is_bare(ctx, s, s_next):
     return not any(t in ctx["observed_index"] for t in range(s + 1, s_next))
 
 
-def _gap_operator(ctx, s, s_next):
+def _gap_operator(ctx: dict[str, Any], s: int, s_next: int) -> Any:
     """Sum out the interior of ``(s, s_next]`` into a transfer operator between its ends."""
     K = ctx["K"]
     src_total = K * math.prod(ctx["dims_by_time"][s])
@@ -103,7 +105,7 @@ def _gap_operator(ctx, s, s_next):
     return log_P.reshape(src_total, dst_total)
 
 
-def _backward_suffix(ctx, last_query):
+def _backward_suffix(ctx: dict[str, Any], last_query: int) -> Any:
     """Sum backward from the end of the horizon down to the last query time."""
     K = ctx["K"]
     T = ctx["T"]
@@ -126,7 +128,7 @@ def _backward_suffix(ctx, last_query):
 # ======================================================================
 
 
-def _resolve_query_times(query_times, T):
+def _resolve_query_times(query_times: Iterable[int] | None, T: int) -> list[int]:
     """Normalize the query set to a sorted list of distinct times inside the horizon."""
     if query_times is None:
         return list(range(T))
@@ -153,16 +155,16 @@ def _resolve_query_times(query_times, T):
 
 
 def mvr_marginal_map(
-    model,
-    observed,
+    model: HiddenMarkovModel | ConstrainedGraphicalModel,
+    observed: list[Any] | dict[int, Any],
     *,
-    time_horizon=None,
-    query_times=None,
-    dtype=torch.float32,
-    device="cpu",
-    return_augmented=True,
-    return_score=False,
-):
+    time_horizon: int | None = None,
+    query_times: Iterable[int] | None = None,
+    dtype: Any = torch.float32,
+    device: Any = "cpu",
+    return_augmented: bool = True,
+    return_score: bool = False,
+) -> list[Any] | tuple[Any, ...]:
     """Marginal-MAP decoding of an MVR-augmented constrained HMM at chosen times.
 
     Marginal-MAP inference over the augmented chain for a subset of times. The
@@ -238,7 +240,7 @@ def mvr_marginal_map(
             stacklevel=2,
         )
 
-    def check_feasible(V, where):
+    def check_feasible(V: Any, where: str) -> None:
         if not torch.isfinite(V.max()):
             raise InvalidInputError(f"No feasible augmented path {where}.")
 
@@ -250,7 +252,7 @@ def mvr_marginal_map(
     log_score = torch.zeros((), dtype=ACCUM_DTYPE, device=device)
 
     # Max-plus recursion over the coarse chain of query times.
-    backptr = []
+    backptr: list[Any] = []
 
     for prev_time, curr_time in zip(times, times[1:]):
         if curr_time == prev_time + 1:

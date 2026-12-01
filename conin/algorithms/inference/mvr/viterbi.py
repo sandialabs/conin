@@ -1,6 +1,5 @@
-from __future__ import annotations
-
 import math
+from typing import Any
 
 import numpy as np
 import torch
@@ -8,6 +7,7 @@ import torch
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.graphical_models import HiddenMarkovModel
 from conin.exceptions import InfeasibleQueryError
+from conin.representations.mvr import MVRHMMRepresentation
 
 from conin.algorithms.util.mvr_kernels import (
     ACCUM_DTYPE,
@@ -28,15 +28,15 @@ from conin.algorithms.util.mvr_kernels import (
 
 
 def mvr_viterbi(
-    model,
-    observed,
+    model: HiddenMarkovModel | ConstrainedGraphicalModel,
+    observed: list[Any] | dict[int, Any],
     *,
-    time_horizon=None,
-    dtype=torch.float32,
-    device="cpu",
-    return_augmented=True,
-    return_score=False,
-):
+    time_horizon: int | None = None,
+    dtype: Any = torch.float32,
+    device: Any = "cpu",
+    return_augmented: bool = True,
+    return_score: bool = False,
+) -> list[Any] | tuple[Any, ...]:
     """Most likely hidden path satisfying every MVR constraint.
 
     Each MVR is enforced over ``[a_i, b_i]``, taken from its ``time_range`` and
@@ -95,15 +95,15 @@ def mvr_viterbi(
 
 
 def _mvr_viterbi(
-    repn,
-    observed,
+    repn: MVRHMMRepresentation,
+    observed: list[Any] | dict[int, Any],
     *,
-    time_horizon=None,
-    dtype=torch.float32,
-    device="cpu",
-    return_augmented=True,
-    return_score=False,
-):
+    time_horizon: int | None = None,
+    dtype: Any = torch.float32,
+    device: Any = "cpu",
+    return_augmented: bool = True,
+    return_score: bool = False,
+) -> list[Any] | tuple[Any, ...]:
     """:func:`mvr_viterbi` on an ``"mvr"`` representation."""
     matvec, constraints = repn.matvec, list(repn.mvrs)
 
@@ -140,7 +140,7 @@ def _mvr_viterbi(
     # log_transition_mat is indexed [h_prev, h_curr]
     log_transition_t = log_transition_mat.transpose(0, 1).contiguous()
 
-    backptr = []
+    backptr: list[Any] = []
     # Kept on device and read once at the end; the per-step host sync is the check below.
     log_score = torch.zeros((), dtype=ACCUM_DTYPE, device=device)
 
