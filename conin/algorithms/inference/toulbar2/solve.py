@@ -9,7 +9,7 @@ from typing import Any
 import munch
 from pyomo.common.timing import TicTocTimer
 
-from conin.algorithms.inference.query_checks import full_query_variables
+from conin.algorithms.inference.query_checks import reject_partial_query
 from conin.algorithms.inference.results import (
     map_results,
     map_solution,
@@ -53,15 +53,12 @@ def _solve_toulbar2(repn: Toulbar2FactorRepresentation, q: munch.Munch) -> munch
         "map_query(method='toulbar2')",
         passed=("timing",),
     )
+    reject_partial_query(q.variables, repn.nodes)
     solver_timer = TicTocTimer()
     solver_timer.tic(None)
     try:
         model = repn.create_model(
             evidence=q.evidence,
-            # None, or raises for a partial MAP query.
-            variables=full_query_variables(  # type: ignore[func-returns-value]
-                q.variables, repn.nodes
-            ),
             verbose=verbose,
             write_uai_file=write_uai_file,
             timing=q.timing,

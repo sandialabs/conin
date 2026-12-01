@@ -40,20 +40,19 @@ def map_query_args(
     )
 
 
-def full_query_variables(
+def reject_partial_query(
     variables: Collection[Any] | None, nodes: Iterable[Any]
 ) -> None:
-    """Return ``None`` if ``variables`` is empty or names every node of ``nodes``.
+    """Check that ``variables`` is empty or names every node of ``nodes``.
 
     Raises
     ------
     NotImplementedError
         For a partial MAP query (any other ``variables``).
     """
-    if not variables or set(variables) == set(nodes):
-        return None
-    raise NotImplementedError(
-        "Partial MAP queries are only supported by "
-        "method='variable_elimination'; this method needs variables=None or "
-        f"every node (got variables={list(variables)!r})"
-    )
+    if variables and set(variables) != set(nodes):
+        raise NotImplementedError(
+            "Partial MAP queries are only supported by "
+            "method='variable_elimination'; this method needs variables=None or "
+            f"every node (got variables={list(variables)!r})"
+        )
