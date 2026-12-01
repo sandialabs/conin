@@ -852,6 +852,9 @@ Bug fixes
 - OracleConstraint(same_partial_as_func=True) raises InvalidInputError
   without func (A* then called None) or together with partial_func (which
   was ignored).
+- or_constraints, xor_constraints and and_constraints take any iterable of
+  constraints, as documented: a generator gave a constraint without its
+  members, since the name used them up.
 
 Known issues
 
