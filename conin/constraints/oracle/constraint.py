@@ -67,12 +67,25 @@ class OracleConstraint(Constraint):
         same_partial_as_func : bool, optional
             If ``True``, ``partial_func`` is set to
             ``lambda T, states: func(states)``.
+
+        Raises
+        ------
+        InvalidInputError
+            If ``same_partial_as_func`` is set without ``func`` or together
+            with ``partial_func``.
         """
         # Module-level functions rather than lambdas, so that the constraint
         # can be pickled.
         if same_partial_as_func is True:
-            # TODO: with func=None, the partial function calls None.
-            partial_func = functools.partial(_partial_from_func, func)  # type: ignore[arg-type]
+            if func is None:
+                raise InvalidInputError(
+                    "same_partial_as_func needs func: the partial function calls it."
+                )
+            if partial_func is not None:
+                raise InvalidInputError(
+                    "Give either partial_func or same_partial_as_func, not both."
+                )
+            partial_func = functools.partial(_partial_from_func, func)
         elif partial_func is None:
             partial_func = _always_feasible
 

@@ -16,22 +16,11 @@ from .text import read_text
 lineno = 0
 
 
-def get_lines(
-    filename: str | os.PathLike[str] | None, string: str | None
-) -> Iterator[str]:
-    if filename:
-        string = read_text(filename, missing="Cannot read missing UAI file")
-    # TODO: with neither filename nor string, this raises AttributeError.
-    yield from string.split("\n")  # type: ignore[union-attr]
-
-
-def tokenize(
-    filename: str | os.PathLike[str] | None, string: str | None
-) -> Iterator[str]:
+def tokenize(string: str) -> Iterator[str]:
     global lineno
     lineno = -1
 
-    for line in get_lines(filename, string):
+    for line in string.split("\n"):
         lineno += 1
         tmp = line.strip()
         if len(tmp) == 0 or tmp[0] == "#":
@@ -85,14 +74,21 @@ def load_uai(
     ------
     FileNotFoundError
         If ``filename`` does not exist.
+    InvalidInputError
+        If neither ``filename`` nor ``string`` is given.
     ModelFileError
         If the file cannot be read (not UTF-8, or a bad ``.gz`` file), or the
         data is malformed (e.g. it ends early, a function table has
         the wrong length or a number cannot be read) or does not describe a
         valid model.
     """
+    if filename:
+        string = read_text(filename, missing="Cannot read missing UAI file")
+    if string is None:
+        raise InvalidInputError("Either a filename or a string must be specified")
+
     try:
-        return _load_uai(filename, string, verbose)
+        return _load_uai(string, verbose)
     except ModelFileError:
         raise
     except (ValueError, IndexError, InvalidInputError) as e:
@@ -100,12 +96,12 @@ def load_uai(
 
 
 def _load_uai(
-    filename: str | os.PathLike[str] | None, string: str | None, verbose: bool
+    string: str, verbose: bool
 ) -> DiscreteBayesianNetwork | DiscreteMarkovNetwork:
     global lineno
     lineno = -1
 
-    tokens = _Tokens(tokenize(filename, string))
+    tokens = _Tokens(tokenize(string))
 
     pgmtype = next(tokens)
     if verbose:  # pragma:nocover

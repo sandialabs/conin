@@ -13,7 +13,7 @@ from pyomo.common.timing import TicTocTimer
 
 from conin.config import mip_solver
 from conin.exceptions import InsufficientSolutionsError, InvalidInputError
-from conin.algorithms.inference.query_checks import full_query_variables
+from conin.algorithms.inference.query_checks import reject_partial_query
 from conin.algorithms.inference.results import (
     map_results,
     map_solution,
@@ -141,12 +141,9 @@ def _solve_pyomo(repn: PyomoFactorRepresentation, q: munch.Munch) -> munch.Munch
         "map_query(method='integer_program')",
         passed=("timing", "evidence"),
     )
+    reject_partial_query(q.variables, repn.nodes)
     model = repn.create_model(
         evidence=q.evidence,
-        # None, or raises for a partial MAP query.
-        variables=full_query_variables(  # type: ignore[func-returns-value]
-            q.variables, repn.nodes
-        ),
         omit_c5=use_cut_generation,
         timing=q.timing,
     )

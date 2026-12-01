@@ -104,6 +104,20 @@ def test_oracle_constraint_fn_partial():
         oracle_constraint_fn(partial=partial, same_partial_as_func=True)
 
 
+def test_oracle_constraint_same_partial_as_func():
+    c = OracleConstraint(func=lambda s: len(s) < 2, same_partial_as_func=True)
+    assert c.partial_func(3, {0: "a"}) is True
+    assert c.partial_func(3, {0: "a", 1: "b"}) is False
+    with pytest.raises(InvalidInputError, match="needs func"):
+        OracleConstraint(same_partial_as_func=True)
+    with pytest.raises(InvalidInputError, match="not both"):
+        OracleConstraint(
+            func=lambda s: True,
+            partial_func=lambda T, states: True,
+            same_partial_as_func=True,
+        )
+
+
 def test_factor_oracle_call_one_arg():
     c = FactorOracleConstraint(func=lambda s: s["A"] == 1, nodes=["A"])
     assert c({"A": 1}) is True

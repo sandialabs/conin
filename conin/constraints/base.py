@@ -1,13 +1,11 @@
 import copy
 from abc import ABC
 from collections.abc import Callable, Iterable
-from typing import Any, ClassVar, NoReturn, TypeVar
+from typing import Any, ClassVar, NoReturn, Self, TypeVar
 
 from conin.util.frozen import freeze
 
 C = TypeVar("C")
-# The class of a constraint (typing.Self needs Python 3.11).
-S = TypeVar("S", bound="Constraint")
 
 
 class Constraint(ABC):
@@ -43,7 +41,7 @@ class Constraint(ABC):
         for name, value in attributes.items():
             object.__setattr__(self, name, freeze(value))
 
-    def _replace(self: S, **attributes: Any) -> S:
+    def _replace(self, **attributes: Any) -> Self:
         """Return a shallow copy of this constraint with other ``attributes``."""
         result = copy.copy(self)
         result._set(**attributes)

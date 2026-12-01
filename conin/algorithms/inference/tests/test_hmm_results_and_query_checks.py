@@ -6,7 +6,7 @@ from conin.algorithms.inference.hmm_results import (
     key_solutions_by_time,
 )
 from conin.algorithms.inference.query import _observed_time_range
-from conin.algorithms.inference.query_checks import full_query_variables
+from conin.algorithms.inference.query_checks import reject_partial_query
 from conin.exceptions import InvalidInputError
 from conin.representations.unrolled import unrolled_evidence
 
@@ -34,16 +34,16 @@ def test_hidden_states_from_unrolled(keyed_by_time, expected):
 
 
 @pytest.mark.parametrize("variables", [None, [], ["A", "B"], ("B", "A")])
-def test_full_query_variables(variables):
-    assert full_query_variables(variables, ("A", "B")) is None
+def test_reject_partial_query_accepts_a_full_query(variables):
+    reject_partial_query(variables, ("A", "B"))
 
 
-def test_full_query_variables_rejects_a_partial_query():
+def test_reject_partial_query_raises():
     with pytest.raises(NotImplementedError, match="method='variable_elimination'"):
-        full_query_variables(["A"], ("A", "B"))
+        reject_partial_query(["A"], ("A", "B"))
     # Naming a node the model doesn't have is a partial query too.
     with pytest.raises(NotImplementedError, match="Partial MAP queries"):
-        full_query_variables(["A", "C"], ("A", "B"))
+        reject_partial_query(["A", "C"], ("A", "B"))
 
 
 def test_observed_time_range():
