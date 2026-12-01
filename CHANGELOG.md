@@ -844,6 +844,8 @@ Bug fixes
 - rejection_sample_hidden no longer draws one more sample after the last
   rejected one (it was never checked, but it advanced NumPy's random
   state); the error says how many samples were rejected (max_failures + 1).
+- load_uai with neither a filename nor a string raises InvalidInputError,
+  as load_bif, load_cfn and load_json do (it raised AttributeError).
 
 Known issues
 
