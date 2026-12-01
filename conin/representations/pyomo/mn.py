@@ -23,7 +23,7 @@ def build_pyomo_mn_representation(
     mn: DiscreteMarkovNetwork,
     constraints: Iterable[Constraint] = (),
     *,
-    data: Any = None
+    data: Any = None,
 ) -> PyomoMNRepresentation:
     """Build the ``"pyomo"`` representation of a :class:`DiscreteMarkovNetwork`."""
     S, J, v, w, var_index_map = factor_representation_of_mn(mn)

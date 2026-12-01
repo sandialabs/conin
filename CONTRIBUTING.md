@@ -213,7 +213,8 @@ out rather than write a wrong or misleading one.
   that happens to work. A function that checks its argument at run time
   (``isinstance``) still gets the documented type, and keeps the check for
   untyped callers.
-- Use the syntax of the oldest Python version CI tests (3.11): ``X | None``,
+- Use the syntax of the oldest Python version conin supports (3.11, the
+  ``requires-python`` in ``pyproject.toml``): ``X | None``,
   ``list[int]``, ``dict[str, Any]`` rather than ``Optional``, ``List`` and
   ``Dict``. Don't use ``from __future__ import annotations``: ovld
   dispatches on the annotations of its overloads at run time. Quote forward

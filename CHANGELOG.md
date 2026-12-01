@@ -53,6 +53,9 @@ Highlights
   see its signatures; CI checks them with mypy. TimeExpression is an
   abstract base class, and the parameter of Util.normalize_dictionary and
   Util.normalize_2d_dictionary is named values (it was dict).
+- conin declares that it needs Python 3.11 or later (requires-python; its
+  smoek dependency already did), and its classifiers list 3.11 to 3.14,
+  the versions CI tests (they listed 3.10 and not 3.14).
 - One error policy for the whole package (see conin.exceptions):
   InvalidInputError, now a ValueError, for invalid argument values;
   TypeError for an argument of the wrong model class or a wrong call;
