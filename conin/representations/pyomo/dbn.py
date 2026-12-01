@@ -1,7 +1,11 @@
 """The ``"pyomo"`` representation of a (constrained) dynamic Bayesian network."""
 
+from collections.abc import Callable, Iterable
+from typing import Any
+
+from conin.constraints.base import Constraint
 from conin.graphical_models import DynamicDiscreteBayesianNetwork, create_bn_from_dbn
-from conin.representations.base import register_representation
+from conin.representations.base import ConstrainedModel, register_representation
 from conin.representations.unrolled import UnrolledDBNMixin, dbn_time_range
 
 from .bn import build_pyomo_bn_representation
@@ -18,8 +22,15 @@ class PyomoDBNRepresentation(UnrolledDBNMixin, PyomoFactorRepresentation):
 
 
 def build_pyomo_dbn_representation(
-    dbn, constraints=(), *, start, stop, cls=PyomoDBNRepresentation, **kwds
-):
+    dbn: DynamicDiscreteBayesianNetwork,
+    constraints: Iterable[Constraint] = (),
+    *,
+    start: int,
+    stop: int,
+    # A class with the start and stop of UnrolledDBNMixin (the DBN or HMM one).
+    cls: Callable[..., PyomoFactorRepresentation] = PyomoDBNRepresentation,
+    **kwds: Any,
+) -> PyomoFactorRepresentation:
     """Unroll ``dbn`` over ``start..stop`` and build its ``"pyomo"`` representation.
 
     ``kwds`` are passed to ``cls`` (the HMM subclass adds ``pgm`` and
@@ -34,7 +45,9 @@ def build_pyomo_dbn_representation(
 @register_representation(
     "pyomo", DynamicDiscreteBayesianNetwork, families=(None, "pyomo", "smoek")
 )
-def _build(cmodel, *, start=0, stop=None):
+def _build(
+    cmodel: ConstrainedModel, *, start: int = 0, stop: int | None = None
+) -> PyomoFactorRepresentation:
     start, stop = dbn_time_range(start, stop)
     return build_pyomo_dbn_representation(
         cmodel.model, cmodel.constraints, start=start, stop=stop, data=cmodel.data

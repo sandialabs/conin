@@ -1,7 +1,11 @@
 """The ``"toulbar2"`` representation of a (constrained) dynamic Bayesian network."""
 
+from collections.abc import Callable, Iterable
+from typing import Any
+
+from conin.constraints.base import Constraint
 from conin.graphical_models import DynamicDiscreteBayesianNetwork, create_bn_from_dbn
-from conin.representations.base import register_representation
+from conin.representations.base import ConstrainedModel, register_representation
 from conin.representations.unrolled import UnrolledDBNMixin, dbn_time_range
 
 from .bn import build_toulbar2_bn_representation
@@ -19,8 +23,15 @@ class Toulbar2DBNRepresentation(UnrolledDBNMixin, Toulbar2FactorRepresentation):
 
 
 def build_toulbar2_dbn_representation(
-    dbn, constraints=(), *, start, stop, cls=Toulbar2DBNRepresentation, **kwds
-):
+    dbn: DynamicDiscreteBayesianNetwork,
+    constraints: Iterable[Constraint] = (),
+    *,
+    start: int,
+    stop: int,
+    # A class with the start and stop of UnrolledDBNMixin (the DBN or HMM one).
+    cls: Callable[..., Toulbar2FactorRepresentation] = Toulbar2DBNRepresentation,
+    **kwds: Any,
+) -> Toulbar2FactorRepresentation:
     """Unroll ``dbn`` over ``start..stop`` and build its ``"toulbar2"`` representation.
 
     ``kwds`` are passed to ``cls`` (the HMM subclass adds ``pgm`` and
@@ -37,7 +48,9 @@ def build_toulbar2_dbn_representation(
     DynamicDiscreteBayesianNetwork,
     families=(None, "toulbar2", "smoek"),
 )
-def _build(cmodel, *, start=0, stop=None):
+def _build(
+    cmodel: ConstrainedModel, *, start: int = 0, stop: int | None = None
+) -> Toulbar2FactorRepresentation:
     start, stop = dbn_time_range(start, stop)
     return build_toulbar2_dbn_representation(
         cmodel.model, cmodel.constraints, start=start, stop=stop, data=cmodel.data

@@ -7,14 +7,23 @@ axes with the HMM, for the torch MVR algorithms
 and :mod:`conin.algorithms.sampling.mvr`).
 """
 
+from collections.abc import Sequence
+from typing import Any, TypeVar
+
 from conin.constraints.mvr import BaseMVR, MVR_MatVecRepn
 from conin.exceptions import InvalidInputError
 from conin.graphical_models import HiddenMarkovModel
-from conin.representations.base import Representation, register_representation
+from conin.representations.base import (
+    ConstrainedModel,
+    Representation,
+    register_representation,
+)
 from conin.representations.matvec import MatVecHMMRepresentation
 
+M = TypeVar("M", bound=BaseMVR)
 
-def align_hidden_states(mvr, hidden_to_external):
+
+def align_hidden_states(mvr: M, hidden_to_external: Sequence[Any]) -> M:
     """Return an MVR whose numeric hidden axis follows ``hidden_to_external``.
 
     Parameters
@@ -91,13 +100,14 @@ class MVRHMMRepresentation(Representation):
 
     kind = "mvr"
 
-    def __init__(self, cmodel):
-        hmm = cmodel.model
+    def __init__(self, cmodel: ConstrainedModel) -> None:
+        hmm: HiddenMarkovModel = cmodel.model
         matvec = MatVecHMMRepresentation(hmm)
         hidden_to_external = list(matvec.hidden_states)
         hidden_states = set(hidden_to_external)
 
-        mvrs = []
+        mvrs: list[BaseMVR] = []
+        mvr: object
         for i, c in enumerate(cmodel.constraints):
             if isinstance(c, BaseMVR):
                 mvr = c
@@ -120,5 +130,5 @@ class MVRHMMRepresentation(Representation):
 
 
 @register_representation("mvr", HiddenMarkovModel, families=(None, "mvr"))
-def build_mvr_hmm_representation(cmodel):
+def build_mvr_hmm_representation(cmodel: ConstrainedModel) -> MVRHMMRepresentation:
     return MVRHMMRepresentation(cmodel)

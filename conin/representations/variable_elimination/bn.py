@@ -1,7 +1,7 @@
 """The ``"variable_elimination"`` representation of a (constrained) Bayesian network."""
 
 from conin.graphical_models import DiscreteBayesianNetwork
-from conin.representations.base import register_representation
+from conin.representations.base import ConstrainedModel, register_representation
 
 from .common import VariableEliminationRepresentation
 
@@ -21,7 +21,7 @@ class VariableEliminationBNRepresentation(VariableEliminationRepresentation):
     DiscreteBayesianNetwork,
     families=(None, "factor_oracle", "smoek"),
 )
-def _build(cmodel):
+def _build(cmodel: ConstrainedModel) -> VariableEliminationBNRepresentation:
     return VariableEliminationBNRepresentation(
         pgm=cmodel.model, constraints=cmodel.constraints, data=cmodel.data
     )

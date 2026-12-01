@@ -15,6 +15,8 @@ import tempfile
 from fractions import Fraction
 from math import ceil, floor, gcd
 from functools import reduce
+from collections.abc import Iterable, Iterator, Sequence
+from typing import Any
 
 import munch
 import pyomo.environ as pyo
@@ -22,8 +24,11 @@ from pyomo.repn import generate_standard_repn
 from pyomo.common.collections import ComponentMap
 from pyomo.common.timing import TicTocTimer
 
-from conin.constraints.smoek.decorators import build_smoek_model
+from conin.constraints.base import Constraint
+from conin.constraints.smoek.decorators import SmoekConstraint, build_smoek_model
 from conin.exceptions import InvalidInputError
+from conin.graphical_models import DiscreteBayesianNetwork, DiscreteMarkovNetwork
+from conin.graphical_models.base import StateSpace
 from conin.io.uai import _uai_text
 from conin.representations.base import Representation, apply_constraints
 from conin.util import try_import, State
@@ -38,7 +43,10 @@ with try_import() as pytoulbar2_available:
 
 # toulbar2's exception for a problem without a solution (nothing is caught
 # without pytoulbar2)
-Contradiction = pytoulbar2.pytb2.Contradiction if pytoulbar2_available else ()
+Contradiction: Any = pytoulbar2.pytb2.Contradiction if pytoulbar2_available else ()
+
+#: A term of pytoulbar2's linear constraints: (variable index, value index, coef).
+Term = tuple[int, int, float]
 
 __all__ = [
     "Toulbar2VarWrapper",
@@ -60,7 +68,7 @@ class Toulbar2VarWrapper(object):
     UAI file.
     """
 
-    def __init__(self, pgm):
+    def __init__(self, pgm: DiscreteMarkovNetwork | DiscreteBayesianNetwork) -> None:
         self._V = {name: i for i, name in enumerate(pgm.nodes)}
         self._V_state = {
             (name, state): i
@@ -68,10 +76,10 @@ class Toulbar2VarWrapper(object):
             for i, state in enumerate(pgm.states_of(name))
         }
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self._V)
 
-    def __call__(self, *args, coef=1):
+    def __call__(self, *args: Any, coef: float = 1) -> Term:
         if len(args) == 2:
             r, s = args
         elif len(args) == 3:
@@ -82,21 +90,23 @@ class Toulbar2VarWrapper(object):
 
         return (self._V[r], self._V_state[r, s], coef)
 
-    def __getitem__(self, r):
+    def __getitem__(self, r: Any) -> int:
         return self._V[r]
 
-    def items(self):
+    def items(self) -> Iterator[tuple[Any, int]]:
         for k, v in self._V.items():
             yield k, v
 
 
-def _apply_toulbar2_family(constraints, model, data):
+def _apply_toulbar2_family(constraints: Iterable[Any], model: Any, data: Any) -> Any:
     for func in constraints:
         model = func(model, data)
     return model
 
 
-def apply_toulbar2_constraints(*, pgm, constraints, model, data):
+def apply_toulbar2_constraints(
+    *, pgm: StateSpace, constraints: Iterable[Constraint], model: Any, data: Any
+) -> Any:
     """Apply constraints of a toulbar2-backend family to a toulbar2 ``model``.
 
     This is the single constraint applier for the ``"toulbar2"``
@@ -173,7 +183,15 @@ class Toulbar2FactorRepresentation(Representation):
 
     kind = "toulbar2"
 
-    def __init__(self, *, uai_model, pgm, constraints, uai_text=None, data=None):
+    def __init__(
+        self,
+        *,
+        uai_model: DiscreteMarkovNetwork | DiscreteBayesianNetwork,
+        pgm: StateSpace,
+        constraints: Iterable[Constraint],
+        uai_text: str | None = None,
+        data: Any = None,
+    ) -> None:
         self.uai_model = uai_model
         self.uai_text = _uai_text(uai_model) if uai_text is None else uai_text
         self.pgm = pgm
@@ -181,7 +199,7 @@ class Toulbar2FactorRepresentation(Representation):
         self.nodes = tuple(uai_model.nodes)
         self.data = data
 
-    def structure_fields(self):
+    def structure_fields(self) -> munch.Munch:
         """The constraint ``data`` fields of the structure params (none here).
 
         The DBN and HMM subclasses return ``start``, ``stop`` and ``T`` (or
@@ -189,7 +207,9 @@ class Toulbar2FactorRepresentation(Representation):
         """
         return munch.Munch()
 
-    def constraint_data(self, *, evidence=None, variables=None):
+    def constraint_data(
+        self, *, evidence: Any = None, variables: Any = None
+    ) -> munch.Munch:
         """The fields this representation adds to the constraint ``data`` for a query.
 
         ``variables`` and ``evidence`` plus :meth:`structure_fields`.  The
@@ -203,12 +223,12 @@ class Toulbar2FactorRepresentation(Representation):
     def create_model(
         self,
         *,
-        evidence=None,
-        variables=None,
-        verbose=-1,
-        write_uai_file=None,
-        timing=False,
-    ):
+        evidence: dict[Any, Any] | None = None,
+        variables: Any = None,
+        verbose: int = -1,
+        write_uai_file: str | None = None,
+        timing: bool = False,
+    ) -> Any:
         """Build a fresh ``pytoulbar2.CFN`` for one query.
 
         Parameters
@@ -265,7 +285,7 @@ class Toulbar2FactorRepresentation(Representation):
             timer.toc("toulbar2 create_model - STOP")
         return model
 
-    def _read(self, filename, verbose):
+    def _read(self, filename: str, verbose: int) -> Any:
         if not pytoulbar2_available:
             raise ImportError("pytoulbar2 is required to build a toulbar2 model")
         with open(filename, "w") as f:
@@ -292,14 +312,16 @@ _TOULBAR2_INPUT_FORMAT_OPTIONS = (
 )
 
 
-def _reset_toulbar2_input_format():
+def _reset_toulbar2_input_format() -> None:
     option = pytoulbar2.pytb2.option
     for name in _TOULBAR2_INPUT_FORMAT_OPTIONS:
         if hasattr(option, name):
             setattr(option, name, False)
 
 
-def add_smoek_constraints_to_toulbar2_model(*, pgm, constraints, model, data):
+def add_smoek_constraints_to_toulbar2_model(
+    *, pgm: StateSpace, constraints: Sequence[SmoekConstraint], model: Any, data: Any
+) -> Any:
     """Translate smoek constraints into linear toulbar2 constraints.
 
     The constraints are generated on a block of a temporary Pyomo model with
@@ -321,7 +343,7 @@ def add_smoek_constraints_to_toulbar2_model(*, pgm, constraints, model, data):
     pyomo_model.V_conin_temp = pyo.Var(pyo.RangeSet(0, N - 1))
 
     pyomo_model.V_to_tb2 = ComponentMap()
-    tmp = {}
+    tmp: dict[tuple[Any, State], Any] = {}
     ctr = 0
     for k, _ in model.V.items():
         for s in pgm.states_of(k):
@@ -344,7 +366,7 @@ def add_smoek_constraints_to_toulbar2_model(*, pgm, constraints, model, data):
     return model
 
 
-def add_toulbar2_constraints(model, pyomo_model):
+def add_toulbar2_constraints(model: Any, pyomo_model: Any) -> Any:
     """
     Add constraints from a Pyomo model to a Toulbar2 model.
 
@@ -428,8 +450,8 @@ def add_toulbar2_constraints(model, pyomo_model):
             # repn.linear_coefs is a tuple of coefficients
             # repn.constant is the constant term
 
-            variables = []
-            coefficients = []
+            variables: list[Term] = []
+            coefficients: list[float] = []
 
             for var, coef in zip(repn.linear_vars, repn.linear_coefs):
                 if var in pyomo_model.V_to_tb2:
@@ -510,7 +532,7 @@ def add_toulbar2_constraints(model, pyomo_model):
     return model
 
 
-def _add_toulbar2_variable(model, var):
+def _add_toulbar2_variable(model: Any, var: Any) -> tuple[int, list[int]]:
     """Add a toulbar2 variable for the integer Pyomo variable ``var``.
 
     Returns its index and its values (``lb..ub``; toulbar2's linear
@@ -544,7 +566,9 @@ def _add_toulbar2_variable(model, var):
     )
 
 
-def _scale_to_integers(coefficients, rhs, max_denominator=10**6):
+def _scale_to_integers(
+    coefficients: list[float], rhs: float, max_denominator: int = 10**6
+) -> tuple[list[int], int, float]:
     """
     Scale floating-point coefficients and RHS to integers while preserving precision.
 
@@ -583,7 +607,7 @@ def _scale_to_integers(coefficients, rhs, max_denominator=10**6):
     # Find the LCM of all denominators
     denominators = [f.denominator for f in fractions]
 
-    def lcm(a, b):
+    def lcm(a: int, b: int) -> int:
         return abs(a * b) // gcd(a, b)
 
     lcm_denom = reduce(lcm, denominators)
@@ -612,8 +636,13 @@ def _scale_to_integers(coefficients, rhs, max_denominator=10**6):
 
 
 def _add_toulbar2_linear_constraint(
-    model, variables, coefficients, rhs, operator, name=None
-):
+    model: Any,
+    variables: Sequence[Term],
+    coefficients: list[float],
+    rhs: float,
+    operator: str,
+    name: str | None = None,
+) -> None:
     """
     Helper function to add a linear constraint to a Toulbar2 model.
 

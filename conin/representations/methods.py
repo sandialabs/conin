@@ -8,11 +8,14 @@ decided by the representation registry, not here.
 """
 
 import inspect
+from collections.abc import Callable, Collection, Iterable, Sequence
+from typing import Any
 
 from conin.exceptions import InvalidInputError
+from conin.representations.base import ConstrainedModel
 
 
-def _integer_program_kind(cmodel, options):
+def _integer_program_kind(cmodel: ConstrainedModel, options: dict[str, Any]) -> str:
     """``ip_formulation`` (popped from ``options``) selects the formulation."""
     ip_formulation = options.pop("ip_formulation", None)
     if ip_formulation is None or ip_formulation == "markov_network":
@@ -22,12 +25,14 @@ def _integer_program_kind(cmodel, options):
     raise InvalidInputError(f"Unexpected ip_formulation value: '{ip_formulation}'")
 
 
-def _a_star_kind(cmodel, options):
+def _a_star_kind(cmodel: ConstrainedModel, options: dict[str, Any]) -> str:
     """Recursive constraints use recursive A*, the others A* with oracles."""
     return "recursive" if "recursive" in cmodel.constraint_families else "oracle"
 
 
-REPRESENTATION_KINDS = {
+REPRESENTATION_KINDS: dict[
+    str, str | Callable[[ConstrainedModel, dict[str, Any]], str]
+] = {
     "integer_program": _integer_program_kind,
     "toulbar2": "toulbar2",
     "variable_elimination": "variable_elimination",
@@ -51,7 +56,7 @@ LOG_PROBABILITY_METHODS = ("variable_elimination",)
 """The ``method`` values of :func:`~conin.algorithms.scoring.log_probability_query`."""
 
 
-def check_method(method, methods, what):
+def check_method(method: str, methods: Sequence[str], what: str) -> None:
     """Raise ``InvalidInputError("Unsupported <what>: ...")`` unless ``method`` is in ``methods``."""
     if method not in methods:
         raise InvalidInputError(
@@ -59,7 +64,7 @@ def check_method(method, methods, what):
         )
 
 
-def reject_unexpected_options(options, what):
+def reject_unexpected_options(options: Collection[Any], what: str) -> None:
     """Raise ``TypeError`` if ``options`` (the options a method did not use) is not empty.
 
     Every method rejects the options it does not know, so that a misspelt
@@ -72,7 +77,13 @@ def reject_unexpected_options(options, what):
         )
 
 
-def reject_options_not_taken(func, options, what, *, passed=()):
+def reject_options_not_taken(
+    func: Callable[..., Any],
+    options: Iterable[str],
+    what: str,
+    *,
+    passed: Collection[str] = (),
+) -> None:
     """Raise ``TypeError`` for the ``options`` that ``func`` does not take.
 
     For a method that hands its options to ``func`` as keyword arguments:
@@ -91,7 +102,9 @@ def reject_options_not_taken(func, options, what, *, passed=()):
     )
 
 
-def representation_kind(method, cmodel, options):
+def representation_kind(
+    method: str, cmodel: ConstrainedModel, options: dict[str, Any]
+) -> str:
     """Return the representation kind that ``method`` runs on for ``cmodel``.
 
     ``options`` are the query's method options; a method may pop the ones

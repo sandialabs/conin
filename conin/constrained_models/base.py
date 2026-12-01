@@ -143,7 +143,9 @@ class ConstrainedGraphicalModel:
                     f"{type(self).__name__} does not support constraint family "
                     f"{family!r}; supported families: {supported}"
                 )
-        if len(families) > 1 and not representation_kinds(self._model_type, families):
+        # Every family is supported, so none is None.
+        checked = cast(tuple[str, ...], families)
+        if len(checked) > 1 and not representation_kinds(self._model_type, checked):
             combinable = "; ".join(
                 f"{kind!r}: {list(fams)}"
                 for kind, fams in combinable_families(self._model_type).items()
@@ -154,8 +156,7 @@ class ConstrainedGraphicalModel:
                 f"{list(families)} together. Families that can be combined: "
                 f"{combinable or 'none'}."
             )
-        # Every family is supported, so none is None.
-        return cast(tuple[str, ...], families)
+        return checked
 
     def _supported_families(self) -> list[str]:
         """The sorted families of the builders registered for ``model_type``."""

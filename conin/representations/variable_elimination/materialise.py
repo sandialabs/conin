@@ -5,12 +5,21 @@ the constraint applier of the ``"variable_elimination"`` representations.
 """
 
 import itertools
+from typing import Any
 
 from conin.constraints.oracle import FactorOracleConstraint
-from conin.graphical_models import DiscreteFactor
+from conin.graphical_models import (
+    DiscreteBayesianNetwork,
+    DiscreteFactor,
+    DiscreteMarkovNetwork,
+)
 
 
-def materialise_factor_oracle(constraint, pgm, data=None):
+def materialise_factor_oracle(
+    constraint: FactorOracleConstraint,
+    pgm: DiscreteMarkovNetwork | DiscreteBayesianNetwork,
+    data: Any = None,
+) -> DiscreteFactor:
     """Materialise a factor oracle constraint into an indicator factor.
 
     All assignments over the constraint's node scope are enumerated and the
@@ -51,7 +60,7 @@ def materialise_factor_oracle(constraint, pgm, data=None):
     else:
         nodes = list(constraint.nodes(data))
 
-    values = {}
+    values: dict[Any, float] = {}
     for states in itertools.product(*(pgm.states[name] for name in nodes)):
         assignment = dict(zip(nodes, states))
         if constraint.num_args == 1:

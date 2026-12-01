@@ -1,7 +1,7 @@
 """The ``"variable_elimination"`` representation of a (constrained) HMM."""
 
 from conin.graphical_models import HiddenMarkovModel, create_dbn_from_hmm
-from conin.representations.base import register_representation
+from conin.representations.base import ConstrainedModel, register_representation
 from conin.representations.matvec import MatVecHMMRepresentation
 from conin.representations.unrolled import UnrolledHMMMixin, hmm_time_range
 
@@ -27,7 +27,9 @@ class VariableEliminationHMMRepresentation(
     HiddenMarkovModel,
     families=(None, "factor_oracle", "smoek"),
 )
-def _build(cmodel, *, start=0, stop=None):
+def _build(
+    cmodel: ConstrainedModel, *, start: int = 0, stop: int | None = None
+) -> VariableEliminationRepresentation:
     start, stop = hmm_time_range(start, stop)
     hmm = cmodel.model
     return build_variable_elimination_dbn_representation(

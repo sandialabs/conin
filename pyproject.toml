@@ -81,6 +81,7 @@ warn_redundant_casts = true
 # These packages have no type hints; mypy treats their names as Any.
 module = [
   "greenery.*",
+  "gurobipy.*",
   "munch.*",
   "or_topas.*",
   "pgmpy.*",
@@ -97,6 +98,5 @@ follow_imports = "skip"
 module = [
   "conin.algorithms.*",
   "conin.examples.*",
-  "conin.representations.*",
 ]
 ignore_errors = true

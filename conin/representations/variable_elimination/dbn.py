@@ -1,7 +1,11 @@
 """The ``"variable_elimination"`` representation of a (constrained) dynamic Bayesian network."""
 
+from collections.abc import Callable, Iterable
+from typing import Any
+
+from conin.constraints.base import Constraint
 from conin.graphical_models import DynamicDiscreteBayesianNetwork, create_bn_from_dbn
-from conin.representations.base import register_representation
+from conin.representations.base import ConstrainedModel, register_representation
 from conin.representations.unrolled import UnrolledDBNMixin, dbn_time_range
 
 from .common import VariableEliminationRepresentation
@@ -19,14 +23,17 @@ class VariableEliminationDBNRepresentation(
 
 
 def build_variable_elimination_dbn_representation(
-    dbn,
-    constraints=(),
+    dbn: DynamicDiscreteBayesianNetwork,
+    constraints: Iterable[Constraint] = (),
     *,
-    start,
-    stop,
-    cls=VariableEliminationDBNRepresentation,
-    **kwds
-):
+    start: int,
+    stop: int,
+    # A class with the start and stop of UnrolledDBNMixin (the DBN or HMM one).
+    cls: Callable[..., VariableEliminationRepresentation] = (
+        VariableEliminationDBNRepresentation
+    ),
+    **kwds: Any,
+) -> VariableEliminationRepresentation:
     """Unroll ``dbn`` over ``start..stop`` and build its ``"variable_elimination"`` representation.
 
     ``kwds`` are passed to ``cls`` (``data``, and ``hidden_to_internal`` for
@@ -41,7 +48,9 @@ def build_variable_elimination_dbn_representation(
     DynamicDiscreteBayesianNetwork,
     families=(None, "factor_oracle", "smoek"),
 )
-def _build(cmodel, *, start=0, stop=None):
+def _build(
+    cmodel: ConstrainedModel, *, start: int = 0, stop: int | None = None
+) -> VariableEliminationRepresentation:
     start, stop = dbn_time_range(start, stop)
     return build_variable_elimination_dbn_representation(
         cmodel.model, cmodel.constraints, start=start, stop=stop, data=cmodel.data
