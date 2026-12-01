@@ -53,6 +53,10 @@ torch = ["torch"]
 where = ["."]
 include = ["conin*"]
 
+[tool.setuptools.package-data]
+# Tells type checkers that conin has type hints.
+conin = ["py.typed"]
+
 [tool.coverage.report]
 exclude_also = [
   'if self.debug:',
