@@ -1,13 +1,19 @@
+from collections.abc import Iterable, Mapping
+from typing import Any
+
 import numpy as np
 import pprint
 
 from conin.exceptions import InvalidInputError
 from conin.util import Util, as_rng
+from conin.util.misc import RngLike
 from conin.util.frozen import freeze
 from conin.graphical_models.base import GraphicalModel
 
 
-def _state_order(name, given, labels):
+def _state_order(
+    name: str, given: Iterable[Any] | None, labels: Iterable[Any]
+) -> list[Any]:
     """The state order: ``given`` (checked against ``labels``), or the sorted labels."""
     if given is None:
         return sorted(labels)
@@ -22,7 +28,7 @@ def _state_order(name, given, labels):
     return order
 
 
-def _check_row(name, values):
+def _check_row(name: str, values: Mapping[Any, float]) -> None:
     """Raise unless ``values`` are nonnegative probabilities summing to 1."""
     for key, prob in values.items():
         if not prob >= 0:
@@ -74,12 +80,12 @@ class HiddenMarkovModel(GraphicalModel):
     def __init__(
         self,
         *,
-        start_probs,
-        transition_probs,
-        emission_probs,
-        hidden_states=None,
-        observable_states=None,
-    ):
+        start_probs: Mapping[Any, float],
+        transition_probs: Mapping[tuple[Any, Any], float],
+        emission_probs: Mapping[tuple[Any, Any], float],
+        hidden_states: Iterable[Any] | None = None,
+        observable_states: Iterable[Any] | None = None,
+    ) -> None:
         start_probs = dict(start_probs)
         transition_probs = dict(transition_probs)
         emission_probs = dict(emission_probs)
@@ -99,7 +105,9 @@ class HiddenMarkovModel(GraphicalModel):
         )
         known_hidden, known_observable = set(hidden), set(observable)
 
-        def check_labels(name, key, labels):
+        def check_labels(
+            name: str, key: Any, labels: list[tuple[Any, set[Any], str]]
+        ) -> None:
             for label, known, kind in labels:
                 if label not in known:
                     entry = "" if key == label else f" entry {key!r}"
@@ -135,7 +143,7 @@ class HiddenMarkovModel(GraphicalModel):
         )
         self._check_model()
 
-    def _check_model(self):
+    def _check_model(self) -> None:
         """Raise ``InvalidInputError`` unless the probabilities are valid.
 
         The constructor calls this.
@@ -152,7 +160,7 @@ class HiddenMarkovModel(GraphicalModel):
                 {(h, o): self._emission_probs[h, o] for o in self._observable_states},
             )
 
-    def _key(self):
+    def _key(self) -> tuple[Any, ...]:
         return (
             tuple(self._hidden_states),
             tuple(self._observable_states),
@@ -161,25 +169,25 @@ class HiddenMarkovModel(GraphicalModel):
             tuple(self._emission_probs.items()),
         )
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         """Models are equal if they have the same states, in the same order, and probabilities."""
         if type(other) is not type(self):
             return NotImplemented
         return self._key() == other._key()
 
-    def __hash__(self):
+    def __hash__(self) -> int:
         return hash(self._key())
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return (
             f"{type(self).__name__}(hidden_states={list(self._hidden_states)!r}, "
             f"observable_states={list(self._observable_states)!r})"
         )
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Return the nonzero probabilities (above 1e-3) as a readable dictionary."""
 
-        def nonzero(table):
+        def nonzero(table: Mapping[Any, float]) -> list[tuple[Any, float]]:
             return [(key, v) for key, v in table.items() if v > 1e-3]
 
         return pprint.pformat(
@@ -195,41 +203,41 @@ class HiddenMarkovModel(GraphicalModel):
         )
 
     @property
-    def num_hidden_states(self):
+    def num_hidden_states(self) -> int:
         """int: The number of hidden states."""
         return len(self._hidden_states)
 
     @property
-    def num_observable_states(self):
+    def num_observable_states(self) -> int:
         """int: The number of observable states."""
         return len(self._observable_states)
 
     @property
-    def hidden_states(self):
+    def hidden_states(self) -> list[Any]:
         """list: The hidden-state labels in the model's state order (read-only)."""
         return self._hidden_states
 
     @property
-    def observable_states(self):
+    def observable_states(self) -> list[Any]:
         """list: The observable-state labels in the model's state order (read-only)."""
         return self._observable_states
 
     @property
-    def start_probs(self):
+    def start_probs(self) -> dict[Any, float]:
         """dict: ``{hidden_state: probability}`` for every hidden state (read-only)."""
         return self._start_probs
 
     @property
-    def transition_probs(self):
+    def transition_probs(self) -> dict[tuple[Any, Any], float]:
         """dict: ``{(from_state, to_state): probability}`` for every pair (read-only)."""
         return self._transition_probs
 
     @property
-    def emission_probs(self):
+    def emission_probs(self) -> dict[tuple[Any, Any], float]:
         """dict: ``{(hidden_state, observable_state): probability}`` for every pair (read-only)."""
         return self._emission_probs
 
-    def make_non_zero(self, tol=1e-6):
+    def make_non_zero(self, tol: float = 1e-6) -> "HiddenMarkovModel":
         """Return a new model with small probabilities floored and renormalized.
 
         Parameters
@@ -244,7 +252,7 @@ class HiddenMarkovModel(GraphicalModel):
             same state order; ``self`` is not modified.
         """
 
-        def floored(table):
+        def floored(table: Mapping[Any, float]) -> dict[Any, float]:
             return {key: max(val, tol) for key, val in table.items()}
 
         return HiddenMarkovModel(
@@ -258,7 +266,12 @@ class HiddenMarkovModel(GraphicalModel):
         )
 
 
-def random_hmm(*, hidden_states, observable_states, rng=None):
+def random_hmm(
+    *,
+    hidden_states: Iterable[Any],
+    observable_states: Iterable[Any],
+    rng: RngLike = None,
+) -> HiddenMarkovModel:
     """Generate a random hidden Markov model.
 
     Parameters

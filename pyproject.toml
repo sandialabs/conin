@@ -96,13 +96,11 @@ follow_imports = "skip"
 # Not annotated yet.
 module = [
   "conin.algorithms.*",
-  "conin.config",
   "conin.constrained_models.*",
   "conin.constraints.*",
   "conin.examples.*",
-  "conin.graphical_models.*",
   "conin.io.*",
   "conin.representations.*",
-  "conin.util.*",
+  "conin.util.pgmpy.*",
 ]
 ignore_errors = true

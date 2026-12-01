@@ -1,4 +1,6 @@
 import copy
+from collections.abc import Iterable, Iterator
+from typing import Any
 
 from conin.exceptions import InvalidInputError
 from conin.graphical_models.base import GraphicalModel
@@ -18,7 +20,14 @@ class DynamicDiscreteBayesianNetwork(GraphicalModel):
     variables.
     """
 
-    def __init__(self, *, cpds, states=None, dynamic_states=None, t=None):
+    def __init__(
+        self,
+        *,
+        cpds: Iterable[DiscreteCPD],
+        states: dict[Any, list[Any]] | list[int] | None = None,
+        dynamic_states: dict[Any, list[Any]] | None = None,
+        t: TimeIndex | None = None,
+    ) -> None:
         """Initialize a dynamic discrete Bayesian network.
 
         Parameters
@@ -67,8 +76,8 @@ class DynamicDiscreteBayesianNetwork(GraphicalModel):
                 "At least one of states and dynamic_states must be non-empty"
             )
 
-        self._edges = freeze([])
-        self._dynamic_edges = freeze([])
+        self._edges: list[tuple[Any, Any]] = freeze([])
+        self._dynamic_edges: list[tuple[Any, Any]] = freeze([])
 
         if type(states) is list:
             self._nodes = list(range(len(states)))
@@ -97,7 +106,7 @@ class DynamicDiscreteBayesianNetwork(GraphicalModel):
         self._check_model()
 
     @property
-    def t(self):
+    def t(self) -> TimeIndex:
         """TimeIndex: The time index of the CPD templates.
 
         Unrolling (:func:`~conin.graphical_models.create_bn_from_dbn`) and
@@ -106,7 +115,7 @@ class DynamicDiscreteBayesianNetwork(GraphicalModel):
         """
         return self._t
 
-    def _check_model(self):
+    def _check_model(self) -> None:
         """Raise ``InvalidInputError`` unless the network is valid.
 
         The constructor calls this.
@@ -125,7 +134,7 @@ class DynamicDiscreteBayesianNetwork(GraphicalModel):
                 f"Invalid dynamic Bayesian network (unrolled over 0..{stop}): {e}"
             ) from e
 
-    def _check_cpd_nodes(self):
+    def _check_cpd_nodes(self) -> None:
         """Raise unless every node of every CPD is a static or a dynamic node."""
         for cpd in self._cpds:
             for v in [cpd.node, *(cpd.parents or [])]:
@@ -143,7 +152,7 @@ class DynamicDiscreteBayesianNetwork(GraphicalModel):
                     "static node nor a (dynamic node, time) pair"
                 )
 
-    def _check_horizon(self):
+    def _check_horizon(self) -> int:
         """The last time step :meth:`_check_model` unrolls."""
         probe = 1000
         t_value = self._t.value()
@@ -177,7 +186,7 @@ class DynamicDiscreteBayesianNetwork(GraphicalModel):
     #
 
     @property
-    def nodes(self):
+    def nodes(self) -> list[Any]:
         """Return the static nodes in the model.
 
         Returns
@@ -188,7 +197,7 @@ class DynamicDiscreteBayesianNetwork(GraphicalModel):
         return self._nodes
 
     @property
-    def dynamic_nodes(self):
+    def dynamic_nodes(self) -> list[Any]:
         """Return the dynamic nodes in the model.
 
         Returns
@@ -203,7 +212,7 @@ class DynamicDiscreteBayesianNetwork(GraphicalModel):
     #
 
     @property
-    def edges(self):
+    def edges(self) -> list[tuple[Any, Any]]:
         """Return the static edges in the model.
 
         Returns
@@ -214,7 +223,7 @@ class DynamicDiscreteBayesianNetwork(GraphicalModel):
         return self._edges
 
     @property
-    def dynamic_edges(self):
+    def dynamic_edges(self) -> list[tuple[Any, Any]]:
         """Return the dynamic edges in the model.
 
         Returns
@@ -229,7 +238,7 @@ class DynamicDiscreteBayesianNetwork(GraphicalModel):
     #
 
     @property
-    def states(self):
+    def states(self) -> dict[Any, list[Any]]:
         """Return the state space for static nodes.
 
         Returns
@@ -268,7 +277,7 @@ class DynamicDiscreteBayesianNetwork(GraphicalModel):
         return dict(self._states)
 
     @property
-    def dynamic_states(self):
+    def dynamic_states(self) -> dict[Any, list[Any]]:
         """Return the state space for dynamic nodes.
 
         Returns
@@ -298,7 +307,7 @@ class DynamicDiscreteBayesianNetwork(GraphicalModel):
         """
         return dict(self._dynamic_states)
 
-    def states_of(self, node):
+    def states_of(self, node: Any) -> list[Any]:
         """Return the states associated with a node.
 
         Static nodes, dynamic nodes, and time-indexed dynamic nodes represented
@@ -327,7 +336,7 @@ class DynamicDiscreteBayesianNetwork(GraphicalModel):
             return self._dynamic_states[node[0]]
         raise KeyError(node)
 
-    def card(self, node):
+    def card(self, node: Any) -> int:
         """Return the cardinality of a node.
 
         Parameters
@@ -358,7 +367,7 @@ class DynamicDiscreteBayesianNetwork(GraphicalModel):
     #
 
     @property
-    def cpds(self):
+    def cpds(self) -> list[DiscreteCPD]:
         """Return the conditional probability distributions.
 
         Returns
@@ -401,14 +410,14 @@ class DynamicDiscreteBayesianNetwork(GraphicalModel):
 # Unrolling into a Bayesian network
 
 
-def _all_cpds(*args):
+def _all_cpds(*args: Iterable[Any] | None) -> Iterator[Any]:
     for arg in args:
         if arg:
             for v in arg:
                 yield v
 
 
-def check_unroll_start(start):
+def check_unroll_start(start: int) -> None:
     """Raise unless ``start`` is ``0``, the only time a DBN or HMM can be unrolled from.
 
     The CPDs of the first unrolled time step are the DBN's initial CPDs, which
@@ -426,7 +435,9 @@ def check_unroll_start(start):
         )
 
 
-def create_bn_from_dbn(*, dbn, start, stop):
+def create_bn_from_dbn(
+    *, dbn: DynamicDiscreteBayesianNetwork, start: int, stop: int
+) -> DiscreteBayesianNetwork:
     """Unroll a dynamic Bayesian network into a Bayesian network.
 
     Parameters
@@ -492,7 +503,9 @@ def create_bn_from_dbn(*, dbn, start, stop):
     return DiscreteBayesianNetwork(states=states, cpds=cpds)
 
 
-def _unroll_cpds(dbn, start, stop):
+def _unroll_cpds(
+    dbn: DynamicDiscreteBayesianNetwork, start: int, stop: int
+) -> list[DiscreteCPD]:
     cpds = []
     for cpd in dbn.cpds:
         dynamic = False

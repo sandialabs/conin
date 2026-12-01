@@ -7,6 +7,7 @@ public name is :class:`conin.representations.pyomo.PyomoVarWrapper`.
 """
 
 import pprint
+from typing import Any
 
 from .misc import State
 
@@ -25,13 +26,13 @@ class PyomoVarWrapper(dict):
         If the variable does not exist.
     """
 
-    def __init__(self, *arg, **kw):
+    def __init__(self, *arg: Any, **kw: Any) -> None:
         super(PyomoVarWrapper, self).__init__(*arg, **kw)
 
-    def pprint(self):  # pragma:nocover
+    def pprint(self) -> None:  # pragma:nocover
         pprint.pprint(self)
 
-    def __call__(self, *args):
+    def __call__(self, *args: Any) -> Any:
         if len(args) == 2:
             r, s = args
         elif len(args) == 3:
