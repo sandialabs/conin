@@ -849,6 +849,9 @@ Bug fixes
 - convert_pgm says that a model with constraints (a CFN file with knapsack
   constraints) can't be written to UAI or BIF, instead of failing in
   save_model with an error that didn't say why.
+- OracleConstraint(same_partial_as_func=True) raises InvalidInputError
+  without func (A* then called None) or together with partial_func (which
+  was ignored).
 
 Known issues
 
