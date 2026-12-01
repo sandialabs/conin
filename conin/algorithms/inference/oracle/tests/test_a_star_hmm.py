@@ -14,6 +14,7 @@ from conin.constraints.oracle.library import (
 )
 from conin.exceptions import InvalidInputError
 from conin.algorithms.inference.oracle import a_star
+from conin.algorithms.inference.oracle.a_star_hmm import a_star_
 from conin.algorithms.scoring import log_probability
 
 
@@ -292,3 +293,8 @@ def test_a_star_rejects_families_without_an_oracle_representation():
         a_star(observed=["o0"] * 3, hmm=tc.create_chmm1_pyomo())
     with pytest.raises(InvalidInputError):
         a_star(observed=["o0"] * 3, hmm=tc.create_chmm1_recursive())
+
+
+def test_a_star_internal_needs_oracle_or_hmm():
+    with pytest.raises(TypeError, match="needs oracle or hmm"):
+        a_star_(observed=[0, 1])
