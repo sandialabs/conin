@@ -1,4 +1,6 @@
 import itertools
+from typing import Any
+
 from munch import Munch
 import pyomo.environ as pyo
 
@@ -21,7 +23,7 @@ with try_import() as smoek_available:
 #
 
 
-def cancer1_BN(debug=False):
+def cancer1_BN(debug: bool = False) -> Munch:
     """
     Cancer example using conin
     """
@@ -93,11 +95,11 @@ def cancer1_BN(debug=False):
 #
 
 
-def cancer1_BN_constrained_pyomo(debug=False):
+def cancer1_BN_constrained_pyomo(debug: bool = False) -> Munch:
     pgm = cancer1_BN(debug=debug).pgm
 
     @pyomo_constraint_fn()
-    def constraints(model):
+    def constraints(model: Any) -> None:
         model.c = pyo.ConstraintList()
         model.c.add(model.V("Dyspnoea", 1) + model.V("Xray", 1) <= 1)
         model.c.add(model.V("Dyspnoea", 0) + model.V("Xray", 0) <= 1)
@@ -119,11 +121,11 @@ def cancer1_BN_constrained_pyomo(debug=False):
     )
 
 
-def cancer1_BN_constrained_smoek(debug=False):
+def cancer1_BN_constrained_smoek(debug: bool = False) -> Munch:
     pgm = cancer1_BN(debug=debug).pgm
 
     @smoek_constraint_fn()
-    def constraints(model):
+    def constraints(model: Any) -> Any:
         return [
             model.V("Dyspnoea", 1) + model.V("Xray", 1) <= 1,
             model.V("Dyspnoea", 0) + model.V("Xray", 0) <= 1,
@@ -146,11 +148,11 @@ def cancer1_BN_constrained_smoek(debug=False):
     )
 
 
-def cancer1_BN_constrained_oracle(debug=False):
+def cancer1_BN_constrained_oracle(debug: bool = False) -> Munch:
     pgm = cancer1_BN(debug=debug).pgm
 
     @oracle_constraint_fn(nodes=["Dyspnoea", "Xray"])
-    def constraints(states):
+    def constraints(states: Any) -> bool:
         return states["Dyspnoea"] != states["Xray"]
 
     cpgm = ConstrainedGraphicalModel(pgm, constraints=constraints)
@@ -170,11 +172,11 @@ def cancer1_BN_constrained_oracle(debug=False):
     )
 
 
-def cancer1_BN_constrained_toulbar2(debug=False):
+def cancer1_BN_constrained_toulbar2(debug: bool = False) -> Munch:
     pgm = cancer1_BN(debug=debug).pgm
 
     @toulbar2_constraint_fn()
-    def constraints(M):
+    def constraints(M: Any) -> None:
         M.AddGeneralizedLinearConstraint([M.V("Dyspnoea", 1), M.V("Xray", 1)], "<=", 1)
         M.AddGeneralizedLinearConstraint([M.V("Dyspnoea", 0), M.V("Xray", 0)], "<=", 1)
 
@@ -200,7 +202,7 @@ def cancer1_BN_constrained_toulbar2(debug=False):
 #
 
 
-def simple1_BN(debug=False):
+def simple1_BN(debug: bool = False) -> Munch:
     cpd_A = DiscreteCPD(node="A", values=[0.9, 0.1])
     cpd_B = DiscreteCPD(
         node="B",
@@ -219,7 +221,7 @@ def simple1_BN(debug=False):
 #
 
 
-def DBDA_5_1(debug=False):
+def DBDA_5_1(debug: bool = False) -> Munch:
     """
     Model used in exercise 5.1 from "Doing Bayesian Data Analysis" by John K. Kruschke:
     https://sites.google.com/site/doingbayesiandataanalysis/exercises
@@ -294,7 +296,7 @@ def DBDA_5_1(debug=False):
 #
 
 
-def holmes(debug=False):
+def holmes(debug: bool = False) -> Munch:
     """
     Adapted from Lecture Notes by Alice Gao.
 
@@ -370,7 +372,7 @@ def holmes(debug=False):
 #
 
 
-def tb2_BN(debug=False):
+def tb2_BN(debug: bool = False) -> Munch:
     cpd_A = DiscreteCPD(node="A", values=[0.436, 0.564])
     cpd_B = DiscreteCPD(
         node="B",
@@ -409,10 +411,10 @@ def tb2_BN(debug=False):
 #
 
 
-def wide_BN(debug=False):
+def wide_BN(debug: bool = False) -> Munch:
     N = 10
 
-    states = {("A", i): [0, 1] for i in range(N)}
+    states: dict[Any, list[int]] = {("A", i): [0, 1] for i in range(N)}
     states["B"] = [0, 1]
 
     cpds = []
@@ -441,7 +443,7 @@ def wide_BN(debug=False):
 
     G = DiscreteBayesianNetwork(states=states, cpds=cpds)
 
-    solution_states = {("A", i): 1 for i in range(N)}
+    solution_states: dict[Any, int] = {("A", i): 1 for i in range(N)}
     solution_states["A", 0] = 0
     solution_states["B"] = 1
     return Munch(pgm=G, solutions=[MPESolution(states=solution_states)])
@@ -452,65 +454,65 @@ def wide_BN(debug=False):
 #
 
 
-def wide_BN_constrained1_pyomo(debug=False):
+def wide_BN_constrained1_pyomo(debug: bool = False) -> Munch:
     N = 10
     pgm = wide_BN(debug=debug).pgm
 
     @pyomo_constraint_fn()
-    def constraints(model):
+    def constraints(model: Any) -> None:
         model.c = pyo.ConstraintList()
         model.c.add(model.V(("A", 8), 1) + model.V(("A", 9), 1) <= 1)
 
     cpgm = ConstrainedGraphicalModel(pgm, constraints=constraints)
-    solution_states = {("A", i): 1 for i in range(N)}
+    solution_states: dict[Any, int] = {("A", i): 1 for i in range(N)}
     solution_states["A", 0] = 0
     solution_states["A", 8] = 0
     solution_states["B"] = 1
     return Munch(pgm=cpgm, solutions=[MPESolution(states=solution_states)])
 
 
-def wide_BN_constrained1_smoek(debug=False):
+def wide_BN_constrained1_smoek(debug: bool = False) -> Munch:
     N = 10
     pgm = wide_BN(debug=debug).pgm
 
     @smoek_constraint_fn()
-    def constraints(model):
+    def constraints(model: Any) -> Any:
         return model.V(("A", 8), 1) + model.V(("A", 9), 1) <= 1
 
     cpgm = ConstrainedGraphicalModel(pgm, constraints=constraints)
-    solution_states = {("A", i): 1 for i in range(N)}
+    solution_states: dict[Any, int] = {("A", i): 1 for i in range(N)}
     solution_states["A", 0] = 0
     solution_states["A", 8] = 0
     solution_states["B"] = 1
     return Munch(pgm=cpgm, solutions=[MPESolution(states=solution_states)])
 
 
-def wide_BN_constrained1_toulbar2(debug=False):
+def wide_BN_constrained1_toulbar2(debug: bool = False) -> Munch:
     N = 10
     pgm = wide_BN(debug=debug).pgm
 
     @toulbar2_constraint_fn()
-    def constraints(M):
+    def constraints(M: Any) -> None:
         M.AddGeneralizedLinearConstraint([M.V(("A", 8), 1), M.V(("A", 9), 1)], "<=", 1)
 
     cpgm = ConstrainedGraphicalModel(pgm, constraints=constraints)
-    solution_states = {("A", i): 1 for i in range(N)}
+    solution_states: dict[Any, int] = {("A", i): 1 for i in range(N)}
     solution_states["A", 0] = 0
     solution_states["A", 8] = 0
     solution_states["B"] = 1
     return Munch(pgm=cpgm, solutions=[MPESolution(states=solution_states)])
 
 
-def wide_BN_constrained1_oracle(debug=False):
+def wide_BN_constrained1_oracle(debug: bool = False) -> Munch:
     N = 10
     pgm = wide_BN(debug=debug).pgm
 
     @oracle_constraint_fn(nodes=[("A", 8), ("A", 9)])
-    def constraints(states):
+    def constraints(states: Any) -> bool:
         return states["A", 8] + states["A", 9] <= 1
 
     cpgm = ConstrainedGraphicalModel(pgm, constraints=constraints)
-    solution_states = {("A", i): 1 for i in range(N)}
+    solution_states: dict[Any, int] = {("A", i): 1 for i in range(N)}
     solution_states["A", 0] = 0
     solution_states["A", 8] = 0
     solution_states["B"] = 1
@@ -522,15 +524,15 @@ def wide_BN_constrained1_oracle(debug=False):
 #
 
 
-def wide_BN_constrained2_pyomo(debug=False):
+def wide_BN_constrained2_pyomo(debug: bool = False) -> Munch:
     N = 10
     pgm = wide_BN(debug=debug).pgm
 
     @pyomo_constraint_fn()
-    def constraints(model):
+    def constraints(model: Any) -> Any:
         model.I = pyo.RangeSet(0, N - 1)  # noqa: E741
 
-        def rule(model, i):
+        def rule(model: Any, i: Any) -> Any:
             if i == 0:
                 return pyo.Constraint.Skip
             return model.V(("A", i - 1), 1) + model.V(("A", i), 1) <= 1
@@ -538,7 +540,7 @@ def wide_BN_constrained2_pyomo(debug=False):
         model.c = pyo.Constraint(model.I, rule=rule)
 
     cpgm = ConstrainedGraphicalModel(pgm, constraints=constraints)
-    solution_states = {("A", i): 1 for i in range(N)}
+    solution_states: dict[Any, int] = {("A", i): 1 for i in range(N)}
     solution_states["A", 0] = 0
     solution_states["A", 1] = 0
     solution_states["A", 2] = 0
@@ -549,12 +551,12 @@ def wide_BN_constrained2_pyomo(debug=False):
     return Munch(pgm=cpgm, solutions=[MPESolution(states=solution_states)])
 
 
-def wide_BN_constrained2_smoek(debug=False):
+def wide_BN_constrained2_smoek(debug: bool = False) -> Munch:
     N = 10
     pgm = wide_BN(debug=debug).pgm
 
     @smoek_constraint_fn()
-    def constraints(M):
+    def constraints(M: Any) -> None:
         seq = smk.sequence(start=1, stop=N - 1)
         i = smk.index()
         c = (
@@ -565,7 +567,7 @@ def wide_BN_constrained2_smoek(debug=False):
         M.add_components(I=seq, i=i, c=c)
 
     cpgm = ConstrainedGraphicalModel(pgm, constraints=constraints)
-    solution_states = {("A", i): 1 for i in range(N)}
+    solution_states: dict[Any, int] = {("A", i): 1 for i in range(N)}
     solution_states["A", 0] = 0
     solution_states["A", 1] = 0
     solution_states["A", 2] = 0
@@ -576,12 +578,12 @@ def wide_BN_constrained2_smoek(debug=False):
     return Munch(pgm=cpgm, solutions=[MPESolution(states=solution_states)])
 
 
-def wide_BN_constrained2_toulbar2(debug=False):
+def wide_BN_constrained2_toulbar2(debug: bool = False) -> Munch:
     N = 10
     pgm = wide_BN(debug=debug).pgm
 
     @toulbar2_constraint_fn()
-    def constraints(M):
+    def constraints(M: Any) -> None:
         for i in range(1, N):
             if i == 0:
                 continue
@@ -590,7 +592,7 @@ def wide_BN_constrained2_toulbar2(debug=False):
             )
 
     cpgm = ConstrainedGraphicalModel(pgm, constraints=constraints)
-    solution_states = {("A", i): 1 for i in range(N)}
+    solution_states: dict[Any, int] = {("A", i): 1 for i in range(N)}
     solution_states["A", 0] = 0
     solution_states["A", 1] = 0
     solution_states["A", 2] = 0
@@ -601,19 +603,19 @@ def wide_BN_constrained2_toulbar2(debug=False):
     return Munch(pgm=cpgm, solutions=[MPESolution(states=solution_states)])
 
 
-def wide_BN_constrained2_oracle(debug=False):
+def wide_BN_constrained2_oracle(debug: bool = False) -> Munch:
     N = 10
     pgm = wide_BN(debug=debug).pgm
 
     @oracle_constraint_fn(nodes=[("A", t) for t in range(N)])
-    def constraints(states):
+    def constraints(states: Any) -> bool:
         for i in range(1, N):
             if states["A", i - 1] + states["A", i] > 1:
                 return False
         return True
 
     cpgm = ConstrainedGraphicalModel(pgm, constraints=constraints)
-    solution_states = {("A", i): 1 for i in range(N)}
+    solution_states: dict[Any, int] = {("A", i): 1 for i in range(N)}
     solution_states["A", 0] = 0
     solution_states["A", 1] = 0
     solution_states["A", 2] = 0

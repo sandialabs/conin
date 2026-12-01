@@ -1,6 +1,7 @@
 import itertools
 import math
 import random
+from typing import Any
 
 from munch import Munch
 import numpy as np
@@ -20,7 +21,14 @@ from conin.constrained_models import ConstrainedGraphicalModel
 #
 
 
-def random_markov_network(seed=0, N=10, M=15, k=3, max_vars=3, density=1.0):
+def random_markov_network(
+    seed: int = 0,
+    N: int = 10,
+    M: int = 15,
+    k: int = 3,
+    max_vars: int = 3,
+    density: float = 1.0,
+) -> DiscreteMarkovNetwork:
     """
     A random Markov network.
 
@@ -98,7 +106,7 @@ def random_markov_network(seed=0, N=10, M=15, k=3, max_vars=3, density=1.0):
 #
 
 
-def example6():
+def example6() -> Munch:
     """
     See Obbens, p.18
 
@@ -122,7 +130,7 @@ def example6():
 #
 
 
-def ABC():
+def ABC() -> Munch:
     """
     Three variables with pair-wise interactions.
 
@@ -135,9 +143,11 @@ def ABC():
     f1 = DiscreteFactor(nodes=["A"], values=[1, 1, 2])
     f2 = DiscreteFactor(nodes=["B"], values=[1, 1, 3])
     f3 = DiscreteFactor(nodes=["C"], values=[1, 2, 1])
-    f4 = DiscreteFactor(nodes=["A", "B"], values=np.ones(9))
-    f5 = DiscreteFactor(nodes=["B", "C"], values=np.ones(9))
-    f6 = DiscreteFactor(nodes=["A", "C"], values=np.ones(9))
+    # TODO: DiscreteFactor's values hint (a list or a dict) rejects the arrays
+    # it accepts.
+    f4 = DiscreteFactor(nodes=["A", "B"], values=np.ones(9))  # type: ignore[arg-type]
+    f5 = DiscreteFactor(nodes=["B", "C"], values=np.ones(9))  # type: ignore[arg-type]
+    f6 = DiscreteFactor(nodes=["A", "C"], values=np.ones(9))  # type: ignore[arg-type]
     pgm = DiscreteMarkovNetwork(
         states={"A": [0, 1, 2], "B": [0, 1, 2], "C": [0, 1, 2]},
         edges=[("A", "B"), ("B", "C"), ("A", "C")],
@@ -147,7 +157,7 @@ def ABC():
     return Munch(pgm=pgm, solutions=[MPESolution(states={"A": 2, "B": 2, "C": 1})])
 
 
-def ABC2():
+def ABC2() -> Munch:
     """
     Unconstrained AOS example for three variables with pair-wise interactions.
 
@@ -161,9 +171,11 @@ def ABC2():
     f1 = DiscreteFactor(nodes=["A"], values=[10, 19, 20])
     f2 = DiscreteFactor(nodes=["B"], values=[10, 10, 30])
     f3 = DiscreteFactor(nodes=["C"], values=[10, 20, 10])
-    f4 = DiscreteFactor(nodes=["A", "B"], values=np.ones(9))
-    f5 = DiscreteFactor(nodes=["B", "C"], values=np.ones(9))
-    f6 = DiscreteFactor(nodes=["A", "C"], values=np.ones(9))
+    # TODO: DiscreteFactor's values hint (a list or a dict) rejects the arrays
+    # it accepts.
+    f4 = DiscreteFactor(nodes=["A", "B"], values=np.ones(9))  # type: ignore[arg-type]
+    f5 = DiscreteFactor(nodes=["B", "C"], values=np.ones(9))  # type: ignore[arg-type]
+    f6 = DiscreteFactor(nodes=["A", "C"], values=np.ones(9))  # type: ignore[arg-type]
     pgm = DiscreteMarkovNetwork(
         states={"A": [0, 1, 2], "B": [0, 1, 2], "C": [0, 1, 2]},
         edges=[("A", "B"), ("B", "C"), ("A", "C")],
@@ -179,7 +191,7 @@ def ABC2():
     )
 
 
-def ABC_constrained_pyomo():
+def ABC_constrained_pyomo() -> Munch:
     """
     Three variables with pair-wise interactions.
 
@@ -191,16 +203,16 @@ def ABC_constrained_pyomo():
     pgm = ABC()
 
     @pyomo_constraint_fn()
-    def constraint_fn(model):
+    def constraint_fn(model: Any) -> Any:
         @model.Constraint([0, 1, 2])
-        def diff(M, s):
+        def diff(M: Any, s: Any) -> Any:
             return M.V("A", s) + M.V("B", s) + M.V("C", s) <= 1
 
     cpgm = ConstrainedGraphicalModel(pgm.pgm, constraints=constraint_fn)
     return Munch(pgm=cpgm, solutions=[MPESolution(states={"A": 0, "B": 2, "C": 1})])
 
 
-def ABC2_constrained_pyomo():
+def ABC2_constrained_pyomo() -> Munch:
     """
     Constrained AOS example for three variables with pair-wise interactions.
     Based off ABC2.
@@ -216,9 +228,9 @@ def ABC2_constrained_pyomo():
     pgm = ABC2()
 
     @pyomo_constraint_fn()
-    def constraint_fn(model):
+    def constraint_fn(model: Any) -> Any:
         @model.Constraint([0, 1, 2])
-        def diff(M, s):
+        def diff(M: Any, s: Any) -> Any:
             return M.V("A", s) + M.V("B", s) + M.V("C", s) <= 1
 
     cpgm = ConstrainedGraphicalModel(pgm.pgm, constraints=constraint_fn)
@@ -231,7 +243,7 @@ def ABC2_constrained_pyomo():
     )
 
 
-def ABC_constrained_toulbar2():
+def ABC_constrained_toulbar2() -> Munch:
     """
     Three variables with pair-wise interactions.
 
@@ -243,7 +255,7 @@ def ABC_constrained_toulbar2():
     pgm = ABC()
 
     @toulbar2_constraint_fn()
-    def constraints(M):
+    def constraints(M: Any) -> None:
         for i in [0, 1, 2]:
             M.AddGeneralizedLinearConstraint(
                 [M.V("A", i), M.V("B", i), M.V("C", i)], "<=", 1
@@ -253,7 +265,7 @@ def ABC_constrained_toulbar2():
     return Munch(pgm=cpgm, solutions=[MPESolution(states={"A": 0, "B": 2, "C": 1})])
 
 
-def ABC_constrained_smoek():
+def ABC_constrained_smoek() -> Munch:
     """
     Three variables with pair-wise interactions.
 
@@ -265,7 +277,7 @@ def ABC_constrained_smoek():
     pgm = ABC()
 
     @smoek_constraint_fn()
-    def constraint_fn(model):
+    def constraint_fn(model: Any) -> Any:
         return [
             model.V("A", s) + model.V("B", s) + model.V("C", s) <= 1 for s in [0, 1, 2]
         ]
@@ -274,7 +286,7 @@ def ABC_constrained_smoek():
     return Munch(pgm=cpgm, solutions=[MPESolution(states={"A": 0, "B": 2, "C": 1})])
 
 
-def ABC2_constrained_smoek():
+def ABC2_constrained_smoek() -> Munch:
     """
     Constrained AOS example for three variables with pair-wise interactions.
     Based off ABC2.
@@ -290,7 +302,7 @@ def ABC2_constrained_smoek():
     pgm = ABC2()
 
     @smoek_constraint_fn()
-    def constraint_fn(model):
+    def constraint_fn(model: Any) -> Any:
         return [
             model.V("A", s) + model.V("B", s) + model.V("C", s) <= 1 for s in [0, 1, 2]
         ]
@@ -305,7 +317,7 @@ def ABC2_constrained_smoek():
     )
 
 
-def ABC_constrained_oracle():
+def ABC_constrained_oracle() -> Munch:
     """
     Three variables with pair-wise interactions.
 
@@ -317,7 +329,7 @@ def ABC_constrained_oracle():
     pgm = ABC()
 
     @oracle_constraint_fn(nodes=["A", "B", "C"])
-    def constraint_fn(states):
+    def constraint_fn(states: Any) -> bool:
         values = set(x for x in states.values())
         return len(values) == 3  # All r.v. values are different
 
@@ -325,7 +337,7 @@ def ABC_constrained_oracle():
     return Munch(pgm=cpgm, solutions=[MPESolution(states={"A": 0, "B": 2, "C": 1})])
 
 
-def ABC2_constrained_oracle():
+def ABC2_constrained_oracle() -> Munch:
     """
     Constrained AOS example for three variables with pair-wise interactions.
     Based off ABC2.
@@ -341,7 +353,7 @@ def ABC2_constrained_oracle():
     pgm = ABC2()
 
     @oracle_constraint_fn(nodes=["A", "B", "C"])
-    def constraint_fn(states):
+    def constraint_fn(states: Any) -> bool:
         values = set(x for x in states.values())
         return len(values) == 3  # All r.v. values are different
 

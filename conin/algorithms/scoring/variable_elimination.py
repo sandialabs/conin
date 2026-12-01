@@ -18,12 +18,20 @@ so long sequences do not underflow.
 """
 
 import math
+from collections.abc import Sequence
+from typing import Any
 
 from conin.algorithms.util.variable_elimination import log_weight
 from conin.exceptions import InvalidInputError
+from conin.representations.variable_elimination import VariableEliminationRepresentation
 
 
-def _log_probability_variable_elimination(repn, *, assignment, evidence):
+def _log_probability_variable_elimination(
+    repn: VariableEliminationRepresentation,
+    *,
+    assignment: dict[Any, Any],
+    evidence: dict[Any, Any],
+) -> float:
     """``log P(assignment | evidence, C)`` on the ``"variable_elimination"`` representation ``repn``.
 
     ``assignment`` and ``evidence`` are dicts keyed by the nodes of
@@ -46,7 +54,7 @@ def _log_probability_variable_elimination(repn, *, assignment, evidence):
     return numerator - denominator
 
 
-def _zero_message(evidence, constraints):
+def _zero_message(evidence: dict[Any, Any], constraints: Sequence[Any]) -> str:
     if evidence and constraints:
         what = "the evidence and the constraints have"
     elif evidence:

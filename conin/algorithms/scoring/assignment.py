@@ -15,6 +15,7 @@ evidence, or under the constraints) need inference: see
 """
 
 import math
+from typing import Any, cast
 
 from conin.exceptions import InvalidInputError
 from conin.graphical_models import (
@@ -32,10 +33,16 @@ from conin.graphical_models.assignments import (
     check_total_assignment,
     dbn_horizon,
     hmm_sequences,
+    TimeSequence,
 )
 
 
-def log_probability(model, assignment, *, observed=None):
+def log_probability(
+    model: GraphicalModel | ConstrainedGraphicalModel,
+    assignment: dict[Any, Any] | TimeSequence,
+    *,
+    observed: TimeSequence | None = None,
+) -> float:
     """Log-probability of a total assignment of a Bayesian network, DBN or HMM.
 
     Parameters
@@ -112,7 +119,12 @@ def log_probability(model, assignment, *, observed=None):
     raise TypeError(f"Unexpected model type: {type(model)}")
 
 
-def log_potential(model, assignment, *, observed=None):
+def log_potential(
+    model: GraphicalModel | ConstrainedGraphicalModel,
+    assignment: dict[Any, Any] | TimeSequence,
+    *,
+    observed: TimeSequence | None = None,
+) -> float:
     """Sum of the log factors of a total assignment, ``-inf`` if a constraint is violated.
 
     Parameters
@@ -172,26 +184,34 @@ def log_potential(model, assignment, *, observed=None):
     return log_probability(model, assignment, observed=observed)
 
 
-def _check_model_type(model):
+def _check_model_type(
+    model: GraphicalModel | ConstrainedGraphicalModel,
+) -> GraphicalModel | ConstrainedGraphicalModel:
     if isinstance(model, (GraphicalModel, ConstrainedGraphicalModel)):
         return model
     raise TypeError(f"Unexpected model type: {type(model)}.{pgmpy_hint(model)}")
 
 
-def _no_observed(model, observed):
+def _no_observed(
+    model: GraphicalModel | ConstrainedGraphicalModel, observed: TimeSequence | None
+) -> None:
     if observed is not None:
         raise InvalidInputError(
             f"observed is only used for HMMs, not for {type(model).__name__}"
         )
 
 
-def _log(x):
+def _log(x: float) -> float:
     if x == 0:
         return -math.inf
     return math.log(x)
 
 
-def _log_mn(mn, assignment):
+# The assignment of _log_mn, _log_bn and _log_dbn is Any: it is the argument of
+# log_probability, which check_total_assignment and dbn_horizon check.
+
+
+def _log_mn(mn: DiscreteMarkovNetwork, assignment: Any) -> float:
     check_total_assignment(mn.states, assignment)
     total = 0.0
     for factor in mn.factors:
@@ -199,32 +219,35 @@ def _log_mn(mn, assignment):
             key = assignment[factor.nodes[0]]
         else:
             key = tuple(assignment[node] for node in factor.nodes)
-        x = factor.values.get(key, factor.default_value)
+        # The model's factors are normalized: their values are dicts.
+        x = cast(dict, factor.values).get(key, factor.default_value)
         if x == 0:
             return -math.inf
         total += math.log(x)
     return total
 
 
-def _log_bn(bn, assignment):
+def _log_bn(bn: DiscreteBayesianNetwork, assignment: Any) -> float:
     check_total_assignment(bn.states, assignment)
     total = 0.0
     for cpd in bn.cpds:
+        # The network's CPDs are normalized: their values are dicts.
+        values = cast(dict, cpd.values)
         if cpd.parents:
             if len(cpd.parents) == 1:
                 key = assignment[cpd.parents[0]]
             else:
                 key = tuple(assignment[node] for node in cpd.parents)
-            x = cpd.values.get(key, {}).get(assignment[cpd.node], cpd.default_value)
+            x = values.get(key, {}).get(assignment[cpd.node], cpd.default_value)
         else:
-            x = cpd.values.get(assignment[cpd.node], cpd.default_value)
+            x = values.get(assignment[cpd.node], cpd.default_value)
         if x == 0:
             return -math.inf
         total += math.log(x)
     return total
 
 
-def _log_dbn(dbn, assignment):
+def _log_dbn(dbn: DynamicDiscreteBayesianNetwork, assignment: Any) -> float:
     stop = dbn_horizon(dbn, assignment)
     if stop == 0:
         raise InvalidInputError("A DBN assignment must cover at least the times 0..1")
@@ -232,12 +255,18 @@ def _log_dbn(dbn, assignment):
     return _log_bn(bn, assignment)
 
 
-def _log_hmm(hmm, hidden, observed):
-    hidden, observed = hmm_sequences(hmm, hidden, observed)
-    return hmm_path_log_potential(hmm, hidden, dict(enumerate(observed)))
+def _log_hmm(
+    hmm: HiddenMarkovModel, hidden: TimeSequence, observed: TimeSequence
+) -> float:
+    labels, observed_labels = hmm_sequences(hmm, hidden, observed)
+    # observed is given, so hmm_sequences returns its labels.
+    observed_labels = cast(list, observed_labels)
+    return hmm_path_log_potential(hmm, labels, dict(enumerate(observed_labels)))
 
 
-def hmm_path_log_potential(hmm, hidden, observed):
+def hmm_path_log_potential(
+    hmm: HiddenMarkovModel, hidden: list[Any], observed: dict[int, Any]
+) -> float:
     """``log P(hidden, observed)`` of an HMM path whose observations may be sparse.
 
     ``hidden`` is a list of hidden labels over ``0..T-1`` and ``observed`` a
@@ -250,7 +279,7 @@ def hmm_path_log_potential(hmm, hidden, observed):
     transition = hmm.transition_probs
     emission = hmm.emission_probs
 
-    def emit(t):
+    def emit(t: int) -> float:
         label = observed.get(t)
         if label is None and t not in observed:
             return 0.0
