@@ -15,8 +15,11 @@ description of the format.
 
 import itertools
 import math
+import os
 import re
 import warnings
+from collections.abc import Callable, Iterator
+from typing import Any
 
 from conin.constraints import Toulbar2Constraint
 from conin.graphical_models import DiscreteFactor, DiscreteMarkovNetwork
@@ -36,12 +39,16 @@ class _Punct(str):
     """A structural token: one of ``{``, ``}``, ``[`` or ``]``."""
 
 
+# A parsed CFN value: an object is a list of (key, value) pairs, an array a
+# list of values, and a scalar a _Name, int or float.
+_Value = Any
+
 # -----------------------------------------------------------------------------
 # Parsing
 # -----------------------------------------------------------------------------
 
 
-def _tokenize(text):
+def _tokenize(text: str) -> Iterator[_Name | _Punct | int | float]:
     """Tokenize CFN text.
 
     Supports both strict JSON and the relaxed CFN syntax accepted by Toulbar2,
@@ -78,15 +85,15 @@ def _tokenize(text):
             i = j
 
 
-def _is_punct(token, chars):
+def _is_punct(token: _Value, chars: str) -> bool:
     return type(token) is _Punct and token in chars
 
 
-def _parse_value(tokens, token):
+def _parse_value(tokens: Iterator[_Value], token: _Value) -> _Value:
     if _is_punct(token, "{"):
         # Objects are kept as a list of (key, value) pairs because CFN files
         # may legitimately contain duplicate function names.
-        items = []
+        items: list[_Value] = []
         while True:
             key = next(tokens)
             if _is_punct(key, "}"):
@@ -106,7 +113,7 @@ def _parse_value(tokens, token):
     return token
 
 
-def _parse(text):
+def _parse(text: str) -> list[tuple[str, _Value]]:
     tokens = _tokenize(text)
     try:
         value = _parse_value(tokens, next(tokens))
@@ -117,14 +124,14 @@ def _parse(text):
     return value
 
 
-def _get(obj, key, default=None):
+def _get(obj: _Value, key: str, default: _Value = None) -> _Value:
     for k, v in obj:
         if k == key:
             return v
     return default
 
 
-def _is_object(value):
+def _is_object(value: _Value) -> bool:
     return isinstance(value, list) and all(
         isinstance(v, tuple) and len(v) == 2 for v in value
     )
@@ -135,7 +142,7 @@ def _is_object(value):
 # -----------------------------------------------------------------------------
 
 
-def _parse_bound(mustbe):
+def _parse_bound(mustbe: _Value) -> tuple[int, float | None]:
     """Return (sign, bound) where sign=+1 for minimization, -1 for maximization.
 
     The upper bound is only returned for minimization problems.  For
@@ -156,11 +163,11 @@ def _parse_bound(mustbe):
     return sign, (float(rest) if sign == 1 else None)
 
 
-def _parse_variables(variables):
+def _parse_variables(variables: _Value) -> dict[str, list[Any]]:
     """Return an ordered dict mapping variable names to lists of state names."""
     if not _is_object(variables):
         raise ModelFileError("The CFN 'variables' entry must be an object")
-    states = {}
+    states: dict[str, list[Any]] = {}
     for name, domain in variables:
         if name in states:
             raise ModelFileError(f"Duplicate CFN variable: {name}")
@@ -180,7 +187,7 @@ def _parse_variables(variables):
     return states
 
 
-def _value_index(states, var, value):
+def _value_index(states: dict[str, list[Any]], var: str, value: _Value) -> int:
     """Map a value (index or value name) to its index in the variable domain."""
     if isinstance(value, _Name):
         try:
@@ -194,7 +201,9 @@ def _value_index(states, var, value):
     raise ModelFileError(f"Invalid value {value!r} for CFN variable {var}")
 
 
-def _parse_scope(fname, fdef, states, varnames):
+def _parse_scope(
+    fname: str, fdef: _Value, states: dict[str, list[Any]], varnames: list[str]
+) -> list[str]:
     scope = []
     for v in _get(fdef, "scope", []):
         if isinstance(v, int) and not isinstance(v, bool):
@@ -214,7 +223,13 @@ def _parse_scope(fname, fdef, states, varnames):
     return scope
 
 
-def _parse_function(fname, fdef, states, varnames, sign):
+def _parse_function(
+    fname: str,
+    fdef: _Value,
+    states: dict[str, list[Any]],
+    varnames: list[str],
+    sign: int,
+) -> tuple[list[str], list[float]]:
     """Return (scope, table) where table is a list of costs in lexicographic order.
 
     Costs are expressed for the equivalent minimization problem.
@@ -263,13 +278,13 @@ def _parse_function(fname, fdef, states, varnames, sign):
 _SUPPORTED_GLOBAL_TYPES = ("knapsack", "knapsackv")
 
 
-def _number(value, what, fname):
+def _number(value: _Value, what: str, fname: str) -> int | float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ModelFileError(f"Expected a number for {what} in CFN function {fname}")
     return value
 
 
-def _all_zero(value):
+def _all_zero(value: _Value) -> bool:
     """Whether value is zero, or a (nested) list of zeros."""
     if isinstance(value, list):
         return all(_all_zero(v) for v in value)
@@ -278,7 +293,9 @@ def _all_zero(value):
     )
 
 
-def _parse_knapsack(fname, fdef, states, varnames):
+def _parse_knapsack(
+    fname: str, fdef: _Value, states: dict[str, list[Any]], varnames: list[str]
+) -> tuple[list[str], list[tuple[str, Any, int | float]], int | float]:
     """Parse a hard ``knapsack`` or ``knapsackv`` global cost function.
 
     Both encode a linear constraint over value indicators:
@@ -303,7 +320,9 @@ def _parse_knapsack(fname, fdef, states, varnames):
     )
     # Toulbar2 1.4.0.3 and later require these knapsackv parameters, and
     # write them as zeros for a hard constraint.
-    optional = set() if ftype == "knapsack" else {"deltacosts", "lb", "assigneddeltas"}
+    optional: set[str] = (
+        set() if ftype == "knapsack" else {"deltacosts", "lb", "assigneddeltas"}
+    )
     keys = {k for k, _ in params}
     if keys - optional != expected:
         raise NotImplementedError(
@@ -363,7 +382,13 @@ def _parse_knapsack(fname, fdef, states, varnames):
     return scope, terms, capacity
 
 
-def _create_knapsack_constraint(fname, ftype, scope, terms, capacity):
+def _create_knapsack_constraint(
+    fname: str,
+    ftype: str,
+    scope: list[str],
+    terms: list[tuple[str, Any, int | float]],
+    capacity: int | float,
+) -> "_KnapsackConstraint":
     """Create a Toulbar2Constraint that re-posts a knapsack constraint.
 
     TODO: Knapsack constraints are linear constraints over value indicators,
@@ -380,7 +405,7 @@ def _create_knapsack_constraint(fname, ftype, scope, terms, capacity):
     contain everything needed for this conversion.
     """
 
-    def constraint(M):
+    def constraint(M: Any) -> None:
         M.AddGeneralizedLinearConstraint(
             [M.V(var, state, coef=weight) for var, state, weight in terms],
             ">=",
@@ -399,12 +424,24 @@ class _KnapsackConstraint(Toulbar2Constraint):
     representations later.
     """
 
-    def __init__(self, func, name, cfn_type, scope, terms, rhs):
+    def __init__(
+        self,
+        func: Callable[[Any], None],
+        name: str,
+        cfn_type: str,
+        scope: list[str],
+        terms: list[tuple[str, Any, int | float]],
+        rhs: int | float,
+    ) -> None:
         super().__init__(func=func, name=name)
         self._set(cfn_type=cfn_type, scope=scope, terms=terms, operator=">=", rhs=rhs)
 
 
-def load_cfn(filename=None, string=None, cost_scale=1.0):
+def load_cfn(
+    filename: str | os.PathLike[str] | None = None,
+    string: str | None = None,
+    cost_scale: float = 1.0,
+) -> DiscreteMarkovNetwork | ConstrainedGraphicalModel:
     """Create a CONIN Markov network from a Toulbar2 CFN file.
 
     Each cost function in extension becomes a :class:`DiscreteFactor` whose
@@ -494,7 +531,9 @@ def load_cfn(filename=None, string=None, cost_scale=1.0):
         raise ModelFileError(f"Invalid CFN data: {e}") from e
 
 
-def _load_cfn(string, cost_scale):
+def _load_cfn(
+    string: str, cost_scale: float
+) -> DiscreteMarkovNetwork | ConstrainedGraphicalModel:
     cfn = _parse(string)
 
     problem = _get(cfn, "problem", [])
@@ -512,7 +551,7 @@ def _load_cfn(string, cost_scale):
     else:
         raise ModelFileError("The CFN 'functions' entry must be an object or list")
 
-    parsed = []
+    parsed: list[tuple[str, list[str], list[float]]] = []
     constraints = []
     for fname, fdef in functions:
         if not _is_object(fdef):
@@ -539,7 +578,7 @@ def _load_cfn(string, cost_scale):
     total_min = sum(min(table) for _, _, table in parsed)
 
     factors = []
-    used = set()
+    used: set[str] = set()
     underflow = []
     for fname, scope, table in parsed:
         if len(scope) == 0:
@@ -562,6 +601,7 @@ def _load_cfn(string, cost_scale):
                 values.append(value)
 
         slist = [states[v] for v in scope]
+        fvalues: dict[Any, float]
         if len(scope) == 1:
             fvalues = dict(zip(slist[0], values))
         else:

@@ -17,7 +17,7 @@ from conin.graphical_models import DiscreteBayesianNetwork
 from conin.graphical_models import DiscreteMarkovNetwork
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(
         description="Convert graphical model files between different formats",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -81,7 +81,7 @@ Examples:
         sys.exit(1)
 
     # Helper function to generate output filename
-    def generate_output_filename(input_file, new_extension):
+    def generate_output_filename(input_file: str, new_extension: str) -> str:
         """Generate output filename by replacing input extension with new extension"""
         base = os.path.splitext(input_file)[0]
         # Handle compressed files (.uai.gz, .bif.gz)
@@ -109,7 +109,9 @@ Examples:
             if not args.quiet:
                 print(f"Saving model to UAI format: {output_file}")
 
-            save_model(pgm, output_file, quiet=args.quiet)
+            # A CFN file with constraints loads as a ConstrainedGraphicalModel,
+            # for which save_model raises TypeError.
+            save_model(pgm, output_file, quiet=args.quiet)  # type: ignore[arg-type]
 
             if not args.quiet:
                 print(f"Successfully saved to: {output_file}")

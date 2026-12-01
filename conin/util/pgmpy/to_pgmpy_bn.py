@@ -1,10 +1,15 @@
 import itertools
-from conin.graphical_models import DiscreteBayesianNetwork
+from collections.abc import Iterator
+from typing import Any
+
+from conin.graphical_models import DiscreteBayesianNetwork, DiscreteCPD
 
 from .importing import import_pgmpy
 
 
-def convert_conin_to_pgmpy_bn(conin_pgm, check_model=True):
+def convert_conin_to_pgmpy_bn(
+    conin_pgm: DiscreteBayesianNetwork, check_model: bool = True
+) -> Any:
     """
     Convert a conin DiscreteBayesianNetwork to a pgmpy DiscreteBayesianNetwork.
 
@@ -41,7 +46,7 @@ def convert_conin_to_pgmpy_bn(conin_pgm, check_model=True):
 
     # Convert CPDs and build edges
     pgmpy_cpds = []
-    edges = set()
+    edges: set[tuple[Any, Any]] = set()
 
     for conin_cpd in conin_pgm.cpds:
         # Convert CPD
@@ -55,7 +60,7 @@ def convert_conin_to_pgmpy_bn(conin_pgm, check_model=True):
         pgmpy_cpds.append(pgmpy_cpd)
 
     # Add edges to pgmpy model
-    def key_fn(x):
+    def key_fn(x: tuple[Any, Any]) -> tuple[Any, Any]:
         v, w = x
         if isinstance(v, str):
             v = (v,)
@@ -77,7 +82,9 @@ def convert_conin_to_pgmpy_bn(conin_pgm, check_model=True):
     return pgmpy_pgm
 
 
-def _convert_conin_cpd_to_pgmpy_cpd(conin_cpd, conin_pgm):
+def _convert_conin_cpd_to_pgmpy_cpd(
+    conin_cpd: DiscreteCPD, conin_pgm: DiscreteBayesianNetwork
+) -> Any:
     """
     Convert a single conin DiscreteCPD to pgmpy TabularCPD.
 
@@ -140,7 +147,9 @@ def _convert_conin_cpd_to_pgmpy_cpd(conin_cpd, conin_pgm):
         )
 
 
-def _generate_parent_assignments(parents, conin_pgm):
+def _generate_parent_assignments(
+    parents: list[Any], conin_pgm: DiscreteBayesianNetwork
+) -> Iterator[Any]:
     """
     Generate all possible parent assignments in the order expected by pgmpy.
 
