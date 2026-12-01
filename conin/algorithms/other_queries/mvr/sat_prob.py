@@ -4,14 +4,18 @@ that a designated target MVR is satisfied, conditioned on the observations and o
 other constraint being satisfied.
 """
 
-from __future__ import annotations
+from collections.abc import Sequence
+from typing import Any, Literal, overload
 
 import torch
 
+from conin.constrained_models import ConstrainedGraphicalModel
 from conin.exceptions import InvalidInputError
+from conin.graphical_models import HiddenMarkovModel
 
 from conin.algorithms.util.mvr_kernels import (
     ACCUM_DTYPE,
+    Device,
     _build_sumprod_ctx,
     _initial_sumprod_message,
     _model_parts,
@@ -24,7 +28,7 @@ from .sat_time import _detach_target, _resolve_target, _split_on_target
 # ======================================================================
 
 
-def _branch_weights(ctx, target, b):
+def _branch_weights(ctx: dict[str, Any], target: int, b: int) -> torch.Tensor:
     """Log weight of the target holding at ``b`` and of it failing there, as a ``(2,)``."""
     log_P = _initial_sumprod_message(ctx)
     log_norm = torch.zeros((), dtype=ACCUM_DTYPE, device=ctx["device"])
@@ -55,16 +59,42 @@ def _branch_weights(ctx, target, b):
 # ======================================================================
 
 
+@overload
 def mvr_satisfaction_probability(
-    model,
-    observed,
+    model: HiddenMarkovModel | ConstrainedGraphicalModel,
+    observed: Sequence[Any] | dict[int, Any],
     *,
-    target=None,
-    time_horizon=None,
-    dtype=torch.float64,
-    device="cpu",
-    return_log_weights=False,
-):
+    target: int | str | None = ...,
+    time_horizon: int | None = ...,
+    dtype: torch.dtype = ...,
+    device: Device = ...,
+    return_log_weights: Literal[False] = ...,
+) -> float: ...
+
+
+@overload
+def mvr_satisfaction_probability(
+    model: HiddenMarkovModel | ConstrainedGraphicalModel,
+    observed: Sequence[Any] | dict[int, Any],
+    *,
+    target: int | str | None = ...,
+    time_horizon: int | None = ...,
+    dtype: torch.dtype = ...,
+    device: Device = ...,
+    return_log_weights: Literal[True],
+) -> tuple[float, torch.Tensor]: ...
+
+
+def mvr_satisfaction_probability(
+    model: HiddenMarkovModel | ConstrainedGraphicalModel,
+    observed: Sequence[Any] | dict[int, Any],
+    *,
+    target: int | str | None = None,
+    time_horizon: int | None = None,
+    dtype: torch.dtype = torch.float64,
+    device: Device = "cpu",
+    return_log_weights: bool = False,
+) -> float | tuple[float, torch.Tensor]:
     """Probability that a target MVR is satisfied.
 
     Computes the ``w`` array:

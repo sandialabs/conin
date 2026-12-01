@@ -1,8 +1,14 @@
 import copy
+from typing import Any
 
 from conin.exceptions import InvalidInputError
 from conin.util import Util, as_rng
-from conin.graphical_models import TimeExpression
+from conin.graphical_models import (
+    DiscreteCPD,
+    DynamicDiscreteBayesianNetwork,
+    TimeExpression,
+)
+from conin.util.misc import RngLike
 
 
 class DBNSampler:
@@ -21,7 +27,9 @@ class DBNSampler:
         for a new one (see :func:`conin.util.as_rng`).
     """
 
-    def __init__(self, dbn, *, rng=None):
+    def __init__(
+        self, dbn: DynamicDiscreteBayesianNetwork, *, rng: RngLike = None
+    ) -> None:
         # Deep-copy the DBN so that the CPD time expressions refer to a private
         # copy of the time variable G.t, which this class mutates while sampling.
         self.G = copy.deepcopy(dbn)
@@ -30,14 +38,14 @@ class DBNSampler:
         self.cpd_map = self.get_cpd_map()
         self.representation = self.build_representation()
 
-    def set_time(self, t):
+    def set_time(self, t: int) -> None:
         rebuild = (self.G.t.value() == 0) or (t == 0)  # flag to rebuild representation
         self.G.t.set_value(t)
         if rebuild:
             self.cpd_map = self.get_cpd_map()
             self.representation = self.build_representation()
 
-    def get_cpd(self, node):
+    def get_cpd(self, node: Any) -> DiscreteCPD:
         """
         Get cpd for node in G
         """
@@ -80,7 +88,7 @@ class DBNSampler:
 
         return cpd
 
-    def get_cpd_map(self):
+    def get_cpd_map(self) -> dict[Any, DiscreteCPD]:
         """
         Get {node:cpd} mapping for G
         """
@@ -88,7 +96,7 @@ class DBNSampler:
             _node: self.get_cpd(_node) for _node in self.G.nodes + self.G.dynamic_nodes
         }
 
-    def extract_parents(self, cpd):
+    def extract_parents(self, cpd: DiscreteCPD) -> list[tuple[Any, bool]]:
         """
         Build [(_node, previous_flag), ...] representation of parents in the given cpd in G
         """
@@ -101,7 +109,7 @@ class DBNSampler:
             for _parent in (cpd.parents or [])
         ]
 
-    def get_children(self, node):
+    def get_children(self, node: Any) -> list[Any]:
         """
         Get children of the current node from the cpd_map
         A child is only considered *for the current time step*
@@ -117,7 +125,7 @@ class DBNSampler:
             )
         ]
 
-    def build_representation(self):
+    def build_representation(self) -> dict[Any, dict[str, Any]]:
         """
         Build dictionary representation of nodes in G, i.e.::
 
@@ -136,7 +144,9 @@ class DBNSampler:
             for (_node, _cpd) in self.cpd_map.items()
         }
 
-    def sample_next_states(self, previous_states=None):
+    def sample_next_states(
+        self, previous_states: dict[Any, Any] | None = None
+    ) -> dict[Any, Any]:
         """
         Sample the next states for the DBN G given its previous states
 
@@ -170,7 +180,7 @@ class DBNSampler:
         queue = [_node for _node in degree_map if degree_map[_node] == 0]
 
         # process via topologial sort on the degrees
-        next_states = {}
+        next_states: dict[Any, Any] = {}
         while len(queue) > 0:
             node = queue[0]
 
@@ -208,7 +218,9 @@ class DBNSampler:
 
         return next_states
 
-    def sample(self, time_steps=10, num_samples=10):
+    def sample(
+        self, time_steps: int = 10, num_samples: int = 10
+    ) -> list[list[dict[Any, Any]]]:
         """Sample ``num_samples`` traces of the DBN, each over ``time_steps`` time steps.
 
         Returns
@@ -220,7 +232,7 @@ class DBNSampler:
         runs = []
         for _ in range(num_samples):
             trace = []
-            previous_states = {}
+            previous_states: dict[Any, Any] = {}
             for t in range(time_steps):
                 self.set_time(t)
                 next_states = self.sample_next_states(previous_states=previous_states)

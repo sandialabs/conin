@@ -1,13 +1,13 @@
-from __future__ import annotations
-
 import math
+from collections.abc import Iterable, Sequence
+from typing import Any, TypeAlias
 
 import numpy as np
 import torch
 
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.graphical_models import HiddenMarkovModel
-from conin.constraints.mvr import InhomMVR
+from conin.constraints.mvr import BaseMVR, InhomMVR
 from conin.exceptions import InvalidInputError
 from conin.representations.matvec import MatVecHMMRepresentation
 
@@ -16,8 +16,13 @@ NEG_INF = float("-inf")
 # Running totals are held wider than the tensors they sum.
 ACCUM_DTYPE = torch.float64
 
+#: An HMM, a constrained HMM, or its ``"matvec"`` representation.
+HMMLike = HiddenMarkovModel | ConstrainedGraphicalModel | MatVecHMMRepresentation
+#: A torch device (``"cpu"``, ...).
+Device: TypeAlias = str | torch.device
 
-def _matvec(hmm):
+
+def _matvec(hmm: HMMLike) -> MatVecHMMRepresentation:
     """The ``"matvec"`` representation of an HMM (``hmm`` itself if it is one)."""
     if isinstance(hmm, MatVecHMMRepresentation):
         return hmm
@@ -26,7 +31,13 @@ def _matvec(hmm):
     )
 
 
-def _hmm_to_torch(hmm, *, log=False, dtype=torch.float32, device="cpu"):
+def _hmm_to_torch(
+    hmm: HMMLike,
+    *,
+    log: bool = False,
+    dtype: torch.dtype = torch.float32,
+    device: Device = "cpu",
+) -> tuple[torch.Tensor, ...]:
     """Convert an HMM (or its ``"matvec"``) into torch tensors, optionally in log space."""
     repn = _matvec(hmm)
     # The float64 logs are taken before the cast: casting first would flush
@@ -41,7 +52,9 @@ def _hmm_to_torch(hmm, *, log=False, dtype=torch.float32, device="cpu"):
     )
 
 
-def _resolve_horizon(observed, time_horizon):
+def _resolve_horizon(
+    observed: Sequence[Any] | dict[int, Any], time_horizon: int | None
+) -> tuple[int, list[tuple[Any, Any]]]:
     """Resolve the inference horizon and return it with ``(time, label)`` pairs."""
     if isinstance(observed, dict):
         # For a dict {time:obs}, user-defined time_horizon is required
@@ -75,8 +88,13 @@ def _resolve_horizon(observed, time_horizon):
 
 
 def _resolve_emit_weights(
-    matvec, emission_mat, observed, time_horizon=None, *, log=False
-):
+    matvec: MatVecHMMRepresentation,
+    emission_mat: torch.Tensor,
+    observed: Sequence[Any] | dict[int, Any],
+    time_horizon: int | None = None,
+    *,
+    log: bool = False,
+) -> tuple[int, torch.Tensor, dict[int, int]]:
     """Build the dense ``(T, K)`` emission-weight table and ``{time: observed index}``.
 
     ``matvec`` is the HMM's ``"matvec"`` representation (its observed-state
@@ -85,7 +103,8 @@ def _resolve_emit_weights(
     T, items = _resolve_horizon(observed, time_horizon)
     K = int(emission_mat.shape[0])
 
-    times, obs_idx = [], []
+    times: list[int] = []
+    obs_idx: list[int] = []
     observable_to_internal = matvec.observable_to_internal
 
     for t, o in items:
@@ -118,7 +137,7 @@ def _resolve_emit_weights(
     return T, weights, dict(zip(times, obs_idx))
 
 
-def _validate_time_range(mvr, T):
+def _validate_time_range(mvr: BaseMVR, T: int) -> tuple[int, int]:
     """Check an MVR's time range against the inference horizon and return it."""
     if mvr._time_range is None:
         active_start, active_end = 0, T - 1
@@ -144,13 +163,13 @@ def _validate_time_range(mvr, T):
 
 
 def _build_mvr_factor_info(
-    mvr,
-    T,
+    mvr: BaseMVR,
+    T: int,
     *,
-    log=False,
-    dtype=torch.float32,
-    device="cpu",
-):
+    log: bool = False,
+    dtype: torch.dtype = torch.float32,
+    device: Device = "cpu",
+) -> dict[str, Any]:
     """
     Precompute the per-MVR tensors, indexed by global time.
     """
@@ -160,10 +179,10 @@ def _build_mvr_factor_info(
 
     # The MVR arrays are read-only; torch.as_tensor warns on (and would share)
     # a non-writable array, so it gets a copy.
-    def to_idx(array):
+    def to_idx(array: Any) -> torch.Tensor:
         return torch.as_tensor(np.array(array), dtype=torch.long, device=device)
 
-    def to_evl(evl_array):
+    def to_evl(evl_array: Any) -> torch.Tensor:
         evl = torch.as_tensor(np.array(evl_array), dtype=dtype, device=device)
         return torch.log(evl) if log else evl
 
@@ -187,7 +206,9 @@ def _build_mvr_factor_info(
     }
 
 
-def _build_augmented_axes(K, T, mvr_infos):
+def _build_augmented_axes(
+    K: int, T: int, mvr_infos: list[dict[str, Any]]
+) -> tuple[list[list[int]], list[tuple[int, ...]], list[tuple[int, ...]]]:
     """Resolve which MVRs are enforced at each time and the shape that implies."""
     active_by_time = [
         [i for i, info in enumerate(mvr_infos) if t in info["evl_at"]] for t in range(T)
@@ -201,7 +222,15 @@ def _build_augmented_axes(K, T, mvr_infos):
     return active_by_time, dims_by_time, shapes
 
 
-def _build_static_context(constraints, K, T, *, log, dtype, device):
+def _build_static_context(
+    constraints: Iterable[BaseMVR],
+    K: int,
+    T: int,
+    *,
+    log: bool,
+    dtype: torch.dtype,
+    device: Device,
+) -> dict[str, Any]:
     """Build the parts of an inference context that do not depend on HMM parameters."""
     mvr_infos = [
         _build_mvr_factor_info(mvr, T, log=log, dtype=dtype, device=device)
@@ -220,7 +249,9 @@ def _build_static_context(constraints, K, T, *, log, dtype, device):
     }
 
 
-def _model_parts(model):
+def _model_parts(
+    model: HiddenMarkovModel | ConstrainedGraphicalModel,
+) -> tuple[HiddenMarkovModel, list[BaseMVR]]:
     """Return the HMM and the aligned MVRs of a constrained HMM.
 
     ``model`` is a ``ConstrainedGraphicalModel`` of an HMM (or a bare
@@ -236,15 +267,15 @@ def _model_parts(model):
 
 
 def _build_sumprod_ctx(
-    hmm,
-    constraints,
-    observed,
+    hmm: HMMLike,
+    constraints: list[BaseMVR],
+    observed: Sequence[Any] | dict[int, Any],
     *,
-    time_horizon=None,
-    dtype=torch.float32,
-    device="cpu",
-    static=None,
-):
+    time_horizon: int | None = None,
+    dtype: torch.dtype = torch.float32,
+    device: Device = "cpu",
+    static: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Assemble the context the log-space sum-product steps read.
 
     ``constraints`` are MVRs aligned to ``hmm`` (see ``_model_parts``).
@@ -297,7 +328,7 @@ def _build_sumprod_ctx(
     }
 
 
-def _c_strides(dims):
+def _c_strides(dims: Sequence[int]) -> list[int]:
     """
     Return the C-order strides of a shape tuple, matching ``np.unravel_index``.
     """
@@ -314,15 +345,15 @@ def _c_strides(dims):
 
 
 def _build_destination_index(
-    K,
-    mvr_infos,
-    prev_active,
-    curr_active,
-    prev_dims,
-    curr_dims,
-    t,
-    device,
-):
+    K: int,
+    mvr_infos: list[dict[str, Any]],
+    prev_active: list[int],
+    curr_active: list[int],
+    prev_dims: tuple[int, ...],
+    curr_dims: tuple[int, ...],
+    t: int,
+    device: Device,
+) -> torch.Tensor:
     """Return the flat destination index of each predecessor mediation state."""
     curr_strides = _c_strides(curr_dims)
     prev_total = math.prod(prev_dims)
@@ -362,7 +393,13 @@ def _build_destination_index(
     return dest.reshape(K, prev_total)
 
 
-def _flat_ini_index(K, mvr_infos, active, dims, device):
+def _flat_ini_index(
+    K: int,
+    mvr_infos: list[dict[str, Any]],
+    active: list[int],
+    dims: tuple[int, ...],
+    device: Device,
+) -> torch.Tensor:
     """
     Flat mediation index every MVR active at ``t = 0`` starts in, per hidden state.
     """
@@ -375,7 +412,15 @@ def _flat_ini_index(K, mvr_infos, active, dims, device):
     return flat_ini
 
 
-def _apply_closing_evl(V, t, mvr_infos, curr_active, *, log, lead=1):
+def _apply_closing_evl(
+    V: torch.Tensor,
+    t: int,
+    mvr_infos: list[dict[str, Any]],
+    curr_active: list[int],
+    *,
+    log: bool,
+    lead: int = 1,
+) -> torch.Tensor:
     """Fold in the acceptance factor of every MVR whose window closes at ``t``."""
     for pos, mvr_i in enumerate(curr_active):
         info = mvr_infos[mvr_i]
@@ -393,20 +438,20 @@ def _apply_closing_evl(V, t, mvr_infos, curr_active, *, log, lead=1):
 
 
 def _maxplus_step(
-    V_prev,
-    t,
+    V_prev: torch.Tensor,
+    t: int,
     *,
-    K,
-    mvr_infos,
-    prev_active,
-    curr_active,
-    prev_dims,
-    curr_dims,
-    log_transition_t,
-    log_emit_t,
-    dtype,
-    device,
-):
+    K: int,
+    mvr_infos: list[dict[str, Any]],
+    prev_active: list[int],
+    curr_active: list[int],
+    prev_dims: tuple[int, ...],
+    curr_dims: tuple[int, ...],
+    log_transition_t: torch.Tensor,
+    log_emit_t: torch.Tensor,
+    dtype: torch.dtype,
+    device: Device,
+) -> tuple[torch.Tensor, torch.Tensor]:
     """Advance one max-plus step, returning the values and a flat backpointer."""
     prev_total = math.prod(prev_dims)
     curr_total = math.prod(curr_dims)
@@ -474,7 +519,7 @@ def _maxplus_step(
 # In log space, which is not the usual choice here.
 
 
-def _dest_at(ctx, t):
+def _dest_at(ctx: dict[str, Any], t: int) -> torch.Tensor:
     """Destination index for the ``t-1 -> t`` transition, cached across callers."""
     cache = ctx["dest_cache"]
 
@@ -493,14 +538,14 @@ def _dest_at(ctx, t):
     return cache[t]
 
 
-def _safe_shift(values, dim, keepdim):
+def _safe_shift(values: torch.Tensor, dim: int, keepdim: bool) -> torch.Tensor:
     """Largest entry along ``dim``, with an all ``-inf`` slice reported as ``0``."""
     shift = values.amax(dim=dim, keepdim=keepdim)
 
     return torch.where(torch.isfinite(shift), shift, torch.zeros_like(shift))
 
 
-def _initial_sumprod_message(ctx):
+def _initial_sumprod_message(ctx: dict[str, Any]) -> torch.Tensor:
     """Batched ``(1, K, M_0)`` log-weights at ``t = 0``, with every factor from that time."""
     K = ctx["K"]
     device = ctx["device"]
@@ -527,7 +572,7 @@ def _initial_sumprod_message(ctx):
     ).reshape(1, K, total_0)
 
 
-def _sum_step(ctx, log_P, t):
+def _sum_step(ctx: dict[str, Any], log_P: torch.Tensor, t: int) -> torch.Tensor:
     """Advance a batch of augmented log-weights one step, summing over predecessors."""
     K = ctx["K"]
     B = log_P.shape[0]
@@ -568,7 +613,9 @@ def _sum_step(ctx, log_P, t):
     ).reshape(flat)
 
 
-def _sum_step_backward(ctx, log_beta, t):
+def _sum_step_backward(
+    ctx: dict[str, Any], log_beta: torch.Tensor, t: int
+) -> tuple[torch.Tensor, torch.Tensor]:
     """Pull a message from ``t`` to ``t - 1``, also returning it ``evl``-applied at ``t``."""
     K = ctx["K"]
     curr_dims = ctx["dims_by_time"][t]
@@ -597,7 +644,7 @@ def _sum_step_backward(ctx, log_beta, t):
     return log_beta_prev, log_beta_tilde
 
 
-def _forward_messages(ctx):
+def _forward_messages(ctx: dict[str, Any]) -> tuple[list[torch.Tensor], torch.Tensor]:
     """Log-space forward recursion: every message, plus the accumulated shift."""
     log_P = _initial_sumprod_message(ctx)
 
@@ -628,21 +675,21 @@ def _forward_messages(ctx):
 
 
 def _decode_dynamic_augmented_path(
-    augmented_index_path,
-    active_by_time,
-    mvr_infos,
-    times=None,
-):
+    augmented_index_path: Sequence[Sequence[int]],
+    active_by_time: list[list[int]],
+    mvr_infos: list[dict[str, Any]],
+    times: Iterable[int] | None = None,
+) -> list[dict[str, Any]]:
     """Decode augmented index tuples into per-time dictionaries."""
     if times is None:
         times = range(len(augmented_index_path))
 
-    decoded = []
+    decoded: list[dict[str, Any]] = []
 
     for t, aug_idx in zip(times, augmented_index_path):
         active = active_by_time[t]
 
-        entry = {
+        entry: dict[str, Any] = {
             "time": t,
             "hidden_index": int(aug_idx[0]),
             "mvr_indices": {},

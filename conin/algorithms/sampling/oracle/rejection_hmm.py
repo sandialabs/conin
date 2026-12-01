@@ -1,12 +1,23 @@
 """Rejection sampling of feasible hidden-state sequences."""
 
+from typing import Any
+
+from conin.constrained_models import ConstrainedGraphicalModel
+
 from conin.graphical_models import HiddenMarkovModel
 from conin.algorithms.sampling.unconstrained import generate_hidden
 from conin.algorithms.sampling.unconstrained.hmm import _hidden_indices
 from conin.util import as_rng
+from conin.util.misc import RngLike
 
 
-def rejection_sample_hidden(hmm, time_steps, *, max_failures=1000, rng=None):
+def rejection_sample_hidden(
+    hmm: HiddenMarkovModel | ConstrainedGraphicalModel,
+    time_steps: int,
+    *,
+    max_failures: int = 1000,
+    rng: RngLike = None,
+) -> list[Any]:
     """Sample a hidden-state sequence that satisfies the oracle and smoek constraints.
 
     Sequences are drawn from the unconstrained HMM until one is feasible.

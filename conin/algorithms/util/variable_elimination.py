@@ -24,13 +24,28 @@ order.
 
 import heapq
 import math
+from collections.abc import Iterable, Mapping, Sequence
+from typing import Any, cast
 
 import numpy as np
+from numpy.typing import NDArray
 
 from conin.exceptions import InvalidInputError
+from conin.graphical_models import DiscreteFactor
+
+#: ``(nodes, array of log values with one axis per node)``.
+Table = tuple[tuple[Any, ...], NDArray[np.float64]]
+#: ``(node, other nodes, argmax array over the other nodes)``.
+Argmax = tuple[Any, tuple[Any, ...], NDArray[np.intp]]
 
 
-def max_product(factors, states, *, variables=None, evidence=None):
+def max_product(
+    factors: Iterable[DiscreteFactor],
+    states: Mapping[Any, Sequence[Any]],
+    *,
+    variables: Iterable[Any] | None = None,
+    evidence: Mapping[Any, Any] | None = None,
+) -> tuple[float, dict[Any, Any]]:
     """The maximum log weight over ``variables``, the others summed out.
 
     Parameters
@@ -77,13 +92,18 @@ def max_product(factors, states, *, variables=None, evidence=None):
 
     # Trace back: each variable's argmax depends on the variables eliminated
     # after it.
-    chosen = {}
+    chosen: dict[Any, int] = {}
     for node, others, argmax in reversed(argmaxes):
         chosen[node] = int(argmax[tuple(chosen[other] for other in others)])
     return value, {node: states[node][chosen[node]] for node in variables}
 
 
-def log_weight(factors, states, *, evidence=None):
+def log_weight(
+    factors: Iterable[DiscreteFactor],
+    states: Mapping[Any, Sequence[Any]],
+    *,
+    evidence: Mapping[Any, Any] | None = None,
+) -> float:
     """``log`` of the sum of the weights of the assignments that agree with ``evidence``.
 
     Parameters are as for :func:`max_product`.  Without evidence this is the
@@ -103,7 +123,9 @@ def log_weight(factors, states, *, evidence=None):
 # ---------------------------------------------------------------------
 
 
-def _evidence_index(states, evidence):
+def _evidence_index(
+    states: Mapping[Any, Sequence[Any]], evidence: Mapping[Any, Any]
+) -> dict[Any, int]:
     """``{node: index of its state}`` for the evidence."""
     index = {}
     for node, state in evidence.items():
@@ -119,7 +141,11 @@ def _evidence_index(states, evidence):
     return index
 
 
-def _check_variables(states, variables, evidence):
+def _check_variables(
+    states: Mapping[Any, Sequence[Any]],
+    variables: list[Any],
+    evidence: Mapping[Any, Any],
+) -> None:
     for node in variables:
         if node not in states:
             raise InvalidInputError(f"Unknown query variable {node!r}")
@@ -129,7 +155,12 @@ def _check_variables(states, variables, evidence):
             )
 
 
-def _tables(factors, states, index, eliminated):
+def _tables(
+    factors: Iterable[DiscreteFactor],
+    states: Mapping[Any, Sequence[Any]],
+    index: Mapping[Any, int],
+    eliminated: list[Any],
+) -> list[Table]:
     """The log tables of ``factors`` with the evidence ``index`` fixed.
 
     A node in ``eliminated`` that no factor covers gets a table of zeros (a
@@ -143,13 +174,14 @@ def _tables(factors, states, index, eliminated):
     return tables
 
 
-def _log_table(factor, states):
+def _log_table(factor: DiscreteFactor, states: Mapping[Any, Sequence[Any]]) -> Table:
     nodes = tuple(factor.nodes)
     positions = [{state: i for i, state in enumerate(states[node])} for node in nodes]
     values = np.full(
         tuple(len(states[node]) for node in nodes), float(factor.default_value)
     )
-    for key, value in factor.values.items():
+    # The factors have dict values (see the module docstring).
+    for key, value in cast(dict, factor.values).items():
         if len(nodes) == 1:
             key = (key,)
         values[tuple(pos[state] for pos, state in zip(positions, key))] = value
@@ -157,7 +189,7 @@ def _log_table(factor, states):
         return nodes, np.log(values)
 
 
-def _reduce(table, index):
+def _reduce(table: Table, index: Mapping[Any, int]) -> Table:
     """Fix the evidence nodes of ``table`` to their states."""
     nodes, values = table
     if not any(node in index for node in nodes):
@@ -166,13 +198,13 @@ def _reduce(table, index):
     return tuple(node for node in nodes if node not in index), values[key]
 
 
-def _product(tables):
+def _product(tables: list[Table]) -> Table:
     """The product (sum of log values) of ``tables``, over the union of their nodes."""
-    nodes = []
+    nodes: list[Any] = []
     for table_nodes, _ in tables:
         nodes.extend(node for node in table_nodes if node not in nodes)
     position = {node: i for i, node in enumerate(nodes)}
-    total = 0.0
+    total: Any = 0.0
     for table_nodes, values in tables:
         order = sorted(range(len(table_nodes)), key=lambda i: position[table_nodes[i]])
         shape = [1] * len(nodes)
@@ -182,7 +214,7 @@ def _product(tables):
     return tuple(nodes), total
 
 
-def _logsumexp(values, axis):
+def _logsumexp(values: NDArray[np.float64], axis: int) -> NDArray[np.float64]:
     peak = np.max(values, axis=axis, keepdims=True)
     peak = np.where(np.isfinite(peak), peak, 0.0)
     with np.errstate(divide="ignore"):
@@ -190,7 +222,9 @@ def _logsumexp(values, axis):
     return total + np.squeeze(peak, axis=axis)
 
 
-def _eliminate(tables, nodes, *, maximise):
+def _eliminate(
+    tables: list[Table], nodes: list[Any], *, maximise: bool
+) -> tuple[list[Table], list[Argmax]]:
     """Sum out (or maximise over) ``nodes``, in a greedy order.
 
     The next node is the one whose elimination creates the smallest table
@@ -202,24 +236,24 @@ def _eliminate(tables, nodes, *, maximise):
     ``(node, other nodes, argmax array over the other nodes)`` in
     elimination order.
     """
-    tables = dict(enumerate(tables))
-    touching = {}
-    for key, (table_nodes, _) in tables.items():
+    by_key = dict(enumerate(tables))
+    touching: dict[Any, set[int]] = {}
+    for key, (table_nodes, _) in by_key.items():
         for node in table_nodes:
             touching.setdefault(node, set()).add(key)
     rank = {node: i for i, node in enumerate(nodes)}
-    size = {node: _elimination_size(tables, touching, node) for node in nodes}
+    size = {node: _elimination_size(by_key, touching, node) for node in nodes}
     heap = [(size[node], rank[node], node) for node in nodes]
     heapq.heapify(heap)
-    next_key = len(tables)
-    argmaxes = []
+    next_key = len(by_key)
+    argmaxes: list[Argmax] = []
     while heap:
         node_size, _, node = heapq.heappop(heap)
         if node not in size or size[node] != node_size:
             continue  # eliminated, or a stale size
         del size[node]
         removed = touching.pop(node)
-        product_nodes, values = _product([tables.pop(key) for key in sorted(removed)])
+        product_nodes, values = _product([by_key.pop(key) for key in sorted(removed)])
         for other in product_nodes:
             if other != node:
                 touching[other] -= removed
@@ -230,19 +264,21 @@ def _eliminate(tables, nodes, *, maximise):
             values = np.max(values, axis=axis)
         else:
             values = _logsumexp(values, axis=axis)
-        tables[next_key] = (others, values)
+        by_key[next_key] = (others, values)
         for other in others:
             touching[other].add(next_key)
             if other in size:
-                size[other] = _elimination_size(tables, touching, other)
+                size[other] = _elimination_size(by_key, touching, other)
                 heapq.heappush(heap, (size[other], rank[other], other))
         next_key += 1
-    return list(tables.values()), argmaxes
+    return list(by_key.values()), argmaxes
 
 
-def _elimination_size(tables, touching, node):
+def _elimination_size(
+    tables: Mapping[int, Table], touching: Mapping[Any, set[int]], node: Any
+) -> int:
     """The size of the table that eliminating ``node`` creates."""
-    sizes = {}
+    sizes: dict[Any, int] = {}
     for key in touching.get(node, ()):
         table_nodes, values = tables[key]
         sizes.update(zip(table_nodes, values.shape))
@@ -250,6 +286,6 @@ def _elimination_size(tables, touching, node):
     return math.prod(sizes.values())
 
 
-def _total(tables):
+def _total(tables: list[Table]) -> float:
     """The sum of the remaining tables, which have no nodes left."""
     return float(sum(float(values) for _, values in tables))

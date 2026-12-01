@@ -6,13 +6,21 @@ operating system), a seed, or a :class:`numpy.random.Generator` (see
 continue its stream.
 """
 
+from collections.abc import Sequence
+from typing import Any
+
+import numpy as np
+
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.graphical_models import HiddenMarkovModel
 from conin.exceptions import InvalidInputError
 from conin.util import Util, as_rng
+from conin.util.misc import RngLike
 
 
-def _arrays(hmm):
+def _arrays(
+    hmm: HiddenMarkovModel | ConstrainedGraphicalModel,
+) -> tuple[Any, list[float], list[list[float]], list[list[float]]]:
     """Return ``(repn, start, transition, emission)``: the ``"matvec"`` and its arrays as lists."""
     cmodel = ConstrainedGraphicalModel.ensure(hmm, HiddenMarkovModel)
     # Raises InvalidInputError if the model has constraints (no "matvec"
@@ -26,7 +34,12 @@ def _arrays(hmm):
     )
 
 
-def _hidden_indices(start, transition, time_steps, rng):
+def _hidden_indices(
+    start: Sequence[float],
+    transition: Sequence[Sequence[float]],
+    time_steps: int,
+    rng: np.random.Generator,
+) -> list[int]:
     """Sample ``time_steps`` hidden-state indices (none for ``time_steps == 0``)."""
     if time_steps < 0:
         raise InvalidInputError(f"time_steps must be non-negative, got {time_steps}")
@@ -38,12 +51,19 @@ def _hidden_indices(start, transition, time_steps, rng):
     return hidden
 
 
-def _observed_indices(emission, hidden, rng):
+def _observed_indices(
+    emission: Sequence[Sequence[float]], hidden: list[int], rng: np.random.Generator
+) -> list[int]:
     """Sample one observed-state index per hidden-state index."""
     return [Util.sample_from_vec(emission[h], rng) for h in hidden]
 
 
-def generate_hidden(hmm, time_steps, *, rng=None):
+def generate_hidden(
+    hmm: HiddenMarkovModel | ConstrainedGraphicalModel,
+    time_steps: int,
+    *,
+    rng: RngLike = None,
+) -> list[Any]:
     """Sample a sequence of hidden-state labels.
 
     Parameters
@@ -74,7 +94,13 @@ def generate_hidden(hmm, time_steps, *, rng=None):
     return [h2e[h] for h in hidden]
 
 
-def generate_hidden_until_state(hmm, h, *, max_steps=10_000, rng=None):
+def generate_hidden_until_state(
+    hmm: HiddenMarkovModel | ConstrainedGraphicalModel,
+    h: Any,
+    *,
+    max_steps: int = 10_000,
+    rng: RngLike = None,
+) -> list[Any]:
     """Sample hidden-state labels until a target state is reached.
 
     Parameters
@@ -121,7 +147,12 @@ def generate_hidden_until_state(hmm, h, *, max_steps=10_000, rng=None):
     return [h2e[i] for i in hidden]
 
 
-def generate_observed_from_hidden(hmm, hidden, *, rng=None):
+def generate_observed_from_hidden(
+    hmm: HiddenMarkovModel | ConstrainedGraphicalModel,
+    hidden: Sequence[Any],
+    *,
+    rng: RngLike = None,
+) -> list[Any]:
     """Sample observed-state labels given hidden-state labels.
 
     Parameters
@@ -146,7 +177,12 @@ def generate_observed_from_hidden(hmm, hidden, *, rng=None):
     return [o2e[o] for o in observed]
 
 
-def generate_observed(hmm, time_steps, *, rng=None):
+def generate_observed(
+    hmm: HiddenMarkovModel | ConstrainedGraphicalModel,
+    time_steps: int,
+    *,
+    rng: RngLike = None,
+) -> list[Any]:
     """Sample a hidden-state sequence and return its observed-state labels.
 
     Parameters

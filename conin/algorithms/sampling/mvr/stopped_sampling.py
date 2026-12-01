@@ -4,29 +4,31 @@ distribution of a designated target MVR, then draws the hidden-state prefix runn
 up to that time.
 """
 
-from __future__ import annotations
-
+from collections.abc import Sequence
+from typing import Any, Literal, TypeVar, overload
 
 import torch
 
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.graphical_models import HiddenMarkovModel
-from conin.constraints.mvr import mvr_sattime
+from conin.constraints.mvr import BaseMVR, mvr_sattime
 from conin.exceptions import InvalidInputError
 
-from conin.algorithms.util.mvr_kernels import NEG_INF, _model_parts
+from conin.algorithms.util.mvr_kernels import NEG_INF, Device, _model_parts
 from conin.algorithms.other_queries.mvr.sat_time import (
     _resolve_target,
     mvr_satisfaction_time,
 )
 from .ffbs import _draw, _positive_int, mvr_sample
 
+M = TypeVar("M", bound=BaseMVR)
+
 # ======================================================================
 # Stopped sampling
 # ======================================================================
 
 
-def _with_time_range(mvr, time_range):
+def _with_time_range(mvr: M, time_range: Sequence[int] | None) -> M:
     """Return a shallow copy of ``mvr`` with another time range; ``mvr`` is unchanged.
 
     Unlike ``mvr_timerange``, this neither rebuilds nor
@@ -36,19 +38,51 @@ def _with_time_range(mvr, time_range):
     return mvr._replace(_time_range=None if time_range is None else list(time_range))
 
 
+@overload
 def mvr_stopped_sample(
-    model,
-    observed,
+    model: HiddenMarkovModel | ConstrainedGraphicalModel,
+    observed: Sequence[Any] | dict[int, Any],
     *,
-    target,
-    num_samples=1,
-    min_length=None,
-    time_horizon=None,
-    dtype=torch.float64,
-    device="cpu",
-    generator=None,
-    return_times=False,
-):
+    target: int | str,
+    num_samples: int = ...,
+    min_length: int | None = ...,
+    time_horizon: int | None = ...,
+    dtype: torch.dtype = ...,
+    device: Device = ...,
+    generator: torch.Generator | None = ...,
+    return_times: Literal[False] = ...,
+) -> list[list[Any]]: ...
+
+
+@overload
+def mvr_stopped_sample(
+    model: HiddenMarkovModel | ConstrainedGraphicalModel,
+    observed: Sequence[Any] | dict[int, Any],
+    *,
+    target: int | str,
+    num_samples: int = ...,
+    min_length: int | None = ...,
+    time_horizon: int | None = ...,
+    dtype: torch.dtype = ...,
+    device: Device = ...,
+    generator: torch.Generator | None = ...,
+    return_times: Literal[True],
+) -> tuple[list[list[Any]], torch.Tensor]: ...
+
+
+def mvr_stopped_sample(
+    model: HiddenMarkovModel | ConstrainedGraphicalModel,
+    observed: Sequence[Any] | dict[int, Any],
+    *,
+    target: int | str,
+    num_samples: int = 1,
+    min_length: int | None = None,
+    time_horizon: int | None = None,
+    dtype: torch.dtype = torch.float64,
+    device: Device = "cpu",
+    generator: torch.Generator | None = None,
+    return_times: bool = False,
+) -> list[list[Any]] | tuple[list[list[Any]], torch.Tensor]:
     """Sample hidden-state prefixes that stop when a target MVR is first satisfied.
 
     Draws the satisfaction time ``tau`` of the ``target`` from its posterior distribution
@@ -146,8 +180,8 @@ def mvr_stopped_sample(
     drawn = _draw(log_weights, num_samples, generator)
     sampled_times = torch.as_tensor(times, device=drawn.device)[drawn]
 
-    paths = [None] * num_samples
-    rows_by_time = {}
+    paths: list[Any] = [None] * num_samples
+    rows_by_time: dict[int, list[int]] = {}
 
     for row, tau in enumerate(sampled_times.tolist()):
         rows_by_time.setdefault(tau, []).append(row)
