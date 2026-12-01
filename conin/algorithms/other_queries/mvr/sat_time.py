@@ -4,18 +4,22 @@ over the time at which a designated target MVR **first** accepts, conditioned on
 observations and on every other constraint being satisfied.
 """
 
-from __future__ import annotations
-
 import math
+from collections.abc import Sequence
+from typing import Any, Literal, overload
 
 import numpy as np
 import torch
 
+from conin.constrained_models import ConstrainedGraphicalModel
+from conin.constraints.mvr import BaseMVR
 from conin.exceptions import InvalidInputError
+from conin.graphical_models import HiddenMarkovModel
 
 from conin.algorithms.util.mvr_kernels import (
     ACCUM_DTYPE,
     NEG_INF,
+    Device,
     _build_static_context,
     _build_sumprod_ctx,
     _initial_sumprod_message,
@@ -33,7 +37,7 @@ _STATIC_KEYS = ("mvr_infos", "active_by_time", "dims_by_time", "shapes", "dest_c
 # ======================================================================
 
 
-def _resolve_target(constraints, target):
+def _resolve_target(constraints: list[BaseMVR], target: int | str | None) -> int:
     """Resolve an index, an MVR name or ``None`` into an index into ``constraints``.
 
     ``None`` means the only constraint.
@@ -77,7 +81,7 @@ def _resolve_target(constraints, target):
     )
 
 
-def _reduced_ctx(ctx, target):
+def _reduced_ctx(ctx: dict[str, Any], target: int) -> dict[str, Any]:
     """Rebase a context onto every constraint but the target, for the backward pass."""
     others = [mvr for i, mvr in enumerate(ctx["constraints"]) if i != target]
 
@@ -93,7 +97,7 @@ def _reduced_ctx(ctx, target):
     return {**ctx, "constraints": others, **{k: static[k] for k in _STATIC_KEYS}}
 
 
-def _detach_target(ctx, target):
+def _detach_target(ctx: dict[str, Any], target: int) -> tuple[int, int]:
     """Detach the target from ``_apply_closing_evl``; returns its window."""
     infos = list(ctx["mvr_infos"])
     info = infos[target]
@@ -104,7 +108,9 @@ def _detach_target(ctx, target):
     return info["a"], info["b"]
 
 
-def _split_on_target(ctx, log_P, t, target):
+def _split_on_target(
+    ctx: dict[str, Any], log_P: torch.Tensor, t: int, target: int
+) -> tuple[torch.Tensor, torch.Tensor]:
     """Split a forward message into ``(accepting at t, not accepting at t)``."""
     dims = ctx["dims_by_time"][t]
     pos = ctx["active_by_time"][t].index(target)
@@ -128,12 +134,14 @@ def _split_on_target(ctx, log_P, t, target):
     )
 
 
-def _hit_messages(ctx, target, a, b):
+def _hit_messages(
+    ctx: dict[str, Any], target: int, a: int, b: int
+) -> dict[int, tuple[torch.Tensor, torch.Tensor]]:
     """Not-yet-accepted forward messages, as ``{t: (accepting branch, shift)}``."""
     log_P = _initial_sumprod_message(ctx)
     log_norm = torch.zeros((), dtype=ACCUM_DTYPE, device=ctx["device"])
 
-    hits = {}
+    hits: dict[int, tuple[torch.Tensor, torch.Tensor]] = {}
 
     for t in range(b + 1):
         if t:
@@ -155,7 +163,14 @@ def _hit_messages(ctx, target, a, b):
     return hits
 
 
-def _satisfaction_weights(ctx, bctx, target, a, b, hits):
+def _satisfaction_weights(
+    ctx: dict[str, Any],
+    bctx: dict[str, Any],
+    target: int,
+    a: int,
+    b: int,
+    hits: dict[int, tuple[torch.Tensor, torch.Tensor]],
+) -> torch.Tensor:
     """Log weight of the target first accepting at each time in ``[a, b]``."""
     K, T = ctx["K"], ctx["T"]
 
@@ -206,16 +221,42 @@ def _satisfaction_weights(ctx, bctx, target, a, b, hits):
 # ======================================================================
 
 
+@overload
 def mvr_satisfaction_time(
-    model,
-    observed,
+    model: HiddenMarkovModel | ConstrainedGraphicalModel,
+    observed: Sequence[Any] | dict[int, Any],
     *,
-    target=None,
-    time_horizon=None,
-    dtype=torch.float64,
-    device="cpu",
-    return_log_weights=False,
-):
+    target: int | str | None = ...,
+    time_horizon: int | None = ...,
+    dtype: torch.dtype = ...,
+    device: Device = ...,
+    return_log_weights: Literal[False] = ...,
+) -> tuple[list[int], torch.Tensor]: ...
+
+
+@overload
+def mvr_satisfaction_time(
+    model: HiddenMarkovModel | ConstrainedGraphicalModel,
+    observed: Sequence[Any] | dict[int, Any],
+    *,
+    target: int | str | None = ...,
+    time_horizon: int | None = ...,
+    dtype: torch.dtype = ...,
+    device: Device = ...,
+    return_log_weights: Literal[True],
+) -> tuple[list[int], torch.Tensor, torch.Tensor]: ...
+
+
+def mvr_satisfaction_time(
+    model: HiddenMarkovModel | ConstrainedGraphicalModel,
+    observed: Sequence[Any] | dict[int, Any],
+    *,
+    target: int | str | None = None,
+    time_horizon: int | None = None,
+    dtype: torch.dtype = torch.float64,
+    device: Device = "cpu",
+    return_log_weights: bool = False,
+) -> tuple[list[int], torch.Tensor] | tuple[list[int], torch.Tensor, torch.Tensor]:
     """First satisfaction time distribution for a target MVR.
 
     Over the target's window ``[a, b]`` -- its ``time_range``, defaulting to the

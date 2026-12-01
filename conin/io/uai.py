@@ -3,24 +3,31 @@ import re
 import itertools
 import pprint
 from collections import defaultdict
+from collections.abc import Iterator
+from typing import Any, cast
 
 from conin.exceptions import InvalidInputError, ModelFileError
 from conin.graphical_models import DiscreteFactor, DiscreteMarkovNetwork
 from conin.graphical_models import DiscreteCPD, DiscreteBayesianNetwork
-from conin.graphical_models import DynamicDiscreteBayesianNetwork
+from conin.graphical_models import DynamicDiscreteBayesianNetwork, GraphicalModel
 
 from .text import read_text
 
 lineno = 0
 
 
-def get_lines(filename, string):
+def get_lines(
+    filename: str | os.PathLike[str] | None, string: str | None
+) -> Iterator[str]:
     if filename:
         string = read_text(filename, missing="Cannot read missing UAI file")
-    yield from string.split("\n")
+    # TODO: with neither filename nor string, this raises AttributeError.
+    yield from string.split("\n")  # type: ignore[union-attr]
 
 
-def tokenize(filename, string):
+def tokenize(
+    filename: str | os.PathLike[str] | None, string: str | None
+) -> Iterator[str]:
     global lineno
     lineno = -1
 
@@ -36,13 +43,13 @@ def tokenize(filename, string):
 class _Tokens:
     """The UAI tokens; running out raises ``ModelFileError`` (a truncated file)."""
 
-    def __init__(self, tokens):
+    def __init__(self, tokens: Iterator[str]) -> None:
         self._tokens = tokens
 
-    def __iter__(self):
+    def __iter__(self) -> "_Tokens":
         return self
 
-    def __next__(self):
+    def __next__(self) -> str:
         try:
             return next(self._tokens)
         except StopIteration:
@@ -51,7 +58,11 @@ class _Tokens:
             ) from None
 
 
-def load_uai(filename=None, string=None, verbose=False):
+def load_uai(
+    filename: str | os.PathLike[str] | None = None,
+    string: str | None = None,
+    verbose: bool = False,
+) -> DiscreteBayesianNetwork | DiscreteMarkovNetwork:
     """Load a CONIN model from a UAI file or string.
 
     Parameters
@@ -88,7 +99,9 @@ def load_uai(filename=None, string=None, verbose=False):
         raise ModelFileError(f"Invalid UAI data: {e}") from e
 
 
-def _load_uai(filename, string, verbose):
+def _load_uai(
+    filename: str | os.PathLike[str] | None, string: str | None, verbose: bool
+) -> DiscreteBayesianNetwork | DiscreteMarkovNetwork:
     global lineno
     lineno = -1
 
@@ -125,7 +138,7 @@ def _load_uai(filename, string, verbose):
         fun.append([int(next(tokens)) for i in range(n)])
 
     # Parse factor/cpd values
-    factors = []
+    factors: list[Any] = []  # CPDs or factors
     for f in fun:
         n = int(next(tokens))
         N = 1
@@ -137,6 +150,8 @@ def _load_uai(filename, string, verbose):
                 f"but expected {N} from function definition"
             )
 
+        map_values: dict[Any, Any]
+        values: list[float] | dict[Any, float]
         if is_bayes:
             if verbose:  # pragma:nocover
                 print("")
@@ -158,9 +173,9 @@ def _load_uai(filename, string, verbose):
 
                 indices = list(itertools.product(*vlist))
                 map_values = {index: dict() for index in indices}
-                for index in indices:
+                for key in indices:
                     for i in range(vcard[f[-1]]):
-                        map_values[index][i] = float(next(tokens))
+                        map_values[key][i] = float(next(tokens))
 
                 parents = [vname[v] for v in f[:-1]]
 
@@ -201,7 +216,9 @@ def _load_uai(filename, string, verbose):
         raise ModelFileError(f"Invalid UAI model: {e}") from e
 
 
-def save_uai(pgm, name, quiet=True):
+def save_uai(
+    pgm: GraphicalModel, name: str | os.PathLike[str], quiet: bool = True
+) -> None:
     """Serialize a CONIN model in UAI format.
 
     Parameters
@@ -234,7 +251,7 @@ def save_uai(pgm, name, quiet=True):
         f.write(text)
 
 
-def _uai_variable_order(nodes):
+def _uai_variable_order(nodes: list[Any]) -> list[Any]:
     """The order in which :func:`save_uai` numbers the variables.
 
     If the nodes are ``var0`` ... ``var{n-1}``, the names :func:`load_uai`
@@ -249,7 +266,7 @@ def _uai_variable_order(nodes):
     return list(nodes)
 
 
-def _uai_text(pgm, keep_loaded_numbers=False):
+def _uai_text(pgm: GraphicalModel, keep_loaded_numbers: bool = False) -> str:
     """Return the UAI text of ``pgm``.
 
     Variables are numbered in ``pgm.nodes`` order (which the toulbar2
@@ -286,10 +303,10 @@ def _uai_text(pgm, keep_loaded_numbers=False):
     sizes = [str(len(pgm.states[n])) for n in nodes]
 
     # get factors
-    if case == "BAYES":
-        factors = [cpd.to_factor() for cpd in pgm.cpds]
-    elif case == "MARKOV":
+    if isinstance(pgm, DiscreteMarkovNetwork):
         factors = pgm.factors
+    else:
+        factors = [cpd.to_factor() for cpd in pgm.cpds]
 
     # get function table preamble and values for each vactor
     tables = []
@@ -307,7 +324,9 @@ def _uai_text(pgm, keep_loaded_numbers=False):
                 state = assignment[0][1]
             else:
                 state = tuple([t[1] for t in assignment])
-            table_values.append(str(factor.values.get(state, factor.default_value)))
+            # The model's factors and CPDs are normalized: their values are dicts.
+            values = cast(dict, factor.values)
+            table_values.append(str(values.get(state, factor.default_value)))
 
         tables += [(table_preamble, table_values)]
 

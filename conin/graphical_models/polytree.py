@@ -1,8 +1,10 @@
 from collections import deque
+from typing import Any
+
 from conin.graphical_models.bayesian_network import DiscreteBayesianNetwork
 
 
-def is_polytree(pgm):
+def is_polytree(pgm: DiscreteBayesianNetwork) -> bool:
     """
     Takes in a conin BN model and returns whether it is a polytree.
     If a BN is a polytree, then belief propogation is an exact algorithm.
@@ -20,7 +22,7 @@ def is_polytree(pgm):
         )
 
     nodes = set(pgm.nodes)
-    nbrs = {node: set() for node in nodes}
+    nbrs: dict[Any, set[Any]] = {node: set() for node in nodes}
 
     for cpd in pgm.cpds:
         if cpd.parents:
@@ -31,13 +33,13 @@ def is_polytree(pgm):
     return _is_polytree(nodes, nbrs)
 
 
-def _is_polytree(nodes, nbrs):
+def _is_polytree(nodes: set[Any], nbrs: dict[Any, set[Any]]) -> bool:
     """
     This is the core logic for is_polytree, which is shared with other PGM functions.
     """
 
-    visited = set()
-    queue = deque()
+    visited: set[Any] = set()
+    queue: deque[Any] = deque()
 
     while True:
         if len(queue) == 0:

@@ -1,3 +1,6 @@
+from collections.abc import Iterator
+from typing import Any
+
 from munch import Munch
 import pyomo.environ as pyo
 
@@ -20,7 +23,7 @@ from conin.util import MPESolution
 #
 
 
-def simple0_DDBN(debug=False):
+def simple0_DDBN(debug: bool = False) -> Munch:
     t = TimeIndex()
     z_start_cpd = DiscreteCPD(node=("Z", 0), values=[0.5, 0.5])
     z_trans_cpd = DiscreteCPD(
@@ -44,7 +47,7 @@ def simple0_DDBN(debug=False):
 #
 
 
-def simple1_DDBN(debug=False):
+def simple1_DDBN(debug: bool = False) -> Munch:
     t = TimeIndex()
 
     cpd_start_A = DiscreteCPD(node=("A", 0), values=[0.9, 0.1])
@@ -82,11 +85,11 @@ def simple1_DDBN(debug=False):
     )
 
 
-def simple1_DDBN_constrained_pyomo(debug=False):
+def simple1_DDBN_constrained_pyomo(debug: bool = False) -> Munch:
     pgm = simple1_DDBN(debug=debug).pgm
 
     @pyomo_constraint_fn()
-    def constraints(model):
+    def constraints(model: Any) -> None:
         model.c = pyo.ConstraintList()
         model.c.add(model.V("A", 0, 0) == model.V("A", 1, 0))
         model.c.add(model.V("B", 0, 0) == model.V("B", 1, 0))
@@ -106,11 +109,11 @@ def simple1_DDBN_constrained_pyomo(debug=False):
     )
 
 
-def simple1_DDBN_constrained_smoek(debug=False):
+def simple1_DDBN_constrained_smoek(debug: bool = False) -> Munch:
     pgm = simple1_DDBN(debug=debug).pgm
 
     @smoek_constraint_fn()
-    def constraints(model):
+    def constraints(model: Any) -> Any:
         return [
             model.V("A", 0, 0) == model.V("A", 1, 0),
             model.V("B", 0, 0) == model.V("B", 1, 0),
@@ -131,16 +134,16 @@ def simple1_DDBN_constrained_smoek(debug=False):
     )
 
 
-def simple1_DDBN_constrained_oracle(debug=False):
+def simple1_DDBN_constrained_oracle(debug: bool = False) -> Munch:
     pgm = simple1_DDBN(debug=debug).pgm
 
-    def nodes(data):
+    def nodes(data: Any) -> Iterator[Any]:
         for t in data.T:
             yield ("A", t)
             yield ("B", t)
 
     @oracle_constraint_fn(nodes=nodes)
-    def constraints(states):
+    def constraints(states: Any) -> bool:
         return states["A", 0] == states["A", 1] and states["B", 0] == states["B", 1]
 
     return Munch(
@@ -158,11 +161,11 @@ def simple1_DDBN_constrained_oracle(debug=False):
     )
 
 
-def simple1_DDBN_constrained_toulbar2(debug=False):
+def simple1_DDBN_constrained_toulbar2(debug: bool = False) -> Munch:
     pgm = simple1_DDBN(debug=debug).pgm
 
     @toulbar2_constraint_fn()
-    def constraints(M):
+    def constraints(M: Any) -> None:
         M.AddGeneralizedLinearConstraint(
             [M.V("A", 0, 0), M.V("A", 1, 0, coef=-1)], "==", 0
         )
@@ -213,7 +216,7 @@ q_weather_A = {
 }
 
 
-def weather(debug=False):
+def weather(debug: bool = False) -> Munch:
     """
     A DDBN example: a 2-TBN of the weather.
 
@@ -358,11 +361,11 @@ q_weather_A_constrained = {
 }
 
 
-def weather_constrained_pyomo(debug=False):
+def weather_constrained_pyomo(debug: bool = False) -> Munch:
     pgm = weather(debug).pgm
 
     @pyomo_constraint_fn()
-    def constraints(model, data):
+    def constraints(model: Any, data: Any) -> None:
         """2 rainy days"""
         model.c = pyo.Constraint(
             expr=sum(model.V("W", t, "Rainy") for t in data.T) == 2
@@ -374,11 +377,11 @@ def weather_constrained_pyomo(debug=False):
     )
 
 
-def weather_constrained_smoek(debug=False):
+def weather_constrained_smoek(debug: bool = False) -> Munch:
     pgm = weather(debug).pgm
 
     @smoek_constraint_fn()
-    def constraints(model, data):
+    def constraints(model: Any, data: Any) -> Any:
         """2 rainy days"""
         return sum(model.V("W", t, "Rainy") for t in data.T) == 2
 
@@ -388,15 +391,15 @@ def weather_constrained_smoek(debug=False):
     )
 
 
-def weather_constrained_oracle(debug=False):
+def weather_constrained_oracle(debug: bool = False) -> Munch:
     pgm = weather(debug).pgm
 
-    def nodes(data):
+    def nodes(data: Any) -> Iterator[Any]:
         for t in data.T:
             yield ("W", t)
 
     @oracle_constraint_fn(nodes=nodes)
-    def constraints(states, data):
+    def constraints(states: Any, data: Any) -> bool:
         """2 rainy days"""
         num = sum(states["W", t] == "Rainy" for t in data.T)
         if num == 2:
@@ -409,11 +412,11 @@ def weather_constrained_oracle(debug=False):
     )
 
 
-def weather_constrained_toulbar2(debug=False):
+def weather_constrained_toulbar2(debug: bool = False) -> Munch:
     pgm = weather(debug).pgm
 
     @toulbar2_constraint_fn()
-    def constraints(M, data):
+    def constraints(M: Any, data: Any) -> None:
         """2 rainy days"""
         M.AddGeneralizedLinearConstraint(
             [M.V("W", t, "Rainy") for t in data.T], "==", 2

@@ -1,7 +1,11 @@
 """The ``"pyomo"`` representation of a (constrained) Markov network."""
 
+from collections.abc import Iterable
+from typing import Any
+
+from conin.constraints.base import Constraint
 from conin.graphical_models import DiscreteMarkovNetwork
-from conin.representations.base import register_representation
+from conin.representations.base import ConstrainedModel, register_representation
 
 from .factor_repn import factor_representation_of_mn
 
@@ -15,7 +19,12 @@ class PyomoMNRepresentation(PyomoFactorRepresentation):
     """
 
 
-def build_pyomo_mn_representation(mn, constraints=(), *, data=None):
+def build_pyomo_mn_representation(
+    mn: DiscreteMarkovNetwork,
+    constraints: Iterable[Constraint] = (),
+    *,
+    data: Any = None
+) -> PyomoMNRepresentation:
     """Build the ``"pyomo"`` representation of a :class:`DiscreteMarkovNetwork`."""
     S, J, v, w, var_index_map = factor_representation_of_mn(mn)
     return PyomoMNRepresentation(
@@ -34,7 +43,7 @@ def build_pyomo_mn_representation(mn, constraints=(), *, data=None):
 @register_representation(
     "pyomo", DiscreteMarkovNetwork, families=(None, "pyomo", "smoek")
 )
-def _build(cmodel):
+def _build(cmodel: ConstrainedModel) -> PyomoMNRepresentation:
     return build_pyomo_mn_representation(
         cmodel.model, cmodel.constraints, data=cmodel.data
     )

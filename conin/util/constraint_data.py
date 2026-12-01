@@ -1,11 +1,13 @@
 """The ``data`` object that constraint functions see."""
 
 import copy
+from collections.abc import Mapping
+from typing import Any
 
 import munch
 
 
-def dbn_time_fields(start, stop):
+def dbn_time_fields(start: int, stop: int) -> munch.Munch:
     """The fields of a DBN unrolled over ``start..stop``: ``Munch(start, stop, T)``.
 
     ``T`` is ``list(range(start, stop + 1))``.
@@ -13,7 +15,9 @@ def dbn_time_fields(start, stop):
     return munch.Munch(start=start, stop=stop, T=list(range(start, stop + 1)))
 
 
-def hmm_time_fields(start, stop, hidden_to_internal):
+def hmm_time_fields(
+    start: int, stop: int, hidden_to_internal: Mapping[Any, int]
+) -> munch.Munch:
     """The fields of an HMM unrolled over ``start..stop``.
 
     ``Munch(start, stop, T, hmm=Munch(hidden_to_internal))``, with ``T`` as
@@ -25,7 +29,7 @@ def hmm_time_fields(start, stop, hidden_to_internal):
     return fields
 
 
-def merge_constraint_data(app_data, fields):
+def merge_constraint_data(app_data: Any, fields: munch.Munch | None) -> Any:
     """Return the ``data`` passed to constraint functions for one query.
 
     Constraint functions get one ``data`` object: the application data of the

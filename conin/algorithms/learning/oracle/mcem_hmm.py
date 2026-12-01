@@ -1,3 +1,6 @@
+from collections.abc import Sequence
+from typing import Any
+
 import munch
 import math
 
@@ -7,6 +10,7 @@ from conin.exceptions import InvalidInputError
 from conin.algorithms.learning.unconstrained.supervised import supervised_learning
 from conin.algorithms.sampling.oracle import rejection_sample_hidden
 from conin.util import as_rng
+from conin.util.misc import RngLike
 from conin.algorithms.scoring import log_probability
 
 nan = float("nan")
@@ -18,18 +22,18 @@ def mcem(
     # Replace the expectation in the computation of Q(theta | theta_k) with Monte Carlo
     # integration.
     *,
-    app,
-    observed,
-    hidden_states,
-    observable_states,
-    samples_per_iteration=None,
-    max_iterations=None,
-    convergence_tolerance=None,
-    start_tolerance=None,
-    transition_tolerance=None,
-    emission_tolerance=None,
-    rng=None,
-):
+    app: HiddenMarkovModel | ConstrainedGraphicalModel,
+    observed: list[Any],
+    hidden_states: Sequence[Any],
+    observable_states: Sequence[Any],
+    samples_per_iteration: int | None = None,
+    max_iterations: int | None = None,
+    convergence_tolerance: float | None = None,
+    start_tolerance: float | None = None,
+    transition_tolerance: float | None = None,
+    emission_tolerance: float | None = None,
+    rng: RngLike = None,
+) -> float:
     """Monte Carlo EM for an HMM with oracle constraints.
 
     Each iteration samples ``samples_per_iteration`` feasible hidden sequences

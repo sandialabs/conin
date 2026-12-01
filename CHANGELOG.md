@@ -49,6 +49,10 @@ Highlights
   with it torch, scikit-learn and pandas) or looks for a MIP solver. pgmpy
   is imported the first time a pgmpy converter is called.
 - pgmax, pomegranate and pyagrum support is removed.
+- CONIN has type hints, and a py.typed marker, so type checkers and editors
+  see its signatures; CI checks them with mypy. TimeExpression is an
+  abstract base class, and the parameter of Util.normalize_dictionary and
+  Util.normalize_2d_dictionary is named values (it was dict).
 - One error policy for the whole package (see conin.exceptions):
   InvalidInputError, now a ValueError, for invalid argument values;
   TypeError for an argument of the wrong model class or a wrong call;

@@ -39,9 +39,10 @@ python -m pytest conin
 The optional backends are extras (``.[pgmpy]``, ``.[toulbar2]``,
 ``.[torch]``, ``.[regex]``; see ``README.md``). Tests that need a backend
 that isn't installed are skipped, so you only need the ones your change
-touches. CI checks formatting with ``black`` and lint with ``flake8``.
-``flake8`` is in the dev environment; install ``black`` with
-``python -m pip install black``, and run both before you push.
+touches. CI checks formatting with ``black``, lint with ``flake8`` and type
+hints with ``mypy`` (see Type Hints below). ``flake8`` is in the dev
+environment; install ``black`` and ``mypy`` with
+``python -m pip install black mypy``, and run all three before you push.
 
 Using AI Tools
 --------------
@@ -197,6 +198,48 @@ Code Style
   and ``CHANGELOG.md``.
 - No dead code, unreachable branches, unused options or commented-out code.
   Reuse an existing helper rather than adding a near-copy.
+
+Type Hints
+----------
+
+Code has type hints wherever they aren't onerous: the parameters and return
+value of every function, public or private, and attributes whose type mypy
+can't infer. CI runs ``mypy`` (settings in ``pyproject.toml``; run it from
+the repository root with ``python -m pip install mypy`` and ``mypy``). It
+checks the hints that are there but doesn't require them, so leave a hint
+out rather than write a wrong or misleading one.
+
+- Hints describe what the function documents and accepts, not every value
+  that happens to work. A function that checks its argument at run time
+  (``isinstance``) still gets the documented type, and keeps the check for
+  untyped callers.
+- Use the syntax of the oldest Python version CI tests (3.11): ``X | None``,
+  ``list[int]``, ``dict[str, Any]`` rather than ``Optional``, ``List`` and
+  ``Dict``. Don't use ``from __future__ import annotations``: ovld
+  dispatches on the annotations of its overloads at run time. Quote forward
+  references (``-> "DiscreteFactor"``).
+- Annotations are evaluated when a module is imported, and the docs build
+  mocks torch, where ``torch.Tensor | None`` raises ``TypeError``. Quote an
+  annotation or alias in which a torch class is an operand of ``|``
+  (``generator: "torch.Generator | None"``); ``list[torch.Tensor] | None``
+  works unquoted.
+- Parameters take abstract types (``Iterable``, ``Sequence``, ``Mapping``
+  from ``collections.abc``) when the function accepts any of them, return
+  values concrete ones (``list``, ``dict``).
+- Nodes and states are ``Any``: ``dict`` and ``Mapping`` are invariant in
+  their key type, so a ``Mapping[Hashable, ...]`` parameter would reject a
+  user's ``dict[str, ...]``.
+- ``Any`` is fine where a precise type would take more than it gives:
+  ``Munch`` values, Pyomo, smoek and toulbar2 objects, and code that builds
+  solver models. The private ``@ovld`` overloads keep the annotations ovld
+  dispatches on. Tests need no hints.
+- Hints follow the import layering (``doc/sphinx/architecture.rst``): a
+  module doesn't import a higher layer, also not under ``TYPE_CHECKING``,
+  for a hint. Use a ``Protocol`` or a less specific type instead
+  (``conin.graphical_models.base.StateSpace``).
+- Write ``# type: ignore[<code>]`` with the error code, and a comment saying
+  why when it isn't obvious.
+- Docstrings keep their NumPy-style types, which agree with the hints.
 
 Tests
 -----

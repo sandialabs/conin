@@ -1,4 +1,7 @@
 import gzip
+from typing import Any
+
+from conin.graphical_models import GraphicalModel
 
 from conin.exceptions import InvalidInputError
 from .uai import save_uai
@@ -6,7 +9,9 @@ from .json_format import save_json
 from .bif import save_bif
 
 
-def save_model(pgm, name, model_type="conin", quiet=True):
+def save_model(
+    pgm: GraphicalModel, name: str, model_type: str = "conin", quiet: bool = True
+) -> None:
     """Save a probabilistic graphical model to a file.
 
     Parameters
@@ -41,7 +46,8 @@ def save_model(pgm, name, model_type="conin", quiet=True):
     raise InvalidInputError(f"Unexpected model type: {model_type!r} (expected 'conin')")
 
 
-def save_conin_model(pgm, name, quiet=True):
+# pgm is Any: each format's saver checks that it can hold the model.
+def save_conin_model(pgm: Any, name: str, quiet: bool = True) -> None:
     if name.endswith(".uai"):
         return save_uai(pgm, name, quiet)
 

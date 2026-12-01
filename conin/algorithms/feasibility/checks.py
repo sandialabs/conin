@@ -22,6 +22,8 @@ variables and constraints to the backend model, so checking them is a
 feasibility problem of that model; they raise ``NotImplementedError``.
 """
 
+from typing import Any, cast
+
 import munch
 from ovld import ovld
 
@@ -35,7 +37,10 @@ from conin.constraints import (
     RecursiveConstraint,
     Toulbar2Constraint,
 )
-from conin.constraints.smoek import create_oracle_constraints_from_smoek
+from conin.constraints.smoek import (
+    SmoekConstraint,
+    create_oracle_constraints_from_smoek,
+)
 from conin.constraints.smoek.add_constraints_oracle import StateSpace
 from conin.constraints.mvr import BaseMVR, InhomMVR
 from conin.constraints.oracle import oracle_accepts
@@ -51,6 +56,7 @@ from conin.graphical_models.assignments import (
     dbn_horizon,
     dbn_states,
     hmm_sequences,
+    TimeSequence,
 )
 from conin.util.constraint_data import (
     dbn_time_fields,
@@ -59,7 +65,11 @@ from conin.util.constraint_data import (
 )
 
 
-def is_feasible(cmodel, assignment, observed=None):
+def is_feasible(
+    cmodel: ConstrainedGraphicalModel,
+    assignment: dict[Any, Any] | TimeSequence,
+    observed: TimeSequence | None = None,
+) -> bool:
     """Return whether a total assignment satisfies the constraints of a model.
 
     Parameters
@@ -197,7 +207,9 @@ def _is_feasible(model: object, cmodel, assignment, observed):
     )
 
 
-def partial_is_feasible(cmodel, *, T, seq):
+def partial_is_feasible(
+    cmodel: ConstrainedGraphicalModel, *, T: int, seq: list[Any]
+) -> bool:
     """Check whether a partial hidden sequence can still be extended feasibly.
 
     Only constrained HMMs without constraints or with ``"oracle"`` or
@@ -241,10 +253,16 @@ def partial_is_feasible(cmodel, *, T, seq):
     )
 
 
-def _check_factor_model(cmodel, assignment, observed):
+def _check_factor_model(
+    cmodel: ConstrainedGraphicalModel,
+    assignment: dict[Any, Any],
+    observed: TimeSequence | None,
+) -> bool:
     """``is_feasible`` for a Markov or Bayesian network."""
     _no_observed(cmodel, observed)
-    states = cmodel.model.states
+    # A Markov or Bayesian network (the _is_feasible overloads that call this).
+    model = cast(DiscreteMarkovNetwork | DiscreteBayesianNetwork, cmodel.model)
+    states = model.states
     check_total_assignment(states, assignment)
     return _check_constraints(
         cmodel,
@@ -255,7 +273,9 @@ def _check_factor_model(cmodel, assignment, observed):
     )
 
 
-def _no_observed(cmodel, observed):
+def _no_observed(
+    cmodel: ConstrainedGraphicalModel, observed: TimeSequence | None
+) -> None:
     if observed is not None:
         raise InvalidInputError(
             f"observed is only used for HMMs, not for {type(cmodel).__name__}"
@@ -263,14 +283,14 @@ def _no_observed(cmodel, observed):
 
 
 def _check_constraints(
-    cmodel,
+    cmodel: ConstrainedGraphicalModel,
     *,
-    assignment,
-    factor_assignment,
-    state_space,
-    data,
-    hidden=None,
-):
+    assignment: dict[Any, Any],
+    factor_assignment: dict[Any, Any],
+    state_space: StateSpace,
+    data: Any,
+    hidden: list[Any] | None = None,
+) -> bool:
     """Return whether an assignment satisfies all of ``cmodel``'s constraints.
 
     Parameters
@@ -293,7 +313,10 @@ def _check_constraints(
         ``"recursive"`` constraints).
     """
     constraints = [c for c in cmodel.constraints if type(c).family != "smoek"]
-    smoek_constraints = [c for c in cmodel.constraints if type(c).family == "smoek"]
+    smoek_constraints = cast(
+        list[SmoekConstraint],
+        [c for c in cmodel.constraints if type(c).family == "smoek"],
+    )
     if smoek_constraints:
         # The smoek constraints are compiled together, into one factor
         # oracle over the whole state space.
@@ -368,7 +391,7 @@ def _accepts(constraint: Constraint, ctx):  # pragma: no cover
     )
 
 
-def recursive_accepts(constraint, hidden):
+def recursive_accepts(constraint: RecursiveConstraint, hidden: list[Any]) -> bool:
     """Return whether a ``RecursiveConstraint`` accepts a total hidden sequence.
 
     The state is ``initial(hidden[0])``, then ``update(state, h)`` for each
@@ -382,7 +405,7 @@ def recursive_accepts(constraint, hidden):
     return bool(constraint.feasible(state))
 
 
-def mvr_accepts(mvr, hidden):
+def mvr_accepts(mvr: BaseMVR, hidden: list[Any]) -> bool:
     """Return whether an MVR accepts a total hidden-state sequence.
 
     The MVR is initialised at the start ``a`` of its window, updated at each
@@ -412,7 +435,7 @@ def mvr_accepts(mvr, hidden):
             f"MVR time_range [{a}, {b}] exceeds the sequence length {T}"
         )
     is_inhom = isinstance(mvr, InhomMVR)
-    if is_inhom and b - a > mvr.time_horizon:
+    if isinstance(mvr, InhomMVR) and b - a > mvr.time_horizon:
         raise InvalidInputError(
             f"InhomMVR time_horizon {mvr.time_horizon} is too short for the "
             f"window [{a}, {b}]"

@@ -68,6 +68,25 @@ jobs:
           flake8 . --count --show-source --statistics
           flake8 . --count --exit-zero --max-complexity=10 --select=C901 --statistics
 
+  type-check:
+    needs: format-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: "3.13"
+
+      # mypy reads the hints of the installed dependencies (numpy, ovld);
+      # settings are in pyproject.toml.
+      - name: Check type hints with mypy
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e . mypy
+          mypy
+
   tests:
     needs: format-check
     strategy:

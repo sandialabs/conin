@@ -1,7 +1,11 @@
 """The ``"pyomo"`` representation of a (constrained) Bayesian network."""
 
+from collections.abc import Callable, Iterable
+from typing import Any
+
+from conin.constraints.base import Constraint
 from conin.graphical_models import DiscreteBayesianNetwork
-from conin.representations.base import register_representation
+from conin.representations.base import ConstrainedModel, register_representation
 
 from .factor_repn import skeleton_mn_of_bn
 
@@ -18,8 +22,12 @@ class PyomoBNRepresentation(PyomoFactorRepresentation):
 
 
 def build_pyomo_bn_representation(
-    bn, constraints=(), *, cls=PyomoBNRepresentation, **kwds
-):
+    bn: DiscreteBayesianNetwork,
+    constraints: Iterable[Constraint] = (),
+    *,
+    cls: Callable[..., PyomoFactorRepresentation] = PyomoBNRepresentation,
+    **kwds: Any,
+) -> PyomoFactorRepresentation:
     """Build a factor-repn IP representation of a :class:`DiscreteBayesianNetwork`.
 
     It reuses the ``"pyomo"`` representation of the skeleton Markov network.
@@ -43,7 +51,7 @@ def build_pyomo_bn_representation(
 @register_representation(
     "pyomo", DiscreteBayesianNetwork, families=(None, "pyomo", "smoek")
 )
-def _build(cmodel):
+def _build(cmodel: ConstrainedModel) -> PyomoFactorRepresentation:
     return build_pyomo_bn_representation(
         cmodel.model, cmodel.constraints, data=cmodel.data
     )

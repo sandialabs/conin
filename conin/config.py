@@ -14,7 +14,7 @@ import pyomo.opt
 
 
 @functools.cache
-def _find_mip_solver():
+def _find_mip_solver() -> str | None:
     # check_available_solvers only detects legacy-style solvers; new-style
     # solvers (e.g. highs, appsi_highs) must be checked via SolverFactory
     # directly.
@@ -30,7 +30,7 @@ def _find_mip_solver():
     return None
 
 
-def mip_solver(solver=None):
+def mip_solver(solver: str | None = None) -> str:
     """Return ``solver``, or the default MIP solver if it is ``None``.
 
     Raises
@@ -49,7 +49,7 @@ def mip_solver(solver=None):
     return solver
 
 
-def __getattr__(name):
+def __getattr__(name: str) -> str | None:
     if name == "default_mip_solver":
         return _find_mip_solver()
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

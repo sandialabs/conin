@@ -1,5 +1,6 @@
 import math
 from math import prod
+from typing import Any
 
 from conin.exceptions import InvalidInputError
 from conin.graphical_models import DiscreteMarkovNetwork, DiscreteFactor
@@ -10,7 +11,7 @@ from conin.graphical_models import TimeIndex
 from .importing import import_pgmpy
 
 
-def _get_factor_value(f, values):
+def _get_factor_value(f: Any, values: dict[Any, Any]) -> float:
     """
     This is a wrapper for the DiscreteFactor.get_value() method.  This allows for
     the specification of node names that are non-strings.
@@ -18,12 +19,13 @@ def _get_factor_value(f, values):
     return f.values[tuple(f.name_to_no[var][values[var]] for var in f.variables)]
 
 
-def convert_pgmpy_to_DiscreteMarkovNetwork(pgmpy_pgm):
+def convert_pgmpy_to_DiscreteMarkovNetwork(pgmpy_pgm: Any) -> DiscreteMarkovNetwork:
     factors = []
     for factor in pgmpy_pgm.get_factors():
         vars = factor.scope()
         size = prod(factor.get_cardinality(vars).values())
 
+        values: dict[Any, float]
         if len(vars) == 1:
             values = {
                 key[0][1]: _get_factor_value(factor, dict(key))
@@ -42,7 +44,9 @@ def convert_pgmpy_to_DiscreteMarkovNetwork(pgmpy_pgm):
     return pgm
 
 
-def convert_pgmpy_to_DiscreteBayesianNetwork(pgmpy_pgm):
+def convert_pgmpy_to_DiscreteBayesianNetwork(
+    pgmpy_pgm: Any,
+) -> DiscreteBayesianNetwork:
     cpds = []
     for cpd in pgmpy_pgm.get_cpds():
 
@@ -68,22 +72,24 @@ def convert_pgmpy_to_DiscreteBayesianNetwork(pgmpy_pgm):
     return pgm
 
 
-def _same_values(a, b):
+def _same_values(a: list[float], b: list[float]) -> bool:
     return len(a) == len(b) and all(
         math.isclose(x, y, rel_tol=1e-12, abs_tol=1e-15) for x, y in zip(a, b)
     )
 
 
-def _as_tuple(var, t, offset):
+def _as_tuple(var: Any, t: Any, offset: int) -> tuple[Any, Any]:
     # A pgmpy DBN node is a (name, time_slice) tuple or a DynamicNode; both
     # support indexing.
     return (var[0], t + (var[1] - offset))
 
 
-def convert_pgmpy_to_DynamicDiscreteBayesianNetwork(pgmpy_pgm):
+def convert_pgmpy_to_DynamicDiscreteBayesianNetwork(
+    pgmpy_pgm: Any,
+) -> DynamicDiscreteBayesianNetwork:
     pgmpy_dbn = import_pgmpy("pgmpy.models.DynamicBayesianNetwork")
 
-    tmp = {}
+    tmp: dict[Any, list[Any]] = {}
     for k, v in pgmpy_pgm.states.items():
         if type(k) is tuple:
             tmp[k[0]] = v
@@ -95,7 +101,7 @@ def convert_pgmpy_to_DynamicDiscreteBayesianNetwork(pgmpy_pgm):
     t = TimeIndex()
 
     cpds = []
-    templates = {}
+    templates: dict[tuple[Any, ...], list[float]] = {}
     for cpd in pgmpy_pgm.get_cpds():
 
         if len(cpd.variables) == 1:  # parents == []
@@ -145,7 +151,9 @@ def convert_pgmpy_to_DynamicDiscreteBayesianNetwork(pgmpy_pgm):
     return pgm
 
 
-def convert_pgmpy_to_conin(pgmpy_pgm):
+def convert_pgmpy_to_conin(
+    pgmpy_pgm: Any,
+) -> DiscreteMarkovNetwork | DiscreteBayesianNetwork | DynamicDiscreteBayesianNetwork:
     """Convert a pgmpy model to the matching CONIN model.
 
     Parameters

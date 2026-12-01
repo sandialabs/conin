@@ -7,19 +7,22 @@ fact about each realized hidden path. The complete-data likelihood is therefore
 is the ordinary exact, closed-form, monotone EM on log P(y, constraints | theta)
 """
 
-from __future__ import annotations
-
 import math
 import warnings
+from collections.abc import Iterable, Sequence
+from typing import Any, Literal, cast, overload
 
 import numpy as np
 import torch
+from numpy.typing import NDArray
 
+from conin.constrained_models import ConstrainedGraphicalModel
 from conin.exceptions import InvalidInputError
 
 from conin.graphical_models import HiddenMarkovModel
 from conin.algorithms.util.mvr_kernels import (
     ACCUM_DTYPE,
+    Device,
     _build_static_context,
     _build_sumprod_ctx,
     _dest_at,
@@ -34,14 +37,19 @@ from conin.algorithms.util.mvr_kernels import (
 # ======================================================================
 
 
-def _normalized_exp(log_values):
+def _normalized_exp(log_values: torch.Tensor) -> torch.Tensor:
     """Exponentiate log-weights, normalized to sum to ``1``."""
     total = torch.logsumexp(log_values.reshape(-1), dim=0)
 
     return (log_values - total).exp()
 
 
-def _transition_posterior(ctx, log_alpha_prev, log_beta_tilde, t):
+def _transition_posterior(
+    ctx: dict[str, Any],
+    log_alpha_prev: torch.Tensor,
+    log_beta_tilde: torch.Tensor,
+    t: int,
+) -> torch.Tensor:
     """Posterior over ``(h_prev, h_curr)`` across ``t-1 -> t``, mediation summed out."""
     K = ctx["K"]
 
@@ -58,7 +66,9 @@ def _transition_posterior(ctx, log_alpha_prev, log_beta_tilde, t):
     return _normalized_exp(log_xi)
 
 
-def _forward_backward(ctx, *, want_xi=False, want_augmented=False):
+def _forward_backward(
+    ctx: dict[str, Any], *, want_xi: bool = False, want_augmented: bool = False
+) -> "tuple[torch.Tensor, torch.Tensor, float, torch.Tensor | None, list[torch.Tensor] | None]":
     """Constrained forward-backward; returns gamma, counts, loglik, xi, gamma_aug."""
     K, T = ctx["K"], ctx["T"]
     dtype, device = ctx["dtype"], ctx["device"]
@@ -70,16 +80,16 @@ def _forward_backward(ctx, *, want_xi=False, want_augmented=False):
     gamma = torch.zeros((T, K), dtype=ACCUM_DTYPE, device=device)
     trans_counts = torch.zeros((K, K), dtype=ACCUM_DTYPE, device=device)
 
-    gamma_augmented = [None] * T if want_augmented else None
-    xi_reversed = [] if want_xi else None
+    gamma_augmented: list[Any] | None = [None] * T if want_augmented else None
+    xi_reversed: list[torch.Tensor] | None = [] if want_xi else None
 
-    def record(t, log_beta):
+    def record(t: int, log_beta: torch.Tensor) -> None:
         # gamma[t] normalizes to 1, so the alpha/beta rescalings cancel and go untracked.
         posterior = _normalized_exp(log_alpha[t] + log_beta)
 
         gamma[t] = posterior.sum(dim=1).to(ACCUM_DTYPE)
 
-        if want_augmented:
+        if gamma_augmented is not None:
             gamma_augmented[t] = posterior.reshape(ctx["shapes"][t])
 
     # log 1 -- the empty future contributes nothing.
@@ -96,7 +106,7 @@ def _forward_backward(ctx, *, want_xi=False, want_augmented=False):
         xi_t = _transition_posterior(ctx, log_alpha[t - 1], log_beta_tilde, t)
         trans_counts += xi_t.to(ACCUM_DTYPE)
 
-        if want_xi:
+        if xi_reversed is not None:
             xi_reversed.append(xi_t)
 
         # Not an error here, unlike the forward pass: a state may have no feasible future.
@@ -107,7 +117,7 @@ def _forward_backward(ctx, *, want_xi=False, want_augmented=False):
 
     xi = None
 
-    if want_xi:
+    if xi_reversed is not None:
         xi_reversed.reverse()
         xi = (
             torch.stack(xi_reversed)
@@ -123,7 +133,9 @@ def _forward_backward(ctx, *, want_xi=False, want_augmented=False):
 # ======================================================================
 
 
-def _e_step_counts(ctx):
+def _e_step_counts(
+    ctx: dict[str, Any],
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, float]:
     """Expected ``(init_counts, trans_counts, emit_counts, loglik)`` for one sequence."""
     K = ctx["K"]
     device = ctx["device"]
@@ -148,13 +160,15 @@ def _e_step_counts(ctx):
 # ======================================================================
 
 
-def _parameters(hmm):
+def _parameters(
+    hmm: HiddenMarkovModel,
+) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
     """``(start, transition, emission)``: the read-only arrays of ``hmm``'s ``"matvec"``."""
     repn = hmm.representation("matvec")
     return repn.start_vec, repn.transition_mat, repn.emission_mat
 
 
-def _support_masks(hmm):
+def _support_masks(hmm: HiddenMarkovModel) -> dict[str, NDArray[np.float64]]:
     """Binary masks of the entries an initial HMM puts positive mass on."""
     masks = {
         name: (array > 0.0).astype(np.float64)
@@ -181,7 +195,12 @@ def _support_masks(hmm):
     return masks
 
 
-def _normalize_on_support(counts, support, eps, fallback):
+def _normalize_on_support(
+    counts: NDArray[np.float64],
+    support: NDArray[np.float64],
+    eps: float,
+    fallback: NDArray[np.float64],
+) -> NDArray[np.float64]:
     """Normalize rows over their support; a row with no mass keeps its current value."""
     mat = counts * support
 
@@ -196,7 +215,13 @@ def _normalize_on_support(counts, support, eps, fallback):
     return mat / mat.sum(axis=1, keepdims=True)
 
 
-def _m_step(hmm, counts, masks, pseudocount, update):
+def _m_step(
+    hmm: HiddenMarkovModel,
+    counts: Iterable[torch.Tensor],
+    masks: dict[str, NDArray[np.float64]],
+    pseudocount: float,
+    update: Iterable[str],
+) -> HiddenMarkovModel:
     """Normalize the expected counts on support and return a new ``hmm``."""
     init_counts, trans_counts, emit_counts = (c.cpu().numpy() for c in counts)
 
@@ -223,7 +248,12 @@ def _m_step(hmm, counts, masks, pseudocount, update):
     return _rebuild_hmm(hmm, start, transition, emission)
 
 
-def _rebuild_hmm(hmm, start, transition, emission):
+def _rebuild_hmm(
+    hmm: HiddenMarkovModel,
+    start: Sequence[float] | NDArray[np.float64],
+    transition: Sequence[Sequence[float]] | NDArray[np.float64],
+    emission: Sequence[Sequence[float]] | NDArray[np.float64],
+) -> HiddenMarkovModel:
     """Return a new ``HiddenMarkovModel`` with ``hmm``'s labels and new parameters.
 
     ``HiddenMarkovModel`` is immutable, so updated parameters require a new
@@ -255,14 +285,41 @@ def _rebuild_hmm(hmm, start, transition, emission):
 # ======================================================================
 
 
+@overload
 def mvr_forward_backward(
-    model,
-    observed,
+    model: HiddenMarkovModel | ConstrainedGraphicalModel,
+    observed: Sequence[Any] | dict[int, Any],
     *,
-    time_horizon=None,
-    dtype=torch.float64,
-    device="cpu",
-    return_augmented=False,
+    time_horizon: int | None = ...,
+    dtype: torch.dtype = ...,
+    device: Device = ...,
+    return_augmented: Literal[False] = ...,
+) -> tuple[torch.Tensor, torch.Tensor, float]: ...
+
+
+@overload
+def mvr_forward_backward(
+    model: HiddenMarkovModel | ConstrainedGraphicalModel,
+    observed: Sequence[Any] | dict[int, Any],
+    *,
+    time_horizon: int | None = ...,
+    dtype: torch.dtype = ...,
+    device: Device = ...,
+    return_augmented: Literal[True],
+) -> tuple[torch.Tensor, torch.Tensor, float, list[torch.Tensor]]: ...
+
+
+def mvr_forward_backward(
+    model: HiddenMarkovModel | ConstrainedGraphicalModel,
+    observed: Sequence[Any] | dict[int, Any],
+    *,
+    time_horizon: int | None = None,
+    dtype: torch.dtype = torch.float64,
+    device: Device = "cpu",
+    return_augmented: bool = False,
+) -> (
+    tuple[torch.Tensor, torch.Tensor, float]
+    | tuple[torch.Tensor, torch.Tensor, float, list[torch.Tensor]]
 ):
     """Constrained forward-backward on the augmented chain.
 
@@ -317,25 +374,26 @@ def mvr_forward_backward(
         ctx, want_xi=True, want_augmented=return_augmented
     )
 
+    # want_xi gives an xi, and want_augmented the augmented posteriors.
     if return_augmented:
-        return gamma, xi, loglik, gamma_augmented
+        return gamma, xi, loglik, cast(list[torch.Tensor], gamma_augmented)
 
     return gamma, xi, loglik
 
 
 def mvr_baum_welch(
-    model,
-    observations,
+    model: HiddenMarkovModel | ConstrainedGraphicalModel,
+    observations: Iterable[Sequence[Any] | dict[int, Any]],
     *,
-    time_horizons=None,
-    max_iter=50,
-    tol=1e-6,
-    pseudocount=1e-8,
-    update=("start", "transition", "emission"),
-    dtype=torch.float64,
-    device="cpu",
-    verbose=False,
-):
+    time_horizons: int | Iterable[int | None] | None = None,
+    max_iter: int = 50,
+    tol: float = 1e-6,
+    pseudocount: float = 1e-8,
+    update: Iterable[str] = ("start", "transition", "emission"),
+    dtype: torch.dtype = torch.float64,
+    device: Device = "cpu",
+    verbose: bool = False,
+) -> tuple[HiddenMarkovModel, list[float]]:
     """Fit an HMM by EM, conditioning on the MVR constraints being satisfied.
 
     Maximizes ``sum_i log P(y_i, constraints satisfied | theta)`` over a batch
@@ -408,8 +466,8 @@ def mvr_baum_welch(
 
     # Neither the MVR factors nor the augmented axes depend on the parameters,
     # so they are built once per distinct horizon and reused every iteration.
-    static_cache = {}
-    history = []
+    static_cache: dict[int, dict[str, Any]] = {}
+    history: list[float] = []
     converged = False
 
     for iteration in range(max_iter):
@@ -489,7 +547,9 @@ def mvr_baum_welch(
     return hmm, history
 
 
-def _resolve_time_horizons(observations, time_horizons):
+def _resolve_time_horizons(
+    observations: list[Any], time_horizons: int | Iterable[int | None] | None
+) -> list[int | None]:
     """Normalize the horizon argument to one entry per sequence."""
     if time_horizons is None:
         return [None] * len(observations)

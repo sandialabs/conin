@@ -1,4 +1,9 @@
+from collections.abc import Callable
+from typing import Any
+
 from conin.exceptions import InvalidInputError
+from conin.constrained_models import ConstrainedGraphicalModel
+from conin.graphical_models import GraphicalModel
 
 from .uai import load_uai
 from .cfn import load_cfn
@@ -7,7 +12,7 @@ from .bif import load_bif
 from .text import read_text
 
 # The CONIN loaders, by suffix: each takes string= (and the options).
-_LOADERS = {
+_LOADERS: dict[str, Callable[..., GraphicalModel | ConstrainedGraphicalModel]] = {
     ".uai": lambda string, **options: load_uai(string=string, **options),
     ".cfn": lambda string, **options: load_cfn(string=string, **options),
     ".json": lambda string, **options: load_json(string=string, **options),
@@ -15,7 +20,9 @@ _LOADERS = {
 }
 
 
-def load_model(name, model_type="conin", quiet=True, **options):
+def load_model(
+    name: str, model_type: str = "conin", quiet: bool = True, **options: Any
+) -> GraphicalModel | ConstrainedGraphicalModel:
     """Load a probabilistic graphical model from a file.
 
     Parameters
@@ -52,7 +59,9 @@ def load_model(name, model_type="conin", quiet=True, **options):
     raise InvalidInputError(f"Unexpected model type: {model_type!r} (expected 'conin')")
 
 
-def load_conin_model(name, quiet=True, **options):
+def load_conin_model(
+    name: str, quiet: bool = True, **options: Any
+) -> GraphicalModel | ConstrainedGraphicalModel:
     """Load a CONIN model from a UAI, BIF, Toulbar2 CFN or CONIN JSON file.
 
     Parameters

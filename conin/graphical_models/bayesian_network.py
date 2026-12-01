@@ -1,12 +1,14 @@
 import itertools
 import math
+from collections.abc import Iterable
 from math import prod
 from dataclasses import dataclass
+from typing import Any, cast
 
 from conin.exceptions import InvalidInputError
 from conin.util import batched
 from conin.util.frozen import freeze
-from conin.graphical_models.base import GraphicalModel, node_sort_key
+from conin.graphical_models.base import GraphicalModel, StateSpace, node_sort_key
 from conin.graphical_models.markov_network import DiscreteFactor
 
 
@@ -14,7 +16,7 @@ from conin.graphical_models.markov_network import DiscreteFactor
 # NOTE: We leave the states dictionary off of the CPD object for now.  This is not
 # currently used for CPD operations.
 #
-def _inferred_states(cpd):
+def _inferred_states(cpd: "DiscreteCPD") -> list[Any]:
     """The sorted states of ``cpd.node``, from the keys of its distributions."""
     values = cpd.values
     if isinstance(values, dict):
@@ -40,7 +42,7 @@ class DiscreteCPD:
 
     Parameters
     ----------
-    node : str or int
+    node : Hashable
         Node whose conditional distribution is defined.
     values : list or dict
         Conditional probability values for the node.
@@ -117,18 +119,18 @@ class DiscreteCPD:
     {0: {0: 0.2, 1: 0.8}, 1: {0: 0.9, 1: 0.1}}
     """
 
-    node: str | int
-    values: list | dict
-    parents: list = None
+    node: Any
+    values: list[float] | dict[Any, Any]
+    parents: list[Any] | None = None
     default_value: float = 0  # NOTE: Note used yet
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         values = self.values if isinstance(self.values, dict) else list(self.values)
         object.__setattr__(self, "values", freeze(values))
         if self.parents is not None:
             object.__setattr__(self, "parents", freeze(list(self.parents)))
 
-    def __str__(self):
+    def __str__(self) -> str:
         return "\n".join(
             [
                 "Dataclass(",
@@ -140,7 +142,7 @@ class DiscreteCPD:
             ]
         )
 
-    def normalize(self, pgm):
+    def normalize(self, pgm: StateSpace) -> "DiscreteCPD":
         """Return a CPD whose values are normalized to dictionaries.
 
         The method converts CPDs expressed as lists or dictionaries of lists
@@ -149,8 +151,8 @@ class DiscreteCPD:
 
         Parameters
         ----------
-        pgm : DiscreteBayesianNetwork
-            Bayesian network supplying state metadata.
+        pgm : DiscreteBayesianNetwork or DynamicDiscreteBayesianNetwork
+            Network supplying state metadata.
 
         Returns
         -------
@@ -221,7 +223,7 @@ class DiscreteCPD:
                 values=values,
             )
 
-    def to_factor(self):
+    def to_factor(self) -> DiscreteFactor:
         """Convert the CPD into a ``DiscreteFactor``.
 
         The factor mirrors the semantics of the CPD while providing a uniform
@@ -233,6 +235,7 @@ class DiscreteCPD:
         DiscreteFactor
             Factor representation of the CPD.
         """
+        values: list[float] | dict[Any, Any]
         if isinstance(self.values, list):
             values = self.values
         else:
@@ -240,8 +243,8 @@ class DiscreteCPD:
             if isinstance(tmp, dict):
                 values = {
                     (key if type(key) is tuple else (key,)) + (node_value,): value
-                    for key, values in self.values.items()
-                    for node_value, value in values.items()
+                    for key, row in self.values.items()
+                    for node_value, value in row.items()
                 }
             else:
                 values = self.values
@@ -256,7 +259,12 @@ class DiscreteCPD:
 class DiscreteBayesianNetwork(GraphicalModel):
     """Discrete Bayesian network composed of nodes, edges, and CPDs."""
 
-    def __init__(self, *, cpds, states=None):
+    def __init__(
+        self,
+        *,
+        cpds: Iterable[DiscreteCPD],
+        states: dict[Any, list[Any]] | list[int] | None = None,
+    ) -> None:
         """Create a new Bayesian network.
 
         Parameters
@@ -316,7 +324,7 @@ class DiscreteBayesianNetwork(GraphicalModel):
         )
         self._check_model()
 
-    def _check_model(self):
+    def _check_model(self) -> None:
         """Raise ``InvalidInputError`` unless the network is valid.
 
         The constructor calls this.
@@ -414,7 +422,7 @@ class DiscreteBayesianNetwork(GraphicalModel):
             self._check_distributions(cpd)
         self._check_acyclic()
 
-    def _check_one_cpd_per_node(self):
+    def _check_one_cpd_per_node(self) -> None:
         seen = set()
         for cpd in self._cpds:
             if cpd.node in seen:
@@ -426,16 +434,18 @@ class DiscreteBayesianNetwork(GraphicalModel):
         if missing:
             raise InvalidInputError(f"There is no CPD for the nodes {missing!r}")
 
-    def _check_distributions(self, cpd):
+    def _check_distributions(self, cpd: DiscreteCPD) -> None:
         """Raise unless ``cpd`` has a distribution summing to 1 for every parent state."""
         cpd = cpd.normalize(self)
+        rows: dict[Any, Any]
         if not cpd.parents:
             rows = {None: cpd.values}
         else:
-            rows = dict(cpd.values)
+            # normalize() gives dict values.
+            rows = dict(cast(dict, cpd.values))
             keys = itertools.product(*(self._states[p] for p in cpd.parents))
-            for key in keys:
-                key = key[0] if len(cpd.parents) == 1 else key
+            for combination in keys:
+                key = combination[0] if len(cpd.parents) == 1 else combination
                 if key not in rows:
                     raise InvalidInputError(
                         f"The CPD of {cpd.node!r} has no distribution for the "
@@ -449,8 +459,8 @@ class DiscreteBayesianNetwork(GraphicalModel):
                     f"The CPD of {cpd.node!r}{where} must sum to 1, got {total}"
                 )
 
-    def _check_acyclic(self):
-        children = {n: [] for n in self._nodes}
+    def _check_acyclic(self) -> None:
+        children: dict[Any, list[Any]] = {n: [] for n in self._nodes}
         indegree = {n: 0 for n in self._nodes}
         for parent, child in self._edges:
             children[parent].append(child)
@@ -475,7 +485,7 @@ class DiscreteBayesianNetwork(GraphicalModel):
     #
 
     @property
-    def nodes(self):
+    def nodes(self) -> list[Any]:
         """List the nodes in the Bayesian network.
 
         Returns
@@ -490,7 +500,7 @@ class DiscreteBayesianNetwork(GraphicalModel):
     #
 
     @property
-    def edges(self):
+    def edges(self) -> list[tuple[Any, Any]]:
         """Return the edges implied by the CPDs.
 
         The edges are the parent relationships of the CPDs.
@@ -507,7 +517,7 @@ class DiscreteBayesianNetwork(GraphicalModel):
     #
 
     @property
-    def states(self):
+    def states(self) -> dict[Any, list[Any]]:
         """Mapping from nodes to their discrete states.
 
         Returns
@@ -518,7 +528,7 @@ class DiscreteBayesianNetwork(GraphicalModel):
         """
         return dict(self._states)
 
-    def states_of(self, node):
+    def states_of(self, node: Any) -> list[Any]:
         """Return the states associated with a node.
 
         Parameters
@@ -533,7 +543,7 @@ class DiscreteBayesianNetwork(GraphicalModel):
         """
         return self._states[node]
 
-    def card(self, node):
+    def card(self, node: Any) -> int:
         """Return the number of states for a node.
 
         Parameters
@@ -553,7 +563,7 @@ class DiscreteBayesianNetwork(GraphicalModel):
     #
 
     @property
-    def cpds(self):
+    def cpds(self) -> list[DiscreteCPD]:
         """Return the conditional probability distributions of the network.
 
         Returns
@@ -564,7 +574,7 @@ class DiscreteBayesianNetwork(GraphicalModel):
         """
         return list(self._cpds)
 
-    def with_cpd(self, cpd):
+    def with_cpd(self, cpd: DiscreteCPD) -> "DiscreteBayesianNetwork":
         """Return a new network with ``cpd`` added to its collection of CPDs.
 
         Parameters
@@ -582,5 +592,5 @@ class DiscreteBayesianNetwork(GraphicalModel):
             cpds=self.cpds + [cpd],
         )
 
-    def num_cpd_parameters(self):
+    def num_cpd_parameters(self) -> int:
         return sum(len(cpd.values) for cpd in self.cpds)

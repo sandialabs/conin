@@ -48,9 +48,12 @@ decoded augmented path).
 """
 
 import math
+from collections.abc import Iterable, Mapping, Sequence
+from typing import Any
 
 import munch
 
+from conin.graphical_models import HiddenMarkovModel
 from conin.graphical_models.assignments import as_sequence
 from conin.algorithms.scoring.assignment import hmm_path_log_potential, log_potential
 
@@ -58,14 +61,22 @@ INFEASIBLE = "infeasible"
 """The ``termination_condition`` of a query without a solution."""
 
 
-def map_solution(states, *, solver_objective=None, **extra):
+def map_solution(
+    states: Any, *, solver_objective: float | None = None, **extra: Any
+) -> munch.Munch:
     """One solution of a MAP query (``log_potential`` is set by the scoring)."""
     return munch.Munch(
         states=states, log_potential=None, solver_objective=solver_objective, **extra
     )
 
 
-def map_results(solutions, *, solvetime, termination_condition="ok", **extra):
+def map_results(
+    solutions: Iterable[munch.Munch],
+    *,
+    solvetime: float,
+    termination_condition: str = "ok",
+    **extra: Any,
+) -> munch.Munch:
     """The result of a MAP query; ``solution`` is the first of ``solutions``."""
     solutions = list(solutions)
     return munch.Munch(
@@ -77,12 +88,12 @@ def map_results(solutions, *, solvetime, termination_condition="ok", **extra):
     )
 
 
-def no_solution_results(solvetime):
+def no_solution_results(solvetime: float) -> munch.Munch:
     """The result of a query without a solution (:data:`INFEASIBLE`)."""
     return map_results([], solvetime=solvetime, termination_condition=INFEASIBLE)
 
 
-def _drop_impossible(results):
+def _drop_impossible(results: munch.Munch) -> munch.Munch:
     """Remove the solutions of probability zero (``log_potential == -inf``).
 
     The results are changed in place: without a solution left, they become
@@ -98,7 +109,13 @@ def _drop_impossible(results):
     return results
 
 
-def score_solutions(results, model, *, evidence, nodes):
+def score_solutions(
+    results: munch.Munch,
+    model: Any,
+    *,
+    evidence: Mapping[Any, Any] | None,
+    nodes: Sequence[Any],
+) -> munch.Munch:
     """Set ``log_potential`` of the solutions of an MN, BN or DBN query.
 
     The assignment is the solution's ``states`` plus ``evidence``, restricted
@@ -123,7 +140,11 @@ def score_solutions(results, model, *, evidence, nodes):
     return _drop_impossible(results)
 
 
-def score_hmm_solutions(results, hmm, observed):
+def score_hmm_solutions(
+    results: munch.Munch,
+    hmm: HiddenMarkovModel,
+    observed: Sequence[Any] | dict[int, Any],
+) -> munch.Munch:
     """Set ``log_potential`` of the solutions of an HMM query.
 
     ``observed`` is the list of observations (the solutions cover the times

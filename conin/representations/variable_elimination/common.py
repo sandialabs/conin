@@ -10,17 +10,30 @@
   MN/BN/DBN/HMM ``"variable_elimination"`` representations.
 """
 
+from collections.abc import Iterable, Sequence
+from typing import Any
+
 import munch
 
+from conin.constraints.base import Constraint
 from conin.constraints.smoek import create_oracle_constraints_from_smoek
-from conin.graphical_models import DiscreteBayesianNetwork, DiscreteMarkovNetwork
+from conin.graphical_models import (
+    DiscreteBayesianNetwork,
+    DiscreteFactor,
+    DiscreteMarkovNetwork,
+)
 from conin.representations.base import Representation, apply_constraints
 from conin.util.constraint_data import merge_constraint_data
 
 from .materialise import materialise_factor_oracle
 
 
-def apply_variable_elimination_constraints(*, pgm, constraints, data=None):
+def apply_variable_elimination_constraints(
+    *,
+    pgm: DiscreteMarkovNetwork | DiscreteBayesianNetwork,
+    constraints: Iterable[Constraint],
+    data: Any = None,
+) -> list[DiscreteFactor]:
     """The indicator factors of constraints of the variable elimination backend.
 
     Parameters
@@ -71,11 +84,18 @@ def apply_variable_elimination_constraints(*, pgm, constraints, data=None):
     )
 
 
-def _materialise_all(pgm, constraints, data):
+def _materialise_all(
+    pgm: DiscreteMarkovNetwork | DiscreteBayesianNetwork,
+    constraints: Iterable[Any],
+    data: Any,
+) -> list[DiscreteFactor]:
     return [materialise_factor_oracle(con, pgm, data) for con in constraints]
 
 
-def factor_model(pgm, factors=()):
+def factor_model(
+    pgm: DiscreteMarkovNetwork | DiscreteBayesianNetwork,
+    factors: Sequence[DiscreteFactor] = (),
+) -> DiscreteMarkovNetwork:
     """The Markov network of ``pgm``'s factors (its CPDs for a BN) and ``factors``.
 
     An MN without extra factors is returned as it is.
@@ -131,7 +151,13 @@ class VariableEliminationRepresentation(Representation):
 
     kind = "variable_elimination"
 
-    def __init__(self, *, pgm, constraints, data=None):
+    def __init__(
+        self,
+        *,
+        pgm: DiscreteMarkovNetwork | DiscreteBayesianNetwork,
+        constraints: Iterable[Constraint],
+        data: Any = None,
+    ) -> None:
         self.pgm = pgm
         self.constraints = tuple(constraints)
         self.nodes = tuple(pgm.nodes)
@@ -145,7 +171,7 @@ class VariableEliminationRepresentation(Representation):
         )
         self.ve_model = factor_model(pgm, self.indicator_factors)
 
-    def structure_fields(self):
+    def structure_fields(self) -> munch.Munch:
         """The constraint ``data`` fields of the structure params (none here).
 
         The DBN and HMM subclasses return ``start``, ``stop`` and ``T`` (or
@@ -153,7 +179,7 @@ class VariableEliminationRepresentation(Representation):
         """
         return munch.Munch()
 
-    def constraint_data(self):
+    def constraint_data(self) -> munch.Munch | None:
         """The fields this representation adds to the constraint ``data``.
 
         :meth:`structure_fields`, or ``None`` if there are none (MN/BN).  The

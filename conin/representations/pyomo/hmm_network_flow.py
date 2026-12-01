@@ -11,13 +11,20 @@ domains.
 """
 
 import math
+from collections.abc import Iterable, Sequence
+from typing import Any
 
 import munch
 import pyomo.environ as pyo
 
 from conin.exceptions import InfeasibleQueryError
 from conin.graphical_models import HiddenMarkovModel
-from conin.representations.base import Representation, register_representation
+from conin.constraints.base import Constraint
+from conin.representations.base import (
+    ConstrainedModel,
+    Representation,
+    register_representation,
+)
 from conin.representations.matvec.hmm import MatVecHMMRepresentation
 from conin.util import State
 from conin.util.constraint_data import merge_constraint_data
@@ -25,7 +32,9 @@ from conin.util.constraint_data import merge_constraint_data
 from .common import PyomoVarWrapper, apply_pyomo_constraints
 
 
-def _create_index_sets(*, hmm, observed, Tmax=None):
+def _create_index_sets(
+    *, hmm: HiddenMarkovModel, observed: Sequence[Any], Tmax: int | None = None
+) -> munch.Munch:
     # N - Number of hidden states
     # start_probs[i] - map from i=1..N to a probability value in 0..1
     # emission_probes[i][k] - probability that output k is generated when in hidden state i
@@ -63,18 +72,19 @@ def _create_index_sets(*, hmm, observed, Tmax=None):
     A = list(range(N))
 
     # F: (a,b) in transition matrix
-    F = set()
+    F: set[tuple[int, int]] = set()
     # FF: (t,a,b) such that transition probability == 0
-    FF = set()
+    FF: set[tuple[int, int, int]] = set()
     # Gt: (t,a,b) ->  log(transition probability from a to b at time t)
-    Gt = {}
+    Gt: dict[tuple[int, int, int], float] = {}
     # Ge: (t,b) ->  log(emission probability for b at time t)
-    Ge = {}
-    states = {}
-    latest = None
+    Ge: dict[tuple[int, int], float] = {}
+    states: dict[int, set[int]] = {}
+    # The hidden states at time t - 1 (None before time 0).
+    latest: Any = None
     for t in T:
         if t == 0:
-            curr = set()
+            curr: set[int] = set()
             for i in A:
                 if start_probs[i] > 0 and emission_probs[i][obs[t]] > 0:
                     Gt[0, -1, i] = math.log(start_probs[i])
@@ -149,7 +159,13 @@ def _create_index_sets(*, hmm, observed, Tmax=None):
     return index_sets
 
 
-def _create_network_flow_model(D, *, hidden_to_external, x_binary, y_binary):
+def _create_network_flow_model(
+    D: munch.Munch,
+    *,
+    hidden_to_external: Sequence[Any],
+    x_binary: bool,
+    y_binary: bool,
+) -> Any:
     """Build the unconstrained network-flow model from the index sets ``D``."""
     M = pyo.ConcreteModel()
 
@@ -173,7 +189,7 @@ def _create_network_flow_model(D, *, hidden_to_external, x_binary, y_binary):
 
     # Hidden states
 
-    def hidden_(m, t, b):
+    def hidden_(m: Any, t: int, b: int) -> Any:
         if b not in D.states[t]:
             return m.x[t, b] == 0.0
         elif t == 0:
@@ -185,7 +201,7 @@ def _create_network_flow_model(D, *, hidden_to_external, x_binary, y_binary):
 
     # Shortest path constraints
 
-    def flow_(m, t, b):
+    def flow_(m: Any, t: int, b: int) -> Any:
         # The flow into (t, b) leaves it.  At t = 0 it comes from the source
         # edge, and at t = Tmax - 1 it goes to the sink edge (both at once
         # for a single observation).
@@ -203,12 +219,12 @@ def _create_network_flow_model(D, *, hidden_to_external, x_binary, y_binary):
 
     M.hmm.flow = pyo.Constraint(D.T, D.A, rule=flow_)
 
-    def flow_start_(m):
+    def flow_start_(m: Any) -> Any:
         return sum(m.y[0, -1, b] for b in D.A if (0, -1, b) in D.Gt) == 1
 
     M.hmm.flow_start = pyo.Constraint(rule=flow_start_)
 
-    def flow_end_(m):
+    def flow_end_(m: Any) -> Any:
         return sum(m.y[D.Tmax, a, -2] for a in D.A if (D.Tmax, a, -2) in D.GG) == 1
 
     M.hmm.flow_end = pyo.Constraint(rule=flow_end_)
@@ -216,7 +232,7 @@ def _create_network_flow_model(D, *, hidden_to_external, x_binary, y_binary):
     # Should o_val be defined with an Expression?  If so, how can we provide the value to the user?
     M.hmm.o_val = pyo.Var(D.Gt, bounds=(None, 0))
 
-    def o_val_c_(m, t, a, b):
+    def o_val_c_(m: Any, t: int, a: int, b: int) -> Any:
         return M.hmm.o_val[t, a, b] == (D.Gt[t, a, b] + D.Ge[t, b]) * M.hmm.y[t, a, b]
 
     M.hmm.o_val_c = pyo.Constraint(D.Gt, rule=o_val_c_)
@@ -257,20 +273,22 @@ class PyomoNetworkFlowHMMRepresentation(Representation):
 
     def __init__(
         self,
-        hidden_markov_model,
-        constraints=(),
-        data=None,
+        hidden_markov_model: HiddenMarkovModel,
+        constraints: Iterable[Constraint] = (),
+        data: Any = None,
         *,
-        x_binary=True,
-        y_binary=False,
-    ):
+        x_binary: bool = True,
+        y_binary: bool = False,
+    ) -> None:
         self.hidden_markov_model = hidden_markov_model
         self.constraints = tuple(constraints)
         self._data = data
         self.x_binary = x_binary
         self.y_binary = y_binary
 
-    def create_model(self, *, observed, Tmax=None):
+    def create_model(
+        self, *, observed: Sequence[Any], Tmax: int | None = None
+    ) -> tuple[Any, Any]:
         """Build the network-flow Pyomo model for ``observed`` and apply the constraints.
 
         Parameters
@@ -314,8 +332,8 @@ class PyomoNetworkFlowHMMRepresentation(Representation):
     "pyomo_network_flow", HiddenMarkovModel, families=(None, "pyomo", "smoek")
 )
 def build_pyomo_network_flow_hmm_representation(
-    cmodel, *, x_binary=True, y_binary=False
-):
+    cmodel: ConstrainedModel, *, x_binary: bool = True, y_binary: bool = False
+) -> PyomoNetworkFlowHMMRepresentation:
     return PyomoNetworkFlowHMMRepresentation(
         cmodel.model,
         cmodel.constraints,

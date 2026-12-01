@@ -1,9 +1,10 @@
 """Import pgmpy when a converter is called (it is slow to import: it imports torch)."""
 
 import importlib
+from types import ModuleType
 
 
-def import_pgmpy(module):
+def import_pgmpy(module: str) -> ModuleType:
     """Import and return the pgmpy module ``module`` (e.g. ``"pgmpy.models"``).
 
     Raises

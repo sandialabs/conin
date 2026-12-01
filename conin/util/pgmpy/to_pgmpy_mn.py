@@ -1,10 +1,14 @@
 import itertools
+from typing import Any, cast
+
 from conin.graphical_models import DiscreteMarkovNetwork
 
 from .importing import import_pgmpy
 
 
-def convert_conin_to_pgmpy_mn(conin_pgm, check_model=True):
+def convert_conin_to_pgmpy_mn(
+    conin_pgm: DiscreteMarkovNetwork, check_model: bool = True
+) -> Any:
     """
     Convert a conin DiscreteMarkovNetwork to a pgmpy DiscreteMarkovNetwork.
 
@@ -48,15 +52,17 @@ def convert_conin_to_pgmpy_mn(conin_pgm, check_model=True):
         # pprint.pprint(conin_factor.values)
         # pprint.pprint(conin_pgm.states)
         # pprint.pprint( list(conin_factor.assignments(conin_pgm.states) ))
+        # The model's factors are normalized: their values are dicts.
+        table = cast(dict, conin_factor.values)
         if len(conin_factor.nodes) == 1:
             values = [
-                conin_factor.values.get(v, conin_factor.default_value)
+                table.get(v, conin_factor.default_value)
                 for v in conin_pgm.states[conin_factor.nodes[0]]
             ]
         else:
             slist = [conin_pgm.states[node] for node in conin_factor.nodes]
             values = [
-                conin_factor.values.get(assignment, conin_factor.default_value)
+                table.get(assignment, conin_factor.default_value)
                 for assignment in itertools.product(*slist)
             ]
 

@@ -7,6 +7,9 @@ which are then translated to Pyomo or Toulbar2 constraint declarations.
 """
 
 import inspect
+from collections.abc import Callable, Sequence
+from typing import Any, overload
+
 from conin.constraints.base import Constraint, decorate
 from conin.exceptions import InvalidInputError
 from conin.constraints.smoek.bridge import ConinVarNode
@@ -25,7 +28,7 @@ class ConinV:
     using smoek's algebraic syntax.
     """
 
-    def __call__(self, *args):
+    def __call__(self, *args: Any) -> ConinVarNode:
         """
         Access conin variables as smoek expression nodes.
 
@@ -59,7 +62,11 @@ class SmoekConstraint(Constraint):
 
     family = "smoek"
 
-    def __init__(self, func, name=None):
+    func: Callable[..., Any]
+    num_args: int
+    name: str
+
+    def __init__(self, func: Callable[..., Any], name: str | None = None) -> None:
         """
         Initialize the constraint.
 
@@ -75,7 +82,7 @@ class SmoekConstraint(Constraint):
 
         self._set(func=func, num_args=num_args, name=name if name else func.__name__)
 
-    def __call__(self, model, data):
+    def __call__(self, model: Any, data: Any) -> None:
         """
         Apply the constraint to the model.
 
@@ -126,7 +133,21 @@ class SmoekConstraint(Constraint):
         model._conin_con_count = count
 
 
-def smoek_constraint_fn(func=None, /, *, name=None):
+@overload
+def smoek_constraint_fn(
+    func: Callable[..., Any], /, *, name: str | None = None
+) -> SmoekConstraint: ...
+
+
+@overload
+def smoek_constraint_fn(
+    func: None = None, /, *, name: str | None = None
+) -> Callable[[Callable[..., Any]], SmoekConstraint]: ...
+
+
+def smoek_constraint_fn(
+    func: Callable[..., Any] | None = None, /, *, name: str | None = None
+) -> SmoekConstraint | Callable[[Callable[..., Any]], SmoekConstraint]:
     """
     Decorator for defining smoek constraints.
 
@@ -165,13 +186,13 @@ def smoek_constraint_fn(func=None, /, *, name=None):
         result = map_query(cpgm, method="toulbar2", evidence=...)
     """
 
-    def decorator(func):
+    def decorator(func: Callable[..., Any]) -> SmoekConstraint:
         return SmoekConstraint(func=func, name=name)
 
     return decorate(func, decorator, "smoek_constraint_fn")
 
 
-def build_smoek_model(constraints, data):
+def build_smoek_model(constraints: Sequence[SmoekConstraint], data: Any) -> Any:
     """Run the smoek ``constraints`` on a new smoek model and return it.
 
     This is the first step of every translation of smoek constraints

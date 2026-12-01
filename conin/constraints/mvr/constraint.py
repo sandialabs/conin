@@ -1,4 +1,6 @@
 import inspect
+from collections.abc import Callable
+from typing import Any, overload
 
 from conin.exceptions import InvalidInputError
 from conin.constraints.base import Constraint, decorate
@@ -9,7 +11,13 @@ class MVRConstraint(Constraint):
 
     family = "mvr"
 
-    def __init__(self, func=None, name=None):
+    func: Callable[..., BaseMVR] | None
+    num_args: int | None
+    name: str
+
+    def __init__(
+        self, func: Callable[..., BaseMVR] | None = None, name: str | None = None
+    ) -> None:
         if func is not None:
             num_args = len(inspect.signature(func).parameters)
             if num_args > 2:
@@ -29,7 +37,7 @@ class MVRConstraint(Constraint):
             name = func.__name__ if func is not None else "Unnamed constraint"
         self._set(func=func, num_args=num_args, name=name)
 
-    def __call__(self, hidden_markov_model, data=None):
+    def __call__(self, hidden_markov_model: Any, data: Any = None) -> BaseMVR:
         if self.func is None:
             raise InvalidInputError(
                 f"In constraint {self.name}, the actual constraint function is not defined."
@@ -48,7 +56,21 @@ class MVRConstraint(Constraint):
         return mvr
 
 
-def mvr_constraint_fn(func=None, /, *, name=None):
+@overload
+def mvr_constraint_fn(
+    func: Callable[..., BaseMVR], /, *, name: str | None = None
+) -> MVRConstraint: ...
+
+
+@overload
+def mvr_constraint_fn(
+    func: None = None, /, *, name: str | None = None
+) -> Callable[[Callable[..., BaseMVR]], MVRConstraint]: ...
+
+
+def mvr_constraint_fn(
+    func: Callable[..., BaseMVR] | None = None, /, *, name: str | None = None
+) -> MVRConstraint | Callable[[Callable[..., BaseMVR]], MVRConstraint]:
     """
     Decorator that wraps a function in an MVRConstraint.
 
@@ -56,7 +78,7 @@ def mvr_constraint_fn(func=None, /, *, name=None):
     ``@mvr_constraint_fn(name=...)``.
     """
 
-    def decorator(func):
+    def decorator(func: Callable[..., BaseMVR]) -> MVRConstraint:
         """
         The actual decorator that wraps the user constraint function in a MVRConstraint class.
         """

@@ -15,12 +15,19 @@ Unsupported (model type, constraint family) pairs raise the representation
 registry's ``InvalidInputError``.
 """
 
+from collections.abc import Iterable, Mapping, Sequence
+from typing import Any
+
 import munch
 from ovld import ovld
 
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.exceptions import InvalidInputError
-from conin.graphical_models import DynamicDiscreteBayesianNetwork, HiddenMarkovModel
+from conin.graphical_models import (
+    DynamicDiscreteBayesianNetwork,
+    GraphicalModel,
+    HiddenMarkovModel,
+)
 from conin.representations.methods import (
     LOG_PROBABILITY_METHODS,
     check_method,
@@ -36,16 +43,23 @@ METHODS = LOG_PROBABILITY_METHODS
 """The ``method`` values of :func:`log_probability_query`."""
 
 
-def _representation_kind(method):
+def _representation_kind(method: str) -> str:
     """Return the representation kind that ``method`` computes the query on.
 
     The same as for :func:`~conin.algorithms.inference.map_query`
     (:mod:`conin.representations.methods`).
     """
-    return representation_kind(method, None, {})
+    # No log-probability method's kind depends on the model.
+    return representation_kind(method, None, {})  # type: ignore[arg-type]
 
 
-def _structure_params(cmodel, *, variables, start, stop):
+def _structure_params(
+    cmodel: ConstrainedGraphicalModel,
+    *,
+    variables: Iterable[Any],
+    start: int,
+    stop: int | None,
+) -> dict[str, int]:
     """The structure parameters of the query's representation.
 
     DBNs and HMMs are unrolled over ``start..stop``; ``stop`` defaults to the
@@ -72,7 +86,7 @@ def _structure_params(cmodel, *, variables, start, stop):
     return dict(start=start, stop=stop)
 
 
-def _as_dict(value, what):
+def _as_dict(value: dict[Any, Any], what: str) -> dict[Any, Any]:
     if not isinstance(value, dict):
         raise InvalidInputError(
             f"The {what} of log_probability_query must be a dict, got "
@@ -82,15 +96,15 @@ def _as_dict(value, what):
 
 
 def log_probability_query(
-    pgm,
-    assignment,
+    pgm: GraphicalModel | ConstrainedGraphicalModel,
+    assignment: dict[Any, Any],
     *,
-    evidence=None,
-    method="variable_elimination",
-    start=0,
-    stop=None,
-    **options,
-):
+    evidence: dict[Any, Any] | None = None,
+    method: str = "variable_elimination",
+    start: int = 0,
+    stop: int | None = None,
+    **options: Any,
+) -> float:
     """Log-probability of a (partial) assignment, given evidence and the constraints
 
     Returns ``log P(X = x | E = e)``, where the variables in neither
@@ -193,7 +207,9 @@ def log_probability_query(
     return _solve_log_probability(repn, query)
 
 
-def _check_variables(states, values, what):
+def _check_variables(
+    states: Mapping[Any, Sequence[Any]], values: Mapping[Any, Any], what: str
+) -> None:
     """Raise ``InvalidInputError`` unless ``values`` maps variables of ``states`` to their states."""
     for var, state in values.items():
         if var not in states:
@@ -208,7 +224,9 @@ def _check_variables(states, values, what):
             )
 
 
-def _variable_elimination(repn, q):
+def _variable_elimination(
+    repn: VariableEliminationRepresentation, q: munch.Munch
+) -> float:
     reject_unexpected_options(
         q.options, "log_probability_query(method='variable_elimination')"
     )

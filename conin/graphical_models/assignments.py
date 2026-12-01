@@ -10,10 +10,25 @@ These helpers are internal: inference, scoring and the feasibility checks use
 them so that every function reads an assignment or a sequence the same way.
 """
 
+from collections.abc import Mapping, Sequence
+from typing import Any
+
 from conin.exceptions import InvalidInputError
+from conin.graphical_models.dynamic_bayesian_network import (
+    DynamicDiscreteBayesianNetwork,
+)
+from conin.graphical_models.hidden_markov_model import HiddenMarkovModel
+
+#: A sequence over the times ``0..T-1`` (see the module docstring).
+TimeSequence = list[Any] | tuple[Any, ...] | dict[int, Any]
 
 
-def check_total_assignment(states, assignment, *, what="assignment"):
+def check_total_assignment(
+    states: Mapping[Any, Sequence[Any]],
+    assignment: dict[Any, Any],
+    *,
+    what: str = "assignment",
+) -> None:
     """Check that ``assignment`` gives a valid state to exactly the nodes in ``states``.
 
     Parameters
@@ -51,7 +66,12 @@ def check_total_assignment(states, assignment, *, what="assignment"):
             )
 
 
-def dbn_horizon(dbn, assignment, *, what="assignment"):
+def dbn_horizon(
+    dbn: DynamicDiscreteBayesianNetwork,
+    assignment: dict[Any, Any],
+    *,
+    what: str = "assignment",
+) -> int:
     """Return ``stop`` for a total assignment of ``dbn`` over times ``0..stop``.
 
     The dynamic nodes are the ``(name, t)`` keys whose ``name`` is a dynamic
@@ -89,7 +109,7 @@ def dbn_horizon(dbn, assignment, *, what="assignment"):
     return stop
 
 
-def dbn_states(dbn, stop):
+def dbn_states(dbn: DynamicDiscreteBayesianNetwork, stop: int) -> dict[Any, list[Any]]:
     """Map each node of ``dbn`` unrolled over ``0..stop`` to its states."""
     states = dict(dbn.states)
     for t in range(stop + 1):
@@ -98,7 +118,11 @@ def dbn_states(dbn, stop):
     return states
 
 
-def hmm_sequences(hmm, hidden, observed=None):
+def hmm_sequences(
+    hmm: HiddenMarkovModel,
+    hidden: TimeSequence,
+    observed: TimeSequence | None = None,
+) -> tuple[list[Any], list[Any] | None]:
     """Return ``(hidden, observed)`` as lists of labels, checked against ``hmm``.
 
     ``hidden`` and ``observed`` are lists or tuples, or dicts keyed by
@@ -134,7 +158,7 @@ def hmm_sequences(hmm, hidden, observed=None):
     return hidden, observed
 
 
-def require_sequence_type(seq, what="observed sequence"):
+def require_sequence_type(seq: TimeSequence, what: str = "observed sequence") -> None:
     """Raise ``InvalidInputError`` unless ``seq`` is a list, a tuple or a dict.
 
     Only the type is checked (for the sparse ``{time: label}`` observations of
@@ -145,7 +169,7 @@ def require_sequence_type(seq, what="observed sequence"):
     raise InvalidInputError(_type_message(seq, what))
 
 
-def as_sequence(seq, what="observed sequence"):
+def as_sequence(seq: TimeSequence, what: str = "observed sequence") -> list[Any]:
     """Return ``seq`` (a list, tuple or dict keyed by ``0..T-1``) as a list.
 
     Raises
@@ -170,7 +194,7 @@ def as_sequence(seq, what="observed sequence"):
     return seq
 
 
-def _type_message(seq, what):
+def _type_message(seq: object, what: str) -> str:
     return (
         f"The {what} must be a list, a tuple or a dict keyed by the times "
         f"0..T-1, got {type(seq).__name__}"

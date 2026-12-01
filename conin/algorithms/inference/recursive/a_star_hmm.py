@@ -1,6 +1,10 @@
+from typing import Any
+
+import munch
+
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.graphical_models import HiddenMarkovModel
-from conin.graphical_models.assignments import as_sequence
+from conin.graphical_models.assignments import TimeSequence, as_sequence
 from conin.algorithms.inference.hmm_a_star import hmm_a_star
 from conin.algorithms.inference.results import (
     map_results,
@@ -8,18 +12,19 @@ from conin.algorithms.inference.results import (
     score_hmm_solutions,
 )
 from conin.representations.matvec import MatVecHMMRepresentation
+from conin.representations.recursive import RecursiveHMMRepresentation
 
 
 def recursive_a_star(
     *,
-    hmm,
-    observed,
-    num_solutions=1,
-    debug=False,
-    max_iterations=None,
-    max_time=None,
-    max_prefixes=None,
-):
+    hmm: HiddenMarkovModel | ConstrainedGraphicalModel,
+    observed: TimeSequence,
+    num_solutions: int = 1,
+    debug: bool = False,
+    max_iterations: int | None = None,
+    max_time: float | None = None,
+    max_prefixes: int | None = None,
+) -> munch.Munch:
     """A* search for the most likely hidden states under recursive constraints.
 
     The same search as :func:`conin.algorithms.inference.oracle.a_star`, but prefixes
@@ -69,15 +74,15 @@ def recursive_a_star(
 
 
 def _recursive_a_star(
-    constraint,
+    constraint: RecursiveHMMRepresentation,
     *,
-    observed,
-    num_solutions=1,
-    debug=False,
-    max_iterations=None,
-    max_time=None,
-    max_prefixes=None,
-):
+    observed: list[Any],
+    num_solutions: int = 1,
+    debug: bool = False,
+    max_iterations: int | None = None,
+    max_time: float | None = None,
+    max_prefixes: int | None = None,
+) -> munch.Munch:
     """:func:`recursive_a_star` on a ``"recursive"`` representation."""
     hmm = constraint.model
     matvec = MatVecHMMRepresentation(hmm)

@@ -1,3 +1,6 @@
+from collections.abc import Iterator
+from typing import Any
+
 import pyomo.environ as pe
 from conin.constraints import (
     OracleConstraint,
@@ -18,7 +21,7 @@ test conin capabilities.
 """
 
 
-def create_hmm0():
+def create_hmm0() -> HiddenMarkovModel:
     start_probs = {"h0": 1, "h1": 0}
     transition_probs = {
         ("h0", "h0"): 0,
@@ -40,7 +43,7 @@ def create_hmm0():
     return hmm
 
 
-def create_hmm1():
+def create_hmm1() -> HiddenMarkovModel:
     start_probs = {"h0": 0.4, "h1": 0.6}
     transition_probs = {
         ("h0", "h0"): 0.9,
@@ -62,7 +65,7 @@ def create_hmm1():
     return hmm
 
 
-def create_hmm1_aos():
+def create_hmm1_aos() -> HiddenMarkovModel:
     """
     Unconstrained HMM example for testing AOS capabilities.
     Designed so the known solutions should be well-ordered.
@@ -92,7 +95,7 @@ def create_hmm1_aos():
     return hmm
 
 
-def create_hmm2():
+def create_hmm2() -> HiddenMarkovModel:
     start_probs = {"h0": 0.4, "h1": 0.6}
     transition_probs = {
         ("h0", "h0"): 0.8,
@@ -118,7 +121,7 @@ def create_hmm2():
     return hmm
 
 
-def create_hmm2_aos():
+def create_hmm2_aos() -> HiddenMarkovModel:
     """
     Unconstrained HMM example for testing AOS capabilities.
     Designed so the known solutions should be well-ordered.
@@ -155,7 +158,7 @@ def create_hmm2_aos():
     return hmm
 
 
-def create_chmm1_oracle():
+def create_chmm1_oracle() -> ConstrainedGraphicalModel:
     hmm = create_hmm1()
 
     num_zeros_greater_than_nine = OracleConstraint(
@@ -176,11 +179,11 @@ def create_chmm1_oracle():
     return chmm
 
 
-def create_chmm1_oracle_ve():
+def create_chmm1_oracle_ve() -> ConstrainedGraphicalModel:
     """Oracle CHMM with node-scoped constraints for variable elimination."""
     hmm = create_hmm1()
 
-    def nodes(data):
+    def nodes(data: Any) -> Iterator[Any]:
         for t in data.T:
             yield ("H", t)
 
@@ -200,15 +203,15 @@ def create_chmm1_oracle_ve():
     return chmm
 
 
-def create_chmm1_pyomo():
+def create_chmm1_pyomo() -> ConstrainedGraphicalModel:
     hmm = create_hmm1()
 
     @pyomo_constraint_fn()
-    def num_zeros_greater_than_nine(M, D):
+    def num_zeros_greater_than_nine(M: Any, D: Any) -> None:
         M.h0_lower = pe.Constraint(expr=sum(M.V("H", t, "h0") for t in D.T) >= 10)
 
     @pyomo_constraint_fn()
-    def num_zeros_less_than_thirteen(M, D):
+    def num_zeros_less_than_thirteen(M: Any, D: Any) -> None:
         M.h0_upper = pe.Constraint(expr=sum(M.V("H", t, "h0") for t in D.T) <= 12)
 
     constraints = [num_zeros_greater_than_nine, num_zeros_less_than_thirteen]
@@ -217,15 +220,15 @@ def create_chmm1_pyomo():
     return chmm
 
 
-def create_chmm1_smoek():
+def create_chmm1_smoek() -> ConstrainedGraphicalModel:
     hmm = create_hmm1()
 
     @smoek_constraint_fn()
-    def num_zeros_greater_than_nine(M, D):
+    def num_zeros_greater_than_nine(M: Any, D: Any) -> Any:
         return sum(M.V("H", t, "h0") for t in D.T) >= 10
 
     @smoek_constraint_fn()
-    def num_zeros_less_than_thirteen(M, D):
+    def num_zeros_less_than_thirteen(M: Any, D: Any) -> Any:
         return sum(M.V("H", t, "h0") for t in D.T) <= 12
 
     constraints = [num_zeros_greater_than_nine, num_zeros_less_than_thirteen]
@@ -234,7 +237,7 @@ def create_chmm1_smoek():
     return chmm
 
 
-def create_chmm1_pyomo_aos():
+def create_chmm1_pyomo_aos() -> ConstrainedGraphicalModel:
     """
     Constrained HMM example for testing AOS capabilities.
     Designed so the known solutions should be well-ordered.
@@ -247,7 +250,7 @@ def create_chmm1_pyomo_aos():
     hmm = create_hmm1_aos()
 
     @pyomo_constraint_fn()
-    def num_zeros_less_than_thirteen(M, D):
+    def num_zeros_less_than_thirteen(M: Any, D: Any) -> None:
         M.h0_upper = pe.Constraint(expr=sum(M.V("H", t, "h0") for t in D.T) <= 12)
 
     constraints = [num_zeros_less_than_thirteen]
@@ -256,7 +259,7 @@ def create_chmm1_pyomo_aos():
     return chmm
 
 
-def create_chmm1_smoek_aos():
+def create_chmm1_smoek_aos() -> ConstrainedGraphicalModel:
     """
     Constrained HMM example for testing AOS capabilities.
     Designed so the known solutions should be well-ordered.
@@ -269,7 +272,7 @@ def create_chmm1_smoek_aos():
     hmm = create_hmm1_aos()
 
     @smoek_constraint_fn()
-    def num_zeros_less_than_thirteen(M, D):
+    def num_zeros_less_than_thirteen(M: Any, D: Any) -> Any:
         return sum(M.V("H", t, "h0") for t in D.T) <= 12
 
     constraints = [num_zeros_less_than_thirteen]
@@ -278,7 +281,7 @@ def create_chmm1_smoek_aos():
     return chmm
 
 
-def create_chmm2_pyomo_aos():
+def create_chmm2_pyomo_aos() -> ConstrainedGraphicalModel:
     """
     Constrained HMM example for testing AOS capabilities.
     Designed so the known solutions should be well-ordered.
@@ -294,7 +297,7 @@ def create_chmm2_pyomo_aos():
     hmm = create_hmm2_aos()
 
     @pyomo_constraint_fn()
-    def num_ones_less_than_thirteen(M, D):
+    def num_ones_less_than_thirteen(M: Any, D: Any) -> None:
         M.h0_upper = pe.Constraint(expr=sum(M.V("H", t, "h1") for t in D.T) <= 12)
 
     constraints = [num_ones_less_than_thirteen]
@@ -303,7 +306,7 @@ def create_chmm2_pyomo_aos():
     return chmm
 
 
-def create_chmm2_smoek_aos():
+def create_chmm2_smoek_aos() -> ConstrainedGraphicalModel:
     """
     Constrained HMM example for testing AOS capabilities.
     Designed so the known solutions should be well-ordered.
@@ -319,7 +322,7 @@ def create_chmm2_smoek_aos():
     hmm = create_hmm2_aos()
 
     @smoek_constraint_fn()
-    def num_ones_less_than_thirteen(M, D):
+    def num_ones_less_than_thirteen(M: Any, D: Any) -> Any:
         return sum(M.V("H", t, "h1") for t in D.T) <= 12
 
     constraints = [num_ones_less_than_thirteen]
@@ -328,15 +331,15 @@ def create_chmm2_smoek_aos():
     return chmm
 
 
-def create_chmm1_toulbar2():
+def create_chmm1_toulbar2() -> ConstrainedGraphicalModel:
     hmm = create_hmm1()
 
     @toulbar2_constraint_fn()
-    def num_zeros_greater_than_nine(M, D):
+    def num_zeros_greater_than_nine(M: Any, D: Any) -> None:
         M.AddGeneralizedLinearConstraint([M.V("H", t, "h0") for t in D.T], ">=", 10)
 
     @toulbar2_constraint_fn()
-    def num_zeros_less_than_thirteen(M, D):
+    def num_zeros_less_than_thirteen(M: Any, D: Any) -> None:
         M.AddGeneralizedLinearConstraint([M.V("H", t, "h0") for t in D.T], "<=", 12)
 
     constraints = [num_zeros_greater_than_nine, num_zeros_less_than_thirteen]
@@ -345,7 +348,7 @@ def create_chmm1_toulbar2():
     return chmm
 
 
-def create_chmm1_recursive(lb=10, ub=12):
+def create_chmm1_recursive(lb: int = 10, ub: int = 12) -> ConstrainedGraphicalModel:
     """Recursive CHMM: the number of ``"h0"`` states is between ``lb`` and ``ub``.
 
     The same condition as :func:`create_chmm1_oracle` (with the defaults),

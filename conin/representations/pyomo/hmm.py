@@ -1,7 +1,7 @@
 """The ``"pyomo"`` representation of a (constrained) HMM (``ip_formulation="markov_network"``)."""
 
 from conin.graphical_models import HiddenMarkovModel, create_dbn_from_hmm
-from conin.representations.base import register_representation
+from conin.representations.base import ConstrainedModel, register_representation
 from conin.representations.matvec import MatVecHMMRepresentation
 from conin.representations.unrolled import (
     ObservationsEvidenceMixin,
@@ -29,7 +29,9 @@ class PyomoHMMRepresentation(
 
 
 @register_representation("pyomo", HiddenMarkovModel, families=(None, "pyomo", "smoek"))
-def _build(cmodel, *, start=0, stop=None):
+def _build(
+    cmodel: ConstrainedModel, *, start: int = 0, stop: int | None = None
+) -> PyomoFactorRepresentation:
     start, stop = hmm_time_range(start, stop)
     hmm = cmodel.model
     dbn = create_dbn_from_hmm(hmm=hmm)

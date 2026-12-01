@@ -1,18 +1,23 @@
+from collections.abc import Sequence
+from typing import Any
+
+import munch
 import numpy as np
 from pyomo.common.timing import TicTocTimer
 
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.graphical_models import HiddenMarkovModel
-from conin.graphical_models.assignments import as_sequence
+from conin.graphical_models.assignments import TimeSequence, as_sequence
 from conin.algorithms.inference.results import (
     map_results,
     map_solution,
     no_solution_results,
     score_hmm_solutions,
 )
+from conin.representations.matvec import MatVecHMMRepresentation
 
 
-def viterbi_(*, observed, hmm):
+def viterbi_(*, observed: Sequence[int], hmm: MatVecHMMRepresentation) -> munch.Munch:
     """
     Performs the Viterbi algorithm to find the most likely sequence of hidden states.
 
@@ -85,7 +90,11 @@ def viterbi_(*, observed, hmm):
     return map_results([soln], solvetime=timer.toc(None))
 
 
-def viterbi(*, observed, hmm):
+def viterbi(
+    *,
+    observed: TimeSequence,
+    hmm: HiddenMarkovModel | ConstrainedGraphicalModel,
+) -> munch.Munch:
     """
     Performs the Viterbi algorithm to find the most likely sequence of hidden states.
 
@@ -114,7 +123,7 @@ def viterbi(*, observed, hmm):
     )
 
 
-def _viterbi(repn, *, observed):
+def _viterbi(repn: MatVecHMMRepresentation, *, observed: list[Any]) -> munch.Munch:
     """:func:`viterbi` on a ``"matvec"`` representation (external labels)."""
     hmm = repn.model
     observed_ = [repn.observable_to_internal[o] for o in observed]

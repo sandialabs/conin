@@ -4,17 +4,20 @@ paths from the posterior given the observations and the fact that the path satis
 every constraint.
 """
 
-from __future__ import annotations
-
 import math
+from collections.abc import Sequence
+from typing import Any, Literal, overload
 
 import numpy as np
 import torch
 
+from conin.constrained_models import ConstrainedGraphicalModel
 from conin.exceptions import InvalidInputError
+from conin.graphical_models import HiddenMarkovModel
 
 from conin.algorithms.util.mvr_kernels import (
     NEG_INF,
+    Device,
     _build_sumprod_ctx,
     _decode_dynamic_augmented_path,
     _dest_at,
@@ -27,13 +30,15 @@ from conin.algorithms.util.mvr_kernels import (
 # ======================================================================
 
 
-def _positive_int(name, value):
+def _positive_int(name: str, value: Any) -> None:
     """Reject anything that is not a positive integer, ``bool`` included."""
     if not isinstance(value, (int, np.integer)) or isinstance(value, bool) or value < 1:
         raise InvalidInputError(f"{name} must be a positive integer, got {value!r}.")
 
 
-def _draw(log_weights, num_samples, generator):
+def _draw(
+    log_weights: torch.Tensor, num_samples: int, generator: "torch.Generator | None"
+) -> torch.Tensor:
     """Draw flat indices from log-weights, independently per row."""
     weights = (log_weights - log_weights.amax(dim=-1, keepdim=True)).exp()
 
@@ -43,7 +48,14 @@ def _draw(log_weights, num_samples, generator):
     )
 
 
-def _backward_sample(ctx, log_alpha, start_flat, start_time, *, generator):
+def _backward_sample(
+    ctx: dict[str, Any],
+    log_alpha: list[torch.Tensor],
+    start_flat: torch.Tensor,
+    start_time: int,
+    *,
+    generator: "torch.Generator | None",
+) -> tuple[torch.Tensor, torch.Tensor]:
     """Sample augmented states back to ``0`` from the indices at ``start_time``."""
     K = ctx["K"]
     N = int(start_flat.shape[0])
@@ -78,7 +90,9 @@ def _backward_sample(ctx, log_alpha, start_flat, start_time, *, generator):
     return hidden, mediation
 
 
-def _decode_samples(ctx, hidden, mediation):
+def _decode_samples(
+    ctx: dict[str, Any], hidden: torch.Tensor, mediation: torch.Tensor
+) -> list[list[dict[str, Any]]]:
     """Decode each sample's augmented indices into the per-time dictionary form."""
     hidden = hidden.cpu().numpy()
     mediation = mediation.cpu().numpy()
@@ -107,18 +121,48 @@ def _decode_samples(ctx, hidden, mediation):
 # ======================================================================
 
 
+@overload
 def mvr_sample(
-    model,
-    observed,
+    model: HiddenMarkovModel | ConstrainedGraphicalModel,
+    observed: Sequence[Any] | dict[int, Any],
     *,
-    num_samples=1,
-    time_horizon=None,
-    dtype=torch.float64,
-    device="cpu",
-    generator=None,
-    return_indices=False,
-    return_augmented=False,
-):
+    num_samples: int = ...,
+    time_horizon: int | None = ...,
+    dtype: torch.dtype = ...,
+    device: Device = ...,
+    generator: "torch.Generator | None" = ...,
+    return_indices: Literal[False] = ...,
+    return_augmented: Literal[False] = ...,
+) -> list[list[Any]]: ...
+
+
+@overload
+def mvr_sample(
+    model: HiddenMarkovModel | ConstrainedGraphicalModel,
+    observed: Sequence[Any] | dict[int, Any],
+    *,
+    num_samples: int = ...,
+    time_horizon: int | None = ...,
+    dtype: torch.dtype = ...,
+    device: Device = ...,
+    generator: "torch.Generator | None" = ...,
+    return_indices: bool = ...,
+    return_augmented: bool = ...,
+) -> list[list[Any]] | tuple[Any, ...]: ...
+
+
+def mvr_sample(
+    model: HiddenMarkovModel | ConstrainedGraphicalModel,
+    observed: Sequence[Any] | dict[int, Any],
+    *,
+    num_samples: int = 1,
+    time_horizon: int | None = None,
+    dtype: torch.dtype = torch.float64,
+    device: Device = "cpu",
+    generator: "torch.Generator | None" = None,
+    return_indices: bool = False,
+    return_augmented: bool = False,
+) -> list[list[Any]] | tuple[Any, ...]:
     """Sample hidden paths from an MVR-constrained hidden Markov model.
 
     Draws ``num_samples`` independent paths from ``P(x | observed, constraints
@@ -193,7 +237,7 @@ def mvr_sample(
     hidden_to_external = ctx["matvec"].hidden_states
     paths = [[hidden_to_external[h] for h in row] for row in hidden.tolist()]
 
-    result = (paths,)
+    result: tuple[Any, ...] = (paths,)
 
     if return_indices:
         result += (hidden,)

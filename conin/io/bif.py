@@ -28,7 +28,10 @@ A name in a ``probability`` header that matches no declared variable is
 matched case-insensitively.
 """
 
+import os
 import re
+from collections.abc import Callable, Iterable
+from typing import Any, cast, overload
 
 from conin.exceptions import InvalidInputError, ModelFileError
 from conin.graphical_models import DiscreteBayesianNetwork, DiscreteCPD
@@ -58,19 +61,23 @@ _KEYWORDS = {"network", "variable", "probability", "property", "table", "default
 class _Token:
     __slots__ = ("kind", "text", "line")
 
-    def __init__(self, kind, text, line):
+    def __init__(self, kind: str, text: str, line: int) -> None:
         self.kind = kind  # "word", "quoted" or "punct"
         self.text = text
         self.line = line
 
-    def is_punct(self, text):
+    def is_punct(self, text: str) -> bool:
         return self.kind == "punct" and self.text == text
 
-    def is_word(self, text):
+    def is_word(self, text: str) -> bool:
         return self.kind == "word" and self.text == text
 
 
-def _tokenize(text):
+# A probability block entry: (kind, key, values, token), see _probability_block.
+_Entry = tuple[str, Any, list[float], _Token]
+
+
+def _tokenize(text: str) -> list[_Token]:
     tokens = []
     line = 1
     pos = 0
@@ -89,41 +96,41 @@ def _tokenize(text):
 
 
 class _Parser:
-    def __init__(self, tokens):
+    def __init__(self, tokens: list[_Token]) -> None:
         self.tokens = tokens
         self.pos = 0
 
-    def error(self, message, token=None):
+    def error(self, message: str, token: _Token | None = None) -> ModelFileError:
         if token is None:
             token = self.peek()
         where = f"line {token.line}" if token is not None else "the end of the BIF data"
         return ModelFileError(f"{message} at {where}")
 
-    def peek(self):
+    def peek(self) -> _Token | None:
         return self.tokens[self.pos] if self.pos < len(self.tokens) else None
 
-    def next(self, what):
+    def next(self, what: str) -> _Token:
         token = self.peek()
         if token is None:
             raise self.error(f"Expected {what}")
         self.pos += 1
         return token
 
-    def expect(self, punct):
+    def expect(self, punct: str) -> None:
         token = self.next(f"'{punct}'")
         if not token.is_punct(punct):
             raise self.error(f"Expected '{punct}', got {token.text!r}", token)
 
-    def accept(self, punct):
+    def accept(self, punct: str) -> bool:
         token = self.peek()
         if token is not None and token.is_punct(punct):
             self.pos += 1
             return True
         return False
 
-    def words(self, stop):
+    def words(self, stop: str) -> list[_Token]:
         """The non-punctuation tokens before the next token in ``stop``."""
-        result = []
+        result: list[_Token] = []
         while True:
             token = self.peek()
             if token is None:
@@ -135,7 +142,7 @@ class _Parser:
             result.append(token)
             self.pos += 1
 
-    def name(self, stop, what):
+    def name(self, stop: str, what: str) -> str:
         """One name: a quoted string or words joined with spaces."""
         token = self.peek()
         words = self.words(stop)
@@ -145,7 +152,7 @@ class _Parser:
             raise self.error(f"Unexpected text after a quoted {what}", words[1])
         return " ".join(w.text for w in words)
 
-    def names(self, stop, what, split_words=True):
+    def names(self, stop: str, what: str, split_words: bool = True) -> list[str]:
         """Names separated by commas, or by whitespace if there is no comma
         and ``split_words`` is true."""
         result = [self.words(stop + ",")]
@@ -158,12 +165,12 @@ class _Parser:
                 raise self.error(f"Expected {what}")
         return [" ".join(w.text for w in words) for words in result]
 
-    def skip_statement(self):
+    def skip_statement(self) -> None:
         """Skip to the end of a ``property ...;`` statement."""
         while not self.next("';'").is_punct(";"):
             pass
 
-    def numbers(self):
+    def numbers(self) -> list[float]:
         """Numbers separated by commas or whitespace, up to ``;``."""
         values = []
         while not self.accept(";"):
@@ -179,7 +186,9 @@ class _Parser:
         return values
 
 
-def load_bif(filename=None, string=None):
+def load_bif(
+    filename: str | os.PathLike[str] | None = None, string: str | None = None
+) -> DiscreteBayesianNetwork:
     """Load a Bayesian network from a BIF file or string.
 
     Parameters
@@ -216,23 +225,25 @@ def load_bif(filename=None, string=None):
         raise ModelFileError(f"Invalid BIF data: {e}") from e
 
 
-def _load_bif(text):
+def _load_bif(text: str) -> DiscreteBayesianNetwork:
     parser = _Parser(_tokenize(text))
-    states = {}
-    lowercase = {}
-    tables = []  # (node, parents, entries, token)
+    states: dict[str, list[str]] = {}
+    lowercase: dict[str, list[str]] = {}
+    # (node, parents, entries, token); node is a list of words if parents is None
+    tables: list[tuple[Any, list[str] | None, list[_Entry], _Token | None]] = []
 
-    def lookup(name):
+    def lookup(name: str) -> str | None:
         if name in states:
             return name
         matches = lowercase.get(name.lower(), [])
         return matches[0] if len(matches) == 1 else None
 
-    def resolve(name, token):
+    def resolve(name: str, token: _Token | None) -> str:
         if (result := lookup(name)) is None:
             raise parser.error(f"Undeclared variable {name!r}", token)
         return result
 
+    node: Any  # a name, or the words of an old-format probability header
     while (token := parser.peek()) is not None:
         parser.pos += 1
         if token.is_word("network"):
@@ -295,7 +306,7 @@ def _load_bif(text):
     return DiscreteBayesianNetwork(states=states, cpds=cpds)
 
 
-def _skip_block(parser):
+def _skip_block(parser: _Parser) -> None:
     """Skip a ``{ property ...; ... }`` block."""
     parser.expect("{")
     while not parser.accept("}"):
@@ -306,7 +317,7 @@ def _skip_block(parser):
             raise parser.error(f"Unexpected {token.text!r}", token)
 
 
-def _variable_block(parser, node):
+def _variable_block(parser: _Parser, node: str) -> list[str]:
     parser.expect("{")
     result = None
     while not parser.accept("}"):
@@ -349,10 +360,10 @@ def _variable_block(parser, node):
     return result
 
 
-def _probability_block(parser):
+def _probability_block(parser: _Parser) -> list[_Entry]:
     """The entries of a probability block: ``(kind, key, values, token)``."""
     parser.expect("{")
-    entries = []
+    entries: list[_Entry] = []
     while not parser.accept("}"):
         token = parser.next("'}'")
         if token.is_word("property"):
@@ -368,15 +379,22 @@ def _probability_block(parser):
     return entries
 
 
-def _cpd(node, parents, entries, states, parser, token):
+def _cpd(
+    node: str,
+    parents: list[str],
+    entries: list[_Entry],
+    states: dict[str, list[str]],
+    parser: _Parser,
+    token: _Token | None,
+) -> DiscreteCPD:
     node_states = states[node]
     parent_states = [states[p] for p in parents]
     num_configs = 1
     for s in parent_states:
         num_configs *= len(s)
 
-    rows = {}
-    default = None
+    rows: dict[tuple[str, ...], list[float]] = {}
+    default: list[float] | None = None
     for kind, key, values, entry_token in entries:
         if kind == "table":
             if rows or default is not None or len(entries) > 1:
@@ -451,15 +469,20 @@ def _cpd(node, parents, entries, states, parser, token):
     return _make_cpd(node, parents, parent_states, lambda j: rows.get(keys[j], default))
 
 
-def _parent_configs(parent_states):
+def _parent_configs(parent_states: list[list[Any]]) -> list[tuple[Any, ...]]:
     """Every parent configuration, the last parent varying fastest."""
-    configs = [()]
+    configs: list[tuple[Any, ...]] = [()]
     for s in parent_states:
         configs = [c + (v,) for c in configs for v in s]
     return configs
 
 
-def _make_cpd(node, parents, parent_states, distribution):
+def _make_cpd(
+    node: str,
+    parents: list[str],
+    parent_states: list[list[str]],
+    distribution: Callable[[int], Any],
+) -> DiscreteCPD:
     """A CPD whose distribution for the ``j``-th parent configuration is
     ``distribution(j)``."""
     if not parents:
@@ -474,7 +497,25 @@ def _make_cpd(node, parents, parent_states, distribution):
     )
 
 
-def save_bif(pgm, filename=None, name="unknown"):
+@overload
+def save_bif(
+    pgm: DiscreteBayesianNetwork, filename: None = None, name: str = "unknown"
+) -> str: ...
+
+
+@overload
+def save_bif(
+    pgm: DiscreteBayesianNetwork,
+    filename: str | os.PathLike[str],
+    name: str = "unknown",
+) -> None: ...
+
+
+def save_bif(
+    pgm: DiscreteBayesianNetwork,
+    filename: str | os.PathLike[str] | None = None,
+    name: str = "unknown",
+) -> str | None:
     """Write a Bayesian network in BIF format.
 
     Node and state names are written with ``str`` (and quoted unless they
@@ -514,9 +555,10 @@ def save_bif(pgm, filename=None, name="unknown"):
         return text
     with open(filename, "w", encoding="utf-8") as OUTPUT:
         OUTPUT.write(text)
+    return None
 
 
-def _quote(label):
+def _quote(label: Any) -> str:
     text = str(label)
     if '"' in text:
         raise InvalidInputError(f"Cannot write the name {text!r} in BIF: it has a '\"'")
@@ -525,7 +567,7 @@ def _quote(label):
     return f'"{text}"'
 
 
-def _check_unique(labels, what):
+def _check_unique(labels: Iterable[Any], what: str) -> None:
     strings = [str(label) for label in labels]
     if len(set(strings)) != len(strings):
         raise InvalidInputError(
@@ -533,7 +575,7 @@ def _check_unique(labels, what):
         )
 
 
-def _bif_text(pgm, name):
+def _bif_text(pgm: DiscreteBayesianNetwork, name: str) -> str:
     nodes = pgm.nodes
     _check_unique(nodes, "the nodes")
     lines = [f"network {_quote(name)} {{", "}"]
@@ -553,7 +595,7 @@ def _bif_text(pgm, name):
         states = pgm.states_of(node)
         parents = list(cpd.parents or [])
 
-        def probabilities(dist):
+        def probabilities(dist: Any) -> str:
             return ", ".join(repr(float(dist[s])) for s in states)
 
         if not parents:
@@ -568,7 +610,8 @@ def _bif_text(pgm, name):
             f"{', '.join(_quote(p) for p in parents)} ) {{"
         )
         for key in _parent_configs([pgm.states_of(p) for p in parents]):
-            dist = cpd.values[key[0] if len(parents) == 1 else key]
+            # The network's CPDs are normalized: their values are dicts.
+            dist = cast(dict, cpd.values)[key[0] if len(parents) == 1 else key]
             lines.append(
                 f"  ({', '.join(_quote(s) for s in key)}) {probabilities(dist)};"
             )

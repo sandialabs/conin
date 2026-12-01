@@ -26,6 +26,8 @@ import gzip
 import json
 import math
 import os
+from collections.abc import Callable, Mapping
+from typing import Any, overload
 
 from conin.exceptions import InvalidInputError, ModelFileError
 from conin.graphical_models import HiddenMarkovModel
@@ -36,7 +38,7 @@ HMM_FORMAT = "conin.HiddenMarkovModel"
 HMM_VERSION = 1
 
 
-def _check_label(label):
+def _check_label(label: Any) -> Any:
     if label is None or isinstance(label, (str, bool, int)):
         return label
     if isinstance(label, float) and math.isfinite(label):
@@ -47,11 +49,13 @@ def _check_label(label):
     )
 
 
-def _hmm_document(hmm):
+def _hmm_document(hmm: HiddenMarkovModel) -> dict[str, Any]:
     hidden = [_check_label(h) for h in hmm.hidden_states]
     observable = [_check_label(o) for o in hmm.observable_states]
 
-    def nonzero(table, key):
+    def nonzero(
+        table: Mapping[Any, float], key: Callable[[Any], Any]
+    ) -> list[list[Any]]:
         return [[key(k), v] for k, v in table.items() if v != 0]
 
     return {
@@ -65,7 +69,17 @@ def _hmm_document(hmm):
     }
 
 
-def save_json(model, filename=None):
+@overload
+def save_json(model: HiddenMarkovModel, filename: None = None) -> str: ...
+
+
+@overload
+def save_json(model: HiddenMarkovModel, filename: str | os.PathLike[str]) -> None: ...
+
+
+def save_json(
+    model: HiddenMarkovModel, filename: str | os.PathLike[str] | None = None
+) -> str | None:
     """Write a model in CONIN's JSON format.
 
     Parameters
@@ -101,14 +115,15 @@ def save_json(model, filename=None):
     else:
         with open(filename, "w", encoding="utf-8") as f:
             f.write(text)
+    return None
 
 
-def _entries(doc, name, key_length):
+def _entries(doc: dict[str, Any], name: str, key_length: int) -> dict[Any, float]:
     """The ``[key, probability]`` pairs of a table as ``{key: probability}``."""
     entries = doc.get(name)
     if not isinstance(entries, list):
         raise ModelFileError(f"The JSON HMM's {name} must be a list")
-    table = {}
+    table: dict[Any, float] = {}
     for entry in entries:
         if not (isinstance(entry, list) and len(entry) == 2):
             raise ModelFileError(
@@ -133,14 +148,14 @@ def _entries(doc, name, key_length):
     return table
 
 
-def _states(doc, name):
+def _states(doc: dict[str, Any], name: str) -> list[Any]:
     states = doc.get(name)
     if not isinstance(states, list):
         raise ModelFileError(f"The JSON HMM's {name} must be a list")
     return states
 
 
-def _hmm_from_document(doc):
+def _hmm_from_document(doc: dict[str, Any]) -> HiddenMarkovModel:
     version = doc.get("version")
     if version != HMM_VERSION:
         raise ModelFileError(
@@ -156,14 +171,14 @@ def _hmm_from_document(doc):
     )
 
 
-def _legacy_hmm(doc):
+def _legacy_hmm(doc: dict[str, Any]) -> HiddenMarkovModel:
     """A model from the format of the removed ``HiddenMarkovModel.write_to_file``."""
 
-    def pairs(name):
+    def pairs(name: str) -> dict[tuple[Any, Any], float]:
         table = doc[name]
         if not isinstance(table, dict):
             raise ModelFileError(f"The JSON HMM's {name} must be an object")
-        result = {}
+        result: dict[tuple[Any, Any], float] = {}
         for key, prob in table.items():
             try:
                 pair = ast.literal_eval(key)
@@ -187,7 +202,9 @@ def _legacy_hmm(doc):
     )
 
 
-def load_json(filename=None, string=None):
+def load_json(
+    filename: str | os.PathLike[str] | None = None, string: str | None = None
+) -> HiddenMarkovModel:
     """Read a model in CONIN's JSON format.
 
     Parameters

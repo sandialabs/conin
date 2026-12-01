@@ -1,9 +1,11 @@
 import itertools
+from collections.abc import Iterable, Iterator, Mapping
 from math import prod
 from dataclasses import dataclass
+from typing import Any
 
 from conin.exceptions import InvalidInputError
-from conin.graphical_models.base import GraphicalModel, node_sort_key
+from conin.graphical_models.base import GraphicalModel, StateSpace, node_sort_key
 from conin.util.frozen import freeze
 
 
@@ -28,7 +30,7 @@ class DiscreteFactor:
         ``{("A_val", "B_val"): weight}``. A list can be used to specify
         factor weights associated with the Cartesian product of the node
         values.
-    default_value : int or str, optional
+    default_value : float, optional
         Optional fallback value used when a specific assignment is missing.
         This value is only used when factor weights are specified with a
         dictionary. Defaults to 0.
@@ -41,16 +43,18 @@ class DiscreteFactor:
     after construction, also not through a model that holds it.
     """
 
-    nodes: list
-    values: list | dict
-    default_value: str | int = 0
+    nodes: list[Any]
+    values: list[float] | dict[Any, float]
+    default_value: float = 0
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         values = self.values if isinstance(self.values, dict) else list(self.values)
         object.__setattr__(self, "values", freeze(values))
         object.__setattr__(self, "nodes", freeze(list(self.nodes)))
 
-    def assignments(self, states):
+    def assignments(
+        self, states: Mapping[Any, Iterable[Any]]
+    ) -> Iterator[list[tuple[Any, Any]]]:
         """Iterate over assignments for this factor's scope.
 
         Parameters
@@ -73,7 +77,7 @@ class DiscreteFactor:
             for assignment in itertools.product(*slist):
                 yield [(node, assignment[i]) for i, node in enumerate(self.nodes)]
 
-    def normalize(self, pgm):
+    def normalize(self, pgm: StateSpace) -> "DiscreteFactor":
         """Return a factor with dictionary-valued weights.
 
         If this factor's ``values`` are already a dictionary, ``self`` is
@@ -123,7 +127,7 @@ class DiscreteFactor:
             )
 
 
-def _inferred_states(node, factors):
+def _inferred_states(node: Any, factors: list[DiscreteFactor]) -> list[Any]:
     """The sorted values of ``node`` in the factors with dictionary values."""
     values = set()
     for factor in factors:
@@ -148,7 +152,13 @@ class DiscreteMarkovNetwork(GraphicalModel):
     dictionary keyed by assignments using the model's states.
     """
 
-    def __init__(self, *, factors, states=None, edges=None):
+    def __init__(
+        self,
+        *,
+        factors: Iterable[DiscreteFactor],
+        states: dict[Any, list[Any]] | list[int] | None = None,
+        edges: Iterable[tuple[Any, Any]] | None = None,
+    ) -> None:
         """Initialize a discrete Markov network.
 
         Parameters
@@ -193,11 +203,11 @@ class DiscreteMarkovNetwork(GraphicalModel):
         # (see the edges property).
         self._given_edges = freeze(list(edges)) if edges is not None else None
 
-        tmp = set(self._nodes)
+        known = set(self._nodes)
         for factor in factors:
             for node in factor.nodes:
-                if node not in tmp:
-                    tmp.add(node)
+                if node not in known:
+                    known.add(node)
                     self._nodes.append(node)
                     self._states[node] = _inferred_states(node, factors)
         self._factors = freeze([factor.normalize(self) for factor in factors])
@@ -215,7 +225,7 @@ class DiscreteMarkovNetwork(GraphicalModel):
             self._edges = freeze(list(edges))
         self._check_model()
 
-    def _check_model(self):
+    def _check_model(self) -> None:
         """Raise ``InvalidInputError`` unless the model is valid.
 
         The constructor calls this.
@@ -281,7 +291,7 @@ class DiscreteMarkovNetwork(GraphicalModel):
     #
 
     @property
-    def nodes(self):
+    def nodes(self) -> list[Any]:
         """List of node identifiers in the model.
 
         Returns
@@ -292,7 +302,7 @@ class DiscreteMarkovNetwork(GraphicalModel):
         return self._nodes
 
     @property
-    def states(self):
+    def states(self) -> dict[Any, list[Any]]:
         """Mapping from node to its allowed states.
 
         Returns
@@ -303,7 +313,7 @@ class DiscreteMarkovNetwork(GraphicalModel):
         """
         return dict(self._states)
 
-    def states_of(self, node):
+    def states_of(self, node: Any) -> list[Any]:
         """Return the allowed states for a node.
 
         Parameters
@@ -318,7 +328,7 @@ class DiscreteMarkovNetwork(GraphicalModel):
         """
         return self._states[node]
 
-    def card(self, node):
+    def card(self, node: Any) -> int:
         """Return the cardinality of a node.
 
         Parameters
@@ -338,7 +348,7 @@ class DiscreteMarkovNetwork(GraphicalModel):
     #
 
     @property
-    def edges(self):
+    def edges(self) -> list[tuple[Any, Any]]:
         """List of undirected edges.
 
         If edges are not explicitly set, they are inferred from the scopes of
@@ -357,7 +367,7 @@ class DiscreteMarkovNetwork(GraphicalModel):
     #
 
     @property
-    def factors(self):
+    def factors(self) -> list[DiscreteFactor]:
         """Return the factors registered with the model.
 
         Returns
@@ -368,7 +378,7 @@ class DiscreteMarkovNetwork(GraphicalModel):
         """
         return list(self._factors)
 
-    def with_factor(self, factor):
+    def with_factor(self, factor: DiscreteFactor) -> "DiscreteMarkovNetwork":
         """Return a new model with ``factor`` appended to its factor list.
 
         Parameters
@@ -398,5 +408,5 @@ class DiscreteMarkovNetwork(GraphicalModel):
             factors=self.factors + [factor],
         )
 
-    def num_factor_parameters(self):
+    def num_factor_parameters(self) -> int:
         return sum(len(f.values) for f in self.factors)

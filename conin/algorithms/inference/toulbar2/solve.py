@@ -4,6 +4,9 @@ The models are built by the ``"toulbar2"`` representations
 (:mod:`conin.representations.toulbar2`).
 """
 
+from typing import Any
+
+import munch
 from pyomo.common.timing import TicTocTimer
 
 from conin.algorithms.inference.query_checks import full_query_variables
@@ -15,13 +18,16 @@ from conin.algorithms.inference.results import (
 from conin.util import try_import
 
 from conin.representations.methods import reject_options_not_taken
-from conin.representations.toulbar2.common import Contradiction
+from conin.representations.toulbar2.common import (
+    Contradiction,
+    Toulbar2FactorRepresentation,
+)
 
 with try_import() as pytoulbar2_available:
     import pytoulbar2  # noqa: F401
 
 
-def _solve_toulbar2(repn, q):
+def _solve_toulbar2(repn: Toulbar2FactorRepresentation, q: munch.Munch) -> munch.Munch:
     """Solve a MAP query on a ``"toulbar2"`` representation of an MN, BN or DBN.
 
     ``q`` is the query of :func:`~conin.algorithms.inference.map_query` (``variables``,
@@ -52,7 +58,10 @@ def _solve_toulbar2(repn, q):
     try:
         model = repn.create_model(
             evidence=q.evidence,
-            variables=full_query_variables(q.variables, repn.nodes),
+            # None, or raises for a partial MAP query.
+            variables=full_query_variables(  # type: ignore[func-returns-value]
+                q.variables, repn.nodes
+            ),
             verbose=verbose,
             write_uai_file=write_uai_file,
             timing=q.timing,
@@ -65,12 +74,12 @@ def _solve_toulbar2(repn, q):
 
 
 def solve_toulbar2_map_query_model(
-    model,
+    model: Any,
     *,
-    solution_with_fixed=False,
-    solution_with_evidence=False,
-    timing=False,
-):
+    solution_with_fixed: bool = False,
+    solution_with_evidence: bool = False,
+    timing: bool = False,
+) -> munch.Munch:
     """Solve a toulbar2 MAP query model.
 
     Parameters

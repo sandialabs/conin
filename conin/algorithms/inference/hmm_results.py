@@ -4,19 +4,24 @@ The HMM queries return the hidden states as a list, or as a dict keyed by time
 step when the observations were given as a dict.
 """
 
+from collections.abc import Callable
+from typing import Any
+
 import munch
 
 from conin.representations.unrolled import unrolled_evidence
 
 
-def key_solutions_by_time(results):
+def key_solutions_by_time(results: munch.Munch) -> munch.Munch:
     """Make the ``states`` of every solution a dict keyed by time step."""
     for soln in results.solutions:
         soln.states = {i: v for i, v in enumerate(soln.states)}
     return results
 
 
-def hidden_states_from_unrolled(results, *, start, stop, keyed_by_time):
+def hidden_states_from_unrolled(
+    results: munch.Munch, *, start: int, stop: int, keyed_by_time: bool
+) -> munch.Munch:
     """Set the ``states`` of every solution to the hidden states ``("H", t)`` of the unrolled DBN.
 
     The states at the times ``start..stop`` become a list, or a dict keyed by
@@ -32,7 +37,9 @@ def hidden_states_from_unrolled(results, *, start, stop, keyed_by_time):
     return results
 
 
-def solve_unrolled_hmm(solve, repn, q):
+def solve_unrolled_hmm(
+    solve: Callable[[Any, munch.Munch], munch.Munch], repn: Any, q: munch.Munch
+) -> munch.Munch:
     """Solve an HMM query as a query on its unrolled DBN.
 
     ``repn`` is the representation of an HMM unrolled over

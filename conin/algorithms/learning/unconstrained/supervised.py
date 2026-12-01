@@ -1,3 +1,6 @@
+from collections.abc import Iterable, Mapping, Sequence
+from typing import Any
+
 from conin.exceptions import InvalidInputError
 from conin.graphical_models import HiddenMarkovModel
 
@@ -6,15 +9,17 @@ from conin.graphical_models import HiddenMarkovModel
 
 def supervised_learning(
     *,
-    simulations,
-    hidden_states,
-    observable_states,
-    start_tolerance=None,
-    transition_tolerance=None,
-    emission_tolerance=None,
-    transition_prior=None,  # Non-negative values
-    emission_prior=None  # Non-negative values
-):
+    simulations: Iterable[Any],
+    hidden_states: Sequence[Any],
+    observable_states: Sequence[Any],
+    start_tolerance: float | None = None,
+    transition_tolerance: float | None = None,
+    emission_tolerance: float | None = None,
+    transition_prior: (
+        Mapping[tuple[Any, Any], float] | None
+    ) = None,  # Non-negative values
+    emission_prior: Mapping[tuple[Any, Any], float] | None = None  # Non-negative values
+) -> HiddenMarkovModel:
     """
     The training data may not exhibit all feasible starting values, so we allow
     for a default non-zero start_tolerance, transition_tolerance and emission_tolerance.

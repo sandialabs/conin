@@ -1,5 +1,7 @@
 import functools
 import inspect
+from collections.abc import Callable, Iterable
+from typing import Any, overload
 
 from conin.constraints.base import Constraint, decorate
 from conin.exceptions import InvalidInputError
@@ -7,11 +9,13 @@ from conin.exceptions import InvalidInputError
 from .factor import FactorOracleConstraint
 
 
-def _always_feasible(T, states):
+def _always_feasible(T: int, states: dict[Any, Any]) -> bool:
     return True
 
 
-def _partial_from_func(func, T, states):
+def _partial_from_func(
+    func: Callable[[dict[Any, Any]], bool], T: int, states: dict[Any, Any]
+) -> bool:
     return func(states)
 
 
@@ -19,14 +23,19 @@ class OracleConstraint(Constraint):
 
     family = "oracle"
 
+    func: Callable[..., Any] | None
+    partial_func: Callable[[int, dict[Any, Any]], bool]
+    num_args: int | None
+    name: str
+
     def __init__(
         self,
         *,
-        func=None,
-        name=None,
-        partial_func=None,
-        same_partial_as_func=None,
-    ):
+        func: Callable[..., Any] | None = None,
+        name: str | None = None,
+        partial_func: Callable[[int, dict[Any, Any]], bool] | None = None,
+        same_partial_as_func: bool | None = None,
+    ) -> None:
         """
         Initialize an OracleConstraint object.
 
@@ -62,7 +71,8 @@ class OracleConstraint(Constraint):
         # Module-level functions rather than lambdas, so that the constraint
         # can be pickled.
         if same_partial_as_func is True:
-            partial_func = functools.partial(_partial_from_func, func)
+            # TODO: with func=None, the partial function calls None.
+            partial_func = functools.partial(_partial_from_func, func)  # type: ignore[arg-type]
         elif partial_func is None:
             partial_func = _always_feasible
 
@@ -74,7 +84,7 @@ class OracleConstraint(Constraint):
             name = func.__name__ if func is not None else "Unnamed constraint"
         self._set(func=func, partial_func=partial_func, num_args=num_args, name=name)
 
-    def __call__(self, *args, **kwargs):
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
         """
         Evaluate the predicate: ``constraint(states_dict) -> bool``.
 
@@ -91,7 +101,9 @@ class OracleConstraint(Constraint):
         return self.func(*args, **kwargs)
 
 
-def oracle_accepts(constraint, assignment, data):
+def oracle_accepts(
+    constraint: OracleConstraint, assignment: dict[Any, Any], data: Any
+) -> bool:
     """Evaluate an ``OracleConstraint`` on a total assignment.
 
     The predicate is called as ``func(assignment, data)`` if it takes two
@@ -102,8 +114,62 @@ def oracle_accepts(constraint, assignment, data):
     return bool(constraint(assignment))
 
 
+@overload
 def oracle_constraint_fn(
-    func=None, /, *, nodes=None, name=None, partial=None, same_partial_as_func=None
+    func: Callable[..., Any],
+    /,
+    *,
+    nodes: None = None,
+    name: str | None = None,
+    partial: Callable[[int, dict[Any, Any]], bool] | None = None,
+    same_partial_as_func: bool | None = None,
+) -> OracleConstraint: ...
+
+
+@overload
+def oracle_constraint_fn(
+    func: None = None,
+    /,
+    *,
+    nodes: None = None,
+    name: str | None = None,
+    partial: Callable[[int, dict[Any, Any]], bool] | None = None,
+    same_partial_as_func: bool | None = None,
+) -> Callable[[Callable[..., Any]], OracleConstraint]: ...
+
+
+@overload
+def oracle_constraint_fn(
+    func: Callable[..., Any],
+    /,
+    *,
+    nodes: Iterable[Any] | Callable[[Any], Iterable[Any]],
+    name: str | None = None,
+) -> FactorOracleConstraint: ...
+
+
+@overload
+def oracle_constraint_fn(
+    func: None = None,
+    /,
+    *,
+    nodes: Iterable[Any] | Callable[[Any], Iterable[Any]],
+    name: str | None = None,
+) -> Callable[[Callable[..., Any]], FactorOracleConstraint]: ...
+
+
+def oracle_constraint_fn(
+    func: Callable[..., Any] | None = None,
+    /,
+    *,
+    nodes: Iterable[Any] | Callable[[Any], Iterable[Any]] | None = None,
+    name: str | None = None,
+    partial: Callable[[int, dict[Any, Any]], bool] | None = None,
+    same_partial_as_func: bool | None = None,
+) -> (
+    OracleConstraint
+    | FactorOracleConstraint
+    | Callable[[Callable[..., Any]], OracleConstraint | FactorOracleConstraint]
 ):
     """
     Decorator factory that creates an oracle constraint.
@@ -150,7 +216,9 @@ def oracle_constraint_fn(
             "Give either partial or same_partial_as_func, not both."
         )
 
-    def decorator(func):
+    def decorator(
+        func: Callable[..., Any],
+    ) -> OracleConstraint | FactorOracleConstraint:
         if nodes is not None:
             return FactorOracleConstraint(func=func, nodes=nodes, name=name)
         return OracleConstraint(

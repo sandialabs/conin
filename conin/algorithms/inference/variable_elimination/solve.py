@@ -1,6 +1,10 @@
 """Run a variable elimination MAP query and package the result."""
 
 import math
+from collections.abc import Callable, Collection, Mapping
+from typing import Any, TypeVar
+
+import munch
 
 from pyomo.common.timing import TicTocTimer
 
@@ -11,10 +15,21 @@ from conin.algorithms.inference.results import (
 )
 from conin.algorithms.util.variable_elimination import max_product
 from conin.io import save_model
+from conin.graphical_models import DiscreteMarkovNetwork
 from conin.representations.methods import reject_unexpected_options
+from conin.representations.variable_elimination import (
+    VariableEliminationRepresentation,
+)
+
+R = TypeVar("R")
 
 
-def solve_variable_elimination_map_query_model(model, *, variables=None, evidence=None):
+def solve_variable_elimination_map_query_model(
+    model: DiscreteMarkovNetwork,
+    *,
+    variables: Collection[Any] | None = None,
+    evidence: Mapping[Any, Any] | None = None,
+) -> munch.Munch:
     """MAP query on a Markov network with variable elimination.
 
     Parameters
@@ -55,7 +70,7 @@ def solve_variable_elimination_map_query_model(model, *, variables=None, evidenc
     return map_results([map_solution(states)], solvetime=solvetime)
 
 
-def _with_timing(timing, func):
+def _with_timing(timing: bool, func: Callable[[], R]) -> R:
     """Call ``func()``, printing START/STOP timer lines if ``timing``."""
     if timing:
         timer = TicTocTimer()
@@ -69,7 +84,9 @@ def _with_timing(timing, func):
     return result
 
 
-def _solve_variable_elimination(repn, q):
+def _solve_variable_elimination(
+    repn: VariableEliminationRepresentation, q: munch.Munch
+) -> munch.Munch:
     """Solve a MAP query on a ``"variable_elimination"`` representation of an MN, BN or DBN.
 
     ``q`` is the query of :func:`~conin.algorithms.inference.map_query` (``variables``,
@@ -88,7 +105,7 @@ def _solve_variable_elimination(repn, q):
     solution_with_evidence = with_evidence or with_fixed
     reject_unexpected_options(options, "map_query(method='variable_elimination')")
 
-    def _execute():
+    def _execute() -> munch.Munch:
         if write_uai_file:
             save_model(repn.ve_model, write_uai_file)
         results = solve_variable_elimination_map_query_model(

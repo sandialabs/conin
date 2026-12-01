@@ -1,7 +1,11 @@
+from typing import Any
+
 import munch
 
 
-def add_unknowns(hidden_list, *, num=1, token="__UNKNOWN__"):
+def add_unknowns(
+    hidden_list: list[list[Any]], *, num: int = 1, token: Any = "__UNKNOWN__"
+) -> list[list[Any]]:
     """
     Replace any value in hidden_vec which appear <= num times
     with token
@@ -18,7 +22,7 @@ def add_unknowns(hidden_list, *, num=1, token="__UNKNOWN__"):
     Returns:
         list of lists: The modified version of hidden_vec
     """
-    num_occurrences = {}
+    num_occurrences: dict[Any, int] = {}
     for hidden in hidden_list:
         for val in hidden:
             if val not in num_occurrences:
@@ -35,7 +39,9 @@ def add_unknowns(hidden_list, *, num=1, token="__UNKNOWN__"):
     return output
 
 
-def convert_to_simulations(*, hidden_list, observed_list):
+def convert_to_simulations(
+    *, hidden_list: list[Any], observed_list: list[Any]
+) -> list[munch.Munch]:
     """
     Converts from hidden_list and observed_list to simulations format
     to be used in supervised learning for instance

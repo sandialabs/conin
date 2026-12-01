@@ -1,17 +1,20 @@
 """Generalized EM for the conditional likelihood P(observations | constraints)."""
 
-from __future__ import annotations
-
 import math
 import warnings
 from collections import Counter
+from collections.abc import Iterable, Mapping, Sequence
+from typing import Any
 
 import torch
 
+from conin.constrained_models import ConstrainedGraphicalModel
 from conin.exceptions import InvalidInputError
+from conin.graphical_models import HiddenMarkovModel
 
 from conin.algorithms.util.mvr_kernels import (
     ACCUM_DTYPE,
+    Device,
     _build_static_context,
     _build_sumprod_ctx,
     _forward_messages,
@@ -29,7 +32,9 @@ from .baum_welch import (
 )
 
 
-def _parameter_context(ctx, log_params):
+def _parameter_context(
+    ctx: dict[str, Any], log_params: Sequence[torch.Tensor]
+) -> dict[str, Any]:
     """Attach current parameters to a context with fixed observation indices."""
     start, transition, emission = log_params
     weights = torch.zeros_like(ctx["log_emit_weights"])
@@ -46,7 +51,13 @@ def _parameter_context(ctx, log_params):
     )
 
 
-def _constraint_statistics(log_params, contexts, multiplicities, *, counts=False):
+def _constraint_statistics(
+    log_params: Sequence[torch.Tensor],
+    contexts: Mapping[int, dict[str, Any]],
+    multiplicities: Mapping[int, int],
+    *,
+    counts: bool = False,
+) -> tuple[list[torch.Tensor], torch.Tensor]:
     """Sum constraint-only statistics with one pass per distinct horizon."""
     total = [torch.zeros_like(p, dtype=ACCUM_DTYPE) for p in log_params[:2]]
     normalizer = torch.zeros((), dtype=ACCUM_DTYPE, device=log_params[0].device)
@@ -63,14 +74,23 @@ def _constraint_statistics(log_params, contexts, multiplicities, *, counts=False
     return total, normalizer
 
 
-def _surrogate(log_params, counts, normalizer):
+def _surrogate(
+    log_params: Sequence[torch.Tensor],
+    counts: Sequence[torch.Tensor],
+    normalizer: torch.Tensor,
+) -> torch.Tensor:
     return (
         sum((p[c > 0] * c[c > 0]).sum() for p, c in zip(log_params, counts))
         - normalizer
     )
 
 
-def _chain_gradient(log_params, data_counts, prior_counts, update):
+def _chain_gradient(
+    log_params: Sequence[torch.Tensor],
+    data_counts: Sequence[torch.Tensor],
+    prior_counts: Sequence[torch.Tensor],
+    update: Iterable[str],
+) -> list[torch.Tensor]:
     """Gradient of the conditional surrogate in start and transition logits."""
     gradients = []
     for name, p, data, prior in zip(
@@ -85,22 +105,22 @@ def _chain_gradient(log_params, data_counts, prior_counts, update):
 
 
 def mvr_generalized_em(
-    model,
-    observations,
+    model: HiddenMarkovModel | ConstrainedGraphicalModel,
+    observations: Iterable[Sequence[Any] | dict[int, Any]],
     *,
-    time_horizons=None,
-    max_iter=50,
-    tol=1e-6,
-    pseudocount=1e-8,
-    update=("start", "transition", "emission"),
-    dtype=torch.float64,
-    device="cpu",
-    verbose=False,
-    inner_max_iter=10,
-    inner_tol=1e-6,
-    step_size=1.0,
-    max_backtracks=30,
-):
+    time_horizons: int | Iterable[int | None] | None = None,
+    max_iter: int = 50,
+    tol: float = 1e-6,
+    pseudocount: float = 1e-8,
+    update: Iterable[str] = ("start", "transition", "emission"),
+    dtype: torch.dtype = torch.float64,
+    device: Device = "cpu",
+    verbose: bool = False,
+    inner_max_iter: int = 10,
+    inner_tol: float = 1e-6,
+    step_size: float = 1.0,
+    max_backtracks: int = 30,
+) -> tuple[HiddenMarkovModel, list[float]]:
     """Fit ``sum_i log P(y_i | constraints)`` by generalized EM, starting from ``model``.
 
     ``model`` is a constrained HMM with ``"mvr"`` constraints
@@ -140,7 +160,8 @@ def mvr_generalized_em(
     emission_support = _support_masks(hmm)["emission"]
     log_params = list(_hmm_to_torch(hmm, log=True, dtype=dtype, device=device))
 
-    contexts, prior_contexts = [], {}
+    contexts: list[dict[str, Any]] = []
+    prior_contexts: dict[int, dict[str, Any]] = {}
     for index, (observed, horizon) in enumerate(zip(observations, horizons)):
         try:
             T, _ = _resolve_horizon(observed, horizon)
@@ -178,7 +199,7 @@ def mvr_generalized_em(
     multiplicities = Counter(ctx["T"] for ctx in contexts)
 
     n = len(observations)
-    history = []
+    history: list[float] = []
     converged = failed = False
     for iteration in range(max_iter + 1):
         if iteration == max_iter and not failed:

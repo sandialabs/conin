@@ -5,13 +5,28 @@ Also the helpers that build it for the IP formulations: the BN -> MN skeleton
 (:func:`tuple_var_index_map`) and :func:`factor_representation_of_mn`.
 """
 
+from collections.abc import Iterable, Mapping, Sequence
 from math import log
+from typing import Any
+
 from conin.exceptions import InvalidInputError
 from conin.util import State
-from conin.graphical_models import DiscreteFactor, DiscreteMarkovNetwork
+from conin.graphical_models import (
+    DiscreteBayesianNetwork,
+    DiscreteFactor,
+    DiscreteMarkovNetwork,
+)
+
+# The factor representation (see extract_factor_representation_).
+SDict = dict[Any, list[State]]
+JDict = dict[str, list[int]]
+VDict = dict[tuple[str, int, Any], State]
+WDict = dict[tuple[str, int], float]
 
 
-def _with_default_values(factor, pgm_states):
+def _with_default_values(
+    factor: DiscreteFactor, pgm_states: Mapping[Any, Sequence[Any]]
+) -> DiscreteFactor:
     """Return ``factor`` with every assignment that its dict omits set to ``default_value``.
 
     Rows with weight zero are left out of the factor representation, so a
@@ -19,7 +34,7 @@ def _with_default_values(factor, pgm_states):
     """
     if not isinstance(factor.values, dict) or factor.default_value == 0:
         return factor
-    values = {}
+    values: dict[Any, float] = {}
     for assignment in factor.assignments(pgm_states):
         key = (
             assignment[0][1]
@@ -30,10 +45,12 @@ def _with_default_values(factor, pgm_states):
     return DiscreteFactor(nodes=factor.nodes, values=values)
 
 
-def _check_unique_variable_names(pgm_states, var_index_map):
+def _check_unique_variable_names(
+    pgm_states: Mapping[Any, Any], var_index_map: Mapping[Any, Any]
+) -> None:
     """Raise if two nodes are mapped to the same pyomo variable name."""
     # TODO: Use clash-free (e.g. integer) variable ids instead of raising.
-    seen = {}
+    seen: dict[Any, Any] = {}
     for r in pgm_states:
         name = var_index_map[r]
         if name in seen:
@@ -45,11 +62,17 @@ def _check_unique_variable_names(pgm_states, var_index_map):
         seen[name] = r
 
 
-def extract_factor_representation(pgm):
+def extract_factor_representation(
+    pgm: DiscreteMarkovNetwork,
+) -> tuple[SDict, JDict, VDict, WDict]:
     return extract_factor_representation_(pgm.states, pgm.factors)
 
 
-def extract_factor_representation_(pgm_states, pgm_factors, var_index_map=None):
+def extract_factor_representation_(
+    pgm_states: Mapping[Any, Sequence[Any]],
+    pgm_factors: Iterable[DiscreteFactor],
+    var_index_map: dict[Any, Any] | None = None,
+) -> tuple[SDict, JDict, VDict, WDict]:
     #
     # S[r]: the (finite) set of possible values of variable X_r
     #           Variable values s can be integers or strings
@@ -75,10 +98,10 @@ def extract_factor_representation_(pgm_states, pgm_factors, var_index_map=None):
         }
     else:
         S = {r: [State(value=s) for s in values] for r, values in pgm_states.items()}
-    J = {}
-    v = {}
-    w = {}
-    factor_nodes = {}
+    J: JDict = {}
+    v: VDict = {}
+    w: WDict = {}
+    factor_nodes: dict[str, list[Any]] = {}
     for factor in pgm_factors:
         factor = _with_default_values(factor, pgm_states)
         # Create a string name for this factor
@@ -148,7 +171,9 @@ def extract_factor_representation_(pgm_states, pgm_factors, var_index_map=None):
     return S, J, v, w
 
 
-def factor_representation_of_mn(mn):
+def factor_representation_of_mn(
+    mn: DiscreteMarkovNetwork,
+) -> tuple[SDict, JDict, VDict, WDict, dict[Any, Any] | None]:
     """Return ``(S, J, v, w, var_index_map)`` for a :class:`DiscreteMarkovNetwork`.
 
     Tuple nodes (e.g. the time-indexed nodes of an unrolled DBN) are mapped to
@@ -159,7 +184,7 @@ def factor_representation_of_mn(mn):
     return S, J, v, w, var_index_map
 
 
-def skeleton_mn_of_bn(bn):
+def skeleton_mn_of_bn(bn: DiscreteBayesianNetwork) -> DiscreteMarkovNetwork:
     """The Markov network skeleton used for the IP of a Bayesian network.
 
     It has one factor per CPD (no moralisation or variable elimination).
@@ -169,7 +194,7 @@ def skeleton_mn_of_bn(bn):
     )
 
 
-def tuple_var_index_map(states):
+def tuple_var_index_map(states: Mapping[Any, Any]) -> dict[Any, Any] | None:
     """Map tuple nodes (e.g. ``("A", 0)``) to flat names (``"A_0"``).
 
     Returns ``None`` when no node is a tuple, so the nodes are used as-is.

@@ -1,13 +1,35 @@
+from collections.abc import Mapping, Sequence
+from typing import Any, Protocol
+
 import pyomo.environ as pyo
 from pyomo.core.expr.visitor import identify_variables
 
-from conin.constraints.oracle import oracle_constraint_fn
-from .decorators import build_smoek_model
+from conin.constraints.oracle import FactorOracleConstraint, oracle_constraint_fn
+from .decorators import SmoekConstraint, build_smoek_model
 from conin.util import try_import, State
 from conin.util.var_wrapper import PyomoVarWrapper
 
 with try_import() as smoek_available:
     import smoek
+
+
+class _HMMStates(Protocol):
+    """An HMM or its ``"matvec"`` representation: its state labels."""
+
+    @property
+    def hidden_states(self) -> list[Any]: ...
+
+    @property
+    def observable_states(self) -> list[Any]: ...
+
+
+class _NodesAndStates(Protocol):
+    """A model, or a :class:`StateSpace`: its nodes and their states."""
+
+    @property
+    def nodes(self) -> list[Any]: ...
+
+    def states_of(self, node: Any) -> list[Any]: ...
 
 
 class StateSpace:
@@ -17,31 +39,37 @@ class StateSpace:
     reads.
     """
 
-    def __init__(self, states):
+    def __init__(self, states: Mapping[Any, list[Any]]) -> None:
         self._states = dict(states)
 
     @property
-    def nodes(self):
+    def nodes(self) -> list[Any]:
         return list(self._states)
 
-    def states_of(self, node):
+    def states_of(self, node: Any) -> list[Any]:
         return self._states[node]
 
     @classmethod
-    def of_hmm(cls, hmm, T):
+    def of_hmm(cls, hmm: "_HMMStates", T: int) -> "StateSpace":
         """The nodes ``("H", t)`` and ``("E", t)`` of ``hmm`` unrolled over ``0..T-1``.
 
         ``hmm`` is anything with ``hidden_states`` and ``observable_states``
         (an HMM or its ``"matvec"`` representation).
         """
-        states = {}
+        states: dict[Any, list[Any]] = {}
         for t in range(T):
             states[("H", t)] = list(hmm.hidden_states)
             states[("E", t)] = list(hmm.observable_states)
         return cls(states)
 
 
-def create_oracle_constraints_from_smoek(*, pgm, constraints, data, name=None):
+def create_oracle_constraints_from_smoek(
+    *,
+    pgm: "_NodesAndStates",
+    constraints: Sequence[SmoekConstraint],
+    data: Any,
+    name: str | None = None,
+) -> list[FactorOracleConstraint]:
     """
     Convert a list of SmoekConstraints into a list with a single FactorOracleConstraint.
 
@@ -73,11 +101,11 @@ def create_oracle_constraints_from_smoek(*, pgm, constraints, data, name=None):
     num_args = constraints[0].num_args
 
     # Collect all nodes referenced in the constraints
-    nodes_set = set()
+    nodes_set: set[Any] = set()
 
     node_map = pyo.ComponentMap()
     pyomo_model = pyo.ConcreteModel()
-    tmp = {}
+    tmp: dict[tuple[Any, State], Any] = {}
     for k in pgm.nodes:
         for s in pgm.states_of(k):
             if type(s) is str:
@@ -111,7 +139,7 @@ def create_oracle_constraints_from_smoek(*, pgm, constraints, data, name=None):
     )
 
     # Walk the expression trees to collect constraint strings and node references
-    constraint_strings = []
+    constraint_strings: list[str] = []
     for constraint_component in pyomo_model.component_objects(
         pyo.Constraint, active=True
     ):
@@ -147,7 +175,7 @@ def create_oracle_constraints_from_smoek(*, pgm, constraints, data, name=None):
     function_code = _generate_constraint_function_code(constraint_strings, num_args)
 
     # Compile the function code
-    namespace = {}
+    namespace: dict[str, Any] = {}
     try:
         exec(function_code, namespace)
         composite_constraint_function = namespace["constraint_function"]
@@ -169,7 +197,9 @@ def create_oracle_constraints_from_smoek(*, pgm, constraints, data, name=None):
     return [oracle_constraint]
 
 
-def _generate_constraint_function_code(constraint_strings, num_args):
+def _generate_constraint_function_code(
+    constraint_strings: list[str], num_args: int
+) -> str:
     """
     Generate Python function code that evaluates all constraints.
 

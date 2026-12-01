@@ -1,13 +1,20 @@
 """The ``"matvec"`` representation of an HMM: its parameters as NumPy arrays."""
 
+from typing import Any
+
 import numpy as np
+from numpy.typing import ArrayLike, NDArray
 
 from conin.graphical_models import HiddenMarkovModel
-from conin.representations.base import Representation, register_representation
+from conin.representations.base import (
+    ConstrainedModel,
+    Representation,
+    register_representation,
+)
 from conin.util.frozen import freeze
 
 
-def _read_only(values):
+def _read_only(values: ArrayLike) -> NDArray[np.float64]:
     array = np.array(values, dtype=np.float64)
     array.setflags(write=False)
     return array
@@ -55,7 +62,7 @@ class MatVecHMMRepresentation(Representation):
 
     kind = "matvec"
 
-    def __init__(self, model):
+    def __init__(self, model: HiddenMarkovModel) -> None:
         self.model = model
         # The model's label order is the index order.
         self.hidden_states = freeze(list(model.hidden_states))
@@ -89,7 +96,7 @@ class MatVecHMMRepresentation(Representation):
         "log_emission_mat",
     )
 
-    def __setstate__(self, state):
+    def __setstate__(self, state: dict[str, Any]) -> None:
         # copy.deepcopy and pickle give writeable arrays; make them read-only again.
         self.__dict__.update(state)
         for name in self._ARRAYS:
@@ -97,5 +104,7 @@ class MatVecHMMRepresentation(Representation):
 
 
 @register_representation("matvec", HiddenMarkovModel)
-def build_matvec_hmm_representation(cmodel):
+def build_matvec_hmm_representation(
+    cmodel: ConstrainedModel,
+) -> MatVecHMMRepresentation:
     return MatVecHMMRepresentation(cmodel.model)

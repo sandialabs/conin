@@ -18,12 +18,20 @@ by the representation registry: unsupported pairs raise its
 ``InvalidInputError``.
 """
 
+from collections.abc import Callable, Collection, Sequence
+from typing import Any
+
+import munch
 from ovld import ovld
 from pyomo.common.timing import TicTocTimer
 
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.exceptions import InfeasibleQueryError, InvalidInputError
-from conin.graphical_models import DynamicDiscreteBayesianNetwork, HiddenMarkovModel
+from conin.graphical_models import (
+    DynamicDiscreteBayesianNetwork,
+    GraphicalModel,
+    HiddenMarkovModel,
+)
 from conin.graphical_models.assignments import as_sequence
 from conin.graphical_models.dynamic_bayesian_network import check_unroll_start
 from conin.representations.matvec import MatVecHMMRepresentation
@@ -77,7 +85,9 @@ METHODS = MAP_METHODS
 # ---------------------------------------------------------------------
 
 
-def _representation_kind(method, cmodel, options):
+def _representation_kind(
+    method: str, cmodel: ConstrainedGraphicalModel, options: dict[str, Any]
+) -> str:
     """Return the representation kind that ``method`` solves on ``cmodel``.
 
     See :mod:`conin.representations.methods`: ``"integer_program"`` pops
@@ -94,7 +104,14 @@ def _representation_kind(method, cmodel, options):
     return representation_kind(method, cmodel, options)
 
 
-def _structure_params(kind, cmodel, *, start, stop, nodes):
+def _structure_params(
+    kind: str,
+    cmodel: ConstrainedGraphicalModel,
+    *,
+    start: int,
+    stop: int | None,
+    nodes: list[Any],
+) -> dict[str, Any]:
     """The structure parameters of the ``kind`` representation for this query.
 
     DBNs are unrolled over ``start..stop``.  ``stop=None`` means the latest
@@ -117,7 +134,9 @@ def _structure_params(kind, cmodel, *, start, stop, nodes):
     return {}
 
 
-def _observed_time_range(observed, start, stop):
+def _observed_time_range(
+    observed: Sequence[Any], start: int, stop: int | None
+) -> tuple[int, int]:
     """The times ``(start, stop)`` of a query on the observations ``observed`` (a list).
 
     ``stop`` defaults to the last observation, ``len(observed) - 1``.
@@ -137,7 +156,7 @@ def _observed_time_range(observed, start, stop):
     return start, stop
 
 
-def _hmm_observations(method, evidence):
+def _hmm_observations(method: str, evidence: Any) -> list[Any] | None:
     """Check the observations of an HMM query; return them as a list.
 
     The observations are a list or tuple, or a dict keyed by the times
@@ -156,7 +175,9 @@ def _hmm_observations(method, evidence):
     return as_sequence(evidence, what)
 
 
-def _hmm_time_range(observed, start, stop):
+def _hmm_time_range(
+    observed: list[Any] | None, start: int, stop: int | None
+) -> tuple[int, int | None, list[Any] | None]:
     """The times ``(start, stop)`` and the observations of an HMM query.
 
     Every HMM method infers over ``start..stop``: ``stop`` defaults to the
@@ -176,16 +197,16 @@ def _hmm_time_range(observed, start, stop):
 
 
 def map_query(
-    pgm,
+    pgm: GraphicalModel | ConstrainedGraphicalModel,
     *,
-    method,
-    variables=None,
-    evidence=None,
-    timing=False,
-    start=0,
-    stop=None,
-    **options,
-):
+    method: str,
+    variables: Collection[Any] | None = None,
+    evidence: Any = None,
+    timing: bool = False,
+    start: int = 0,
+    stop: int | None = None,
+    **options: Any,
+) -> munch.Munch:
     """Compute a MAP assignment
 
     The model is normalised to a constrained model (a bare model is used with
@@ -350,13 +371,17 @@ def map_query(
 # the HMM algorithms score their own.
 
 
-def _factor_solve(solve, repn, q):
+def _factor_solve(
+    solve: Callable[[Any, munch.Munch], munch.Munch], repn: Any, q: munch.Munch
+) -> munch.Munch:
     """Solve an MN, BN or DBN query; score the solutions on the (unrolled) model."""
     results = solve(repn, q)
     return score_solutions(results, repn.pgm, evidence=q.evidence, nodes=repn.nodes)
 
 
-def _unrolled_hmm_solve(solve, repn, q):
+def _unrolled_hmm_solve(
+    solve: Callable[[Any, munch.Munch], munch.Munch], repn: Any, q: munch.Munch
+) -> munch.Munch:
     """Solve an HMM query as its unrolled DBN; score the solutions on the HMM."""
     results = solve_unrolled_hmm(solve, repn, q)
     return score_hmm_solutions(results, q.model, q.observed)
@@ -397,7 +422,9 @@ def _solve_map_query(repn: VariableEliminationHMMRepresentation, q):
     return _unrolled_hmm_solve(_solve_variable_elimination, repn, q)
 
 
-def _hmm_search(search, repn, q, **options):
+def _hmm_search(
+    search: Callable[..., munch.Munch], repn: Any, q: munch.Munch, **options: Any
+) -> munch.Munch:
     """Run an HMM search on the observations; key the solutions by time for dict evidence."""
     reject_options_not_taken(
         search, options, "map_query(method='a_star')", passed=("observed",)

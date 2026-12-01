@@ -17,6 +17,10 @@ of a DBN or an HMM are built on the model unrolled over ``start..stop``
 """
 
 import numbers
+from collections.abc import Iterable, Mapping, Sequence
+from typing import Any, cast
+
+import munch
 
 from conin.exceptions import InvalidInputError
 from conin.util.constraint_data import dbn_time_fields, hmm_time_fields
@@ -25,12 +29,12 @@ DEFAULT_DBN_STOP = 1
 """int: The ``stop`` of a DBN representation built without one."""
 
 
-def dbn_time_range(start, stop):
+def dbn_time_range(start: int, stop: int | None) -> tuple[int, int]:
     """Return ``(start, stop)`` of a DBN representation (``stop=None`` means 1)."""
     return start, DEFAULT_DBN_STOP if stop is None else stop
 
 
-def last_time(nodes):
+def last_time(nodes: Iterable[Any]) -> int | None:
     """The largest time ``t`` of the time-indexed nodes ``(name, t)`` in ``nodes``.
 
     ``None`` if no node is time-indexed.
@@ -42,10 +46,11 @@ def last_time(nodes):
         and len(node) == 2
         and isinstance(node[1], numbers.Integral)
     ]
-    return max(times, default=None)
+    # NumPy integers count as times too.
+    return cast(int | None, max(times, default=None))
 
 
-def hmm_time_range(start, stop):
+def hmm_time_range(start: int, stop: int | None) -> tuple[int, int]:
     """Return ``(start, stop)`` of an HMM representation.
 
     Raises
@@ -75,17 +80,17 @@ class UnrolledDBNMixin:
         The first and last unrolled time step.
     """
 
-    def __init__(self, *, start, stop, **kwds):
+    def __init__(self, *, start: int, stop: int, **kwds: Any) -> None:
         self.start = start
         self.stop = stop
         super().__init__(**kwds)
 
     @property
-    def time_steps(self):
+    def time_steps(self) -> list[int]:
         """list of int: ``list(range(start, stop + 1))``."""
         return list(range(self.start, self.stop + 1))
 
-    def structure_fields(self):
+    def structure_fields(self) -> munch.Munch:
         """``Munch(start, stop, T)`` with ``T`` = :attr:`time_steps`."""
         return dbn_time_fields(self.start, self.stop)
 
@@ -102,16 +107,18 @@ class UnrolledHMMMixin(UnrolledDBNMixin):
         representation.
     """
 
-    def __init__(self, *, hidden_to_internal, **kwds):
+    def __init__(self, *, hidden_to_internal: Mapping[Any, int], **kwds: Any) -> None:
         self.hidden_to_internal = hidden_to_internal
         super().__init__(**kwds)
 
-    def structure_fields(self):
+    def structure_fields(self) -> munch.Munch:
         """``Munch(start, stop, T, hmm=Munch(hidden_to_internal))``."""
         return hmm_time_fields(self.start, self.stop, self.hidden_to_internal)
 
 
-def unrolled_evidence(observed, start, stop):
+def unrolled_evidence(
+    observed: Sequence[Any], start: int, stop: int
+) -> dict[tuple[str, int], Any]:
     """The observations (a list) at the times ``start..stop`` as ``{("E", t): label}``.
 
     These are the evidence of the HMM unrolled as a DBN, whose observed nodes
@@ -131,7 +138,16 @@ class ObservationsEvidenceMixin:
     the observations at the times ``start..stop`` are then the evidence.
     """
 
-    def create_model(self, *, evidence=None, **kwds):
+    # Set by UnrolledHMMMixin.
+    start: int
+    stop: int
+
+    def create_model(
+        self,
+        *,
+        evidence: dict[Any, Any] | list[Any] | tuple[Any, ...] | None = None,
+        **kwds: Any,
+    ) -> Any:
         """The backend model for one query (see the backend's ``create_model``).
 
         Raises
@@ -147,4 +163,5 @@ class ObservationsEvidenceMixin:
                     f"representation is unrolled until stop={self.stop}"
                 )
             evidence = unrolled_evidence(evidence, self.start, self.stop)
-        return super().create_model(evidence=evidence, **kwds)
+        # The backend base class comes after this mixin in the MRO.
+        return super().create_model(evidence=evidence, **kwds)  # type: ignore[misc]

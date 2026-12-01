@@ -24,7 +24,10 @@ own node, and the checks read the prefix itself (the state is ``None``).
 
 import heapq
 import time
+from collections.abc import Callable, Sequence
+from typing import Any
 
+import munch
 import numpy as np
 
 from conin.algorithms.inference.results import (
@@ -32,6 +35,7 @@ from conin.algorithms.inference.results import (
     map_results,
     map_solution,
 )
+from conin.representations.matvec import MatVecHMMRepresentation
 
 
 class _HeapItem:
@@ -39,17 +43,21 @@ class _HeapItem:
 
     __slots__ = ("priority", "gscore", "seq", "state")
 
-    def __init__(self, priority, gscore, seq, state):
+    def __init__(
+        self, priority: float, gscore: float, seq: tuple[int, ...], state: Any
+    ) -> None:
         self.priority = priority
         self.gscore = gscore
         self.seq = seq
         self.state = state
 
-    def __lt__(self, other):
+    def __lt__(self, other: "_HeapItem") -> bool:
         return self.priority < other.priority
 
 
-def completion_costs(hmm, observed):
+def completion_costs(
+    hmm: MatVecHMMRepresentation, observed: Sequence[int]
+) -> list[list[float]]:
     """``V[t][h]``: the cost of the best unconstrained completion after ``h`` at ``t``.
 
     The cost is the negative log-probability of the later transitions and
@@ -62,7 +70,7 @@ def completion_costs(hmm, observed):
     log_transition_mat = hmm.log_transition_mat.tolist()
     log_emission_mat = hmm.log_emission_mat.tolist()
 
-    V = [[0 for h in hidden_states] for t in range(time_steps)]
+    V = [[0.0 for h in hidden_states] for t in range(time_steps)]
     for t in range(time_steps - 2, -1, -1):
         obs = observed[t + 1]
         for h1 in hidden_states:
@@ -80,20 +88,20 @@ def completion_costs(hmm, observed):
 
 
 def hmm_a_star(
-    hmm,
-    observed,
+    hmm: MatVecHMMRepresentation,
+    observed: Sequence[int],
     *,
-    initial=None,
-    update=None,
-    feasible_partial=None,
-    feasible=None,
-    merge=False,
-    num_solutions=1,
-    max_iterations=None,
-    max_time=None,
-    max_prefixes=None,
-    debug=False,
-):
+    initial: Callable[[int], Any] | None = None,
+    update: Callable[[Any, int], Any] | None = None,
+    feasible_partial: Callable[[Any, tuple[int, ...], int], bool] | None = None,
+    feasible: Callable[[Any, tuple[int, ...]], bool] | None = None,
+    merge: bool = False,
+    num_solutions: int = 1,
+    max_iterations: int | None = None,
+    max_time: float | None = None,
+    max_prefixes: int | None = None,
+    debug: bool = False,
+) -> munch.Munch:
     """A* search for the ``num_solutions`` most likely feasible hidden sequences.
 
     Parameters
@@ -142,12 +150,12 @@ def hmm_a_star(
     if merge:
         # node -> the negated scores of its best pushed prefixes (a max-heap of
         # at most num_solutions entries), and node -> number of expansions.
-        best_pushed = {}
-        num_popped = {}
+        best_pushed: dict[tuple[int, int, Any], list[float]] = {}
+        num_popped: dict[tuple[int, int, Any], int] = {}
 
-    open_set = []
+    open_set: list[_HeapItem] = []
 
-    def push(gscore, h, t, seq, state):
+    def push(gscore: float, h: int, t: int, seq: tuple[int, ...], state: Any) -> None:
         # t is the length of seq; h its last state.
         if merge:
             node = (h, t, state)
@@ -182,7 +190,7 @@ def hmm_a_star(
     iteration = 0
     n_infeasible = 0
     termination_condition = "unknown"
-    output = []
+    output: list[munch.Munch] = []
     while open_set:
         item = heapq.heappop(open_set)
         seq = item.seq

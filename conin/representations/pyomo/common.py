@@ -14,14 +14,18 @@
 """
 
 from collections import defaultdict
+from collections.abc import Generator, Iterable, Mapping, Sequence
+from typing import Any
 
 import munch
 import pyomo.environ as pe
 from pyomo.common.timing import TicTocTimer
 
-from conin.constraints.smoek.decorators import build_smoek_model
+from conin.constraints.smoek.decorators import SmoekConstraint, build_smoek_model
 from conin.exceptions import InvalidInputError
+from conin.constraints.base import Constraint
 from conin.representations.base import Representation, apply_constraints
+from conin.representations.pyomo.factor_repn import JDict, SDict, VDict, WDict
 from conin.util import try_import, State
 from conin.util.constraint_data import merge_constraint_data
 from conin.util.var_wrapper import PyomoVarWrapper
@@ -62,7 +66,9 @@ of constraints is O(N + M + Mcl + Mc) = O(N + Mcl).
 """
 
 
-def add_smoek_constraints_to_pyomo_model(*, pgm, constraints, model, data):
+def add_smoek_constraints_to_pyomo_model(
+    *, pgm: Any, constraints: Sequence[SmoekConstraint], model: Any, data: Any
+) -> Any:
     """Translate smoek constraints into Pyomo components on ``model``.
 
     The components go on a block, ``model.smoek_constraints``, so that the
@@ -97,7 +103,7 @@ def add_smoek_constraints_to_pyomo_model(*, pgm, constraints, model, data):
     return model
 
 
-def _apply_pyomo_family(constraints, model, data):
+def _apply_pyomo_family(constraints: Iterable[Any], model: Any, data: Any) -> Any:
     for func in constraints:
         before = {c.local_name: c for c in model.component_objects(descend_into=False)}
         result = func(model, data)
@@ -107,7 +113,9 @@ def _apply_pyomo_family(constraints, model, data):
     return model
 
 
-def _reject_replaced_components(before, model, constraint_name):
+def _reject_replaced_components(
+    before: Mapping[str, Any], model: Any, constraint_name: str
+) -> None:
     """Raise if a constraint function replaced components of ``model``.
 
     Pyomo replaces a component that is assigned to an existing name with
@@ -128,7 +136,9 @@ def _reject_replaced_components(before, model, constraint_name):
         )
 
 
-def apply_pyomo_constraints(*, pgm, constraints, model, data):
+def apply_pyomo_constraints(
+    *, pgm: Any, constraints: Iterable[Constraint], model: Any, data: Any
+) -> Any:
     """Apply constraints of a Pyomo-backend family to a Pyomo ``model``.
 
     This is the single constraint applier for the ``"pyomo"`` and
@@ -171,18 +181,18 @@ def apply_pyomo_constraints(*, pgm, constraints, model, data):
     )
 
 
-def has_omitted_c5(model):
+def has_omitted_c5(model: Any) -> bool:
     """Returns ``True`` if the model was created with ``use_cut_generation=True`` and the
     c5 constraints have not been added."""
     return getattr(model, "_c5_data", None) is not None
 
 
-def add_c5_constraints(model, IRS):
+def add_c5_constraints(model: Any, IRS: Mapping[tuple[Any, Any, Any], set[int]]) -> Any:
     """Add the full set of c5 constraints to a model that was created with
     ``use_cut_generation=True``.  This is a no-op for models that already include c5.
     """
 
-    def c5_(M, i, r, s):
+    def c5_(M: Any, i: Any, r: Any, s: Any) -> Any:
         return sum(M.y[i, j] for j in IRS[i, r, s]) == M.x[r, s]
 
     model.c5 = pe.Constraint(sorted(IRS.keys()), rule=c5_)
@@ -208,7 +218,14 @@ class C5LazyCutGenerator:
     solution of the full model.
     """
 
-    def __init__(self, model, *, user_cuts=False, tol=1e-6, max_cuts_per_node=100):
+    def __init__(
+        self,
+        model: Any,
+        *,
+        user_cuts: bool = False,
+        tol: float = 1e-6,
+        max_cuts_per_node: int = 100,
+    ) -> None:
         self.model = model
         self.IRS = model._c5_data.IRS
         self.user_cuts = user_cuts
@@ -216,11 +233,11 @@ class C5LazyCutGenerator:
         self.max_cuts_per_node = max_cuts_per_node
         self.variables = list(model.x.values()) + list(model.y.values())
         # Map from (i,r,s,sense) to the Pyomo constraint created for it
-        self.cuts = {}
+        self.cuts: dict[tuple[Any, ...], Any] = {}
         self.num_lazy_cuts = 0
         self.num_user_cuts = 0
 
-    def _get_rows(self):
+    def _get_rows(self) -> Generator[tuple[Any, list[Any], Any], None, None]:
         # WEH - Should we cache this?  This could be big.
         model = self.model
         for key in sorted(self.IRS.keys()):
@@ -230,7 +247,9 @@ class C5LazyCutGenerator:
                 model.x[key[1], key[2]],
             )
 
-    def _violated_rows(self, tol, skip_added=False):
+    def _violated_rows(
+        self, tol: float, skip_added: bool = False
+    ) -> Generator[tuple[float, tuple[Any, ...]], None, None]:
         """
         Returns a list of tuples (violation, cut_key), where cut_key is
         (i, r, s, sense).  If sense is 1, then sum y[i,j] > x[r,s] and the
@@ -249,7 +268,7 @@ class C5LazyCutGenerator:
                 continue
             yield (abs(diff), cut_key)
 
-    def _get_cut(self, cut_key):
+    def _get_cut(self, cut_key: tuple[Any, ...]) -> Any:
         # N.B. The gurobi_persistent cbLazy() and cbCut() methods do not
         # support equality constraints, so each side of c5 is added separately.
         con = self.cuts.get(cut_key, None)
@@ -264,7 +283,7 @@ class C5LazyCutGenerator:
             self.cuts[cut_key] = con
         return con
 
-    def __call__(self, cb_m, cb_opt, cb_where):
+    def __call__(self, cb_m: Any, cb_opt: Any, cb_where: Any) -> None:
         GRB = gurobipy.GRB
         if cb_where == GRB.Callback.MIPSOL:
             cb_opt.cbGetSolution(vars=self.variables)
@@ -285,15 +304,15 @@ class C5LazyCutGenerator:
 
 def _create_pyomo_map_query_model(
     *,
-    S=None,
-    J=None,
-    v=None,
-    w=None,
-    var_index_map=None,
-    variables=None,
-    timing=False,
-    omit_c5=False,
-):
+    S: SDict,
+    J: JDict,
+    v: VDict,
+    w: WDict,
+    var_index_map: dict[Any, Any] | None = None,
+    variables: Any = None,
+    timing: bool = False,
+    omit_c5: bool = False,
+) -> Any:
     #
     # S[r]: the (finite) set of possible values of variable X_r
     #           Variable values s can be integers or strings
@@ -325,7 +344,7 @@ def _create_pyomo_map_query_model(
     IJset = set(w.keys())
 
     # IRS[i, r, s]: the rows j of factor i in which variable r has value s
-    IRS = defaultdict(set)
+    IRS: defaultdict[tuple[Any, Any, Any], set[int]] = defaultdict(set)
     for i, j, r in v:
         if (i, j) in IJset:
             IRS[i, r, v[i, j, r]].add(j)
@@ -364,7 +383,7 @@ def _create_pyomo_map_query_model(
         timer.toc("VARIABLES")
 
     # Each variable X_r only assumes one value
-    def c1_(M, r):
+    def c1_(M: Any, r: Any) -> Any:
         return sum(M.x[r, s] for s in S[r]) == 1
 
     model.c1 = pe.Constraint(R, rule=c1_)
@@ -373,7 +392,7 @@ def _create_pyomo_map_query_model(
         timer.toc("c1")
 
     # Each factor i can only be in one configration for the joint distribution
-    def c2_(M, i):
+    def c2_(M: Any, i: Any) -> Any:
         return sum(M.y[i, j] for j in J[i] if (i, j) in IJset) == 1
 
     model.c2 = pe.Constraint(J_keys, rule=c2_)
@@ -438,8 +457,18 @@ class PyomoFactorRepresentation(Representation):
     kind = "pyomo"
 
     def __init__(
-        self, *, S, J, v, w, var_index_map, pgm, constraints, nodes, data=None
-    ):
+        self,
+        *,
+        S: SDict,
+        J: JDict,
+        v: VDict,
+        w: WDict,
+        var_index_map: dict[Any, Any] | None,
+        pgm: Any,
+        constraints: Iterable[Constraint],
+        nodes: Iterable[Any],
+        data: Any = None,
+    ) -> None:
         self.S = S
         self.J = J
         self.v = v
@@ -450,7 +479,7 @@ class PyomoFactorRepresentation(Representation):
         self.nodes = tuple(nodes)
         self.data = data
 
-    def structure_fields(self):
+    def structure_fields(self) -> munch.Munch:
         """The constraint ``data`` fields of the structure params (none here).
 
         The DBN and HMM subclasses return ``start``, ``stop`` and ``T`` (or
@@ -458,7 +487,9 @@ class PyomoFactorRepresentation(Representation):
         """
         return munch.Munch()
 
-    def constraint_data(self, *, evidence=None, variables=None):
+    def constraint_data(
+        self, *, evidence: Any = None, variables: Any = None
+    ) -> munch.Munch:
         """The fields this representation adds to the constraint ``data`` for a query.
 
         ``variables`` and ``evidence`` plus :meth:`structure_fields`.  The
@@ -470,8 +501,13 @@ class PyomoFactorRepresentation(Representation):
         return fields
 
     def create_model(
-        self, *, evidence=None, variables=None, omit_c5=False, timing=False
-    ):
+        self,
+        *,
+        evidence: dict[Any, Any] | None = None,
+        variables: Any = None,
+        omit_c5: bool = False,
+        timing: bool = False,
+    ) -> Any:
         """Build a fresh Pyomo model for one query.
 
         Parameters

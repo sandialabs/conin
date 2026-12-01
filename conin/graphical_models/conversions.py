@@ -1,19 +1,25 @@
 from conin.graphical_models.markov_network import DiscreteMarkovNetwork
-from conin.graphical_models.bayesian_network import DiscreteCPD
+from conin.graphical_models.bayesian_network import (
+    DiscreteBayesianNetwork,
+    DiscreteCPD,
+)
 from conin.graphical_models.dynamic_bayesian_network import (
     DynamicDiscreteBayesianNetwork,
 )
+from conin.graphical_models.hidden_markov_model import HiddenMarkovModel
 from conin.graphical_models.time_index import TimeIndex
 
 
-def create_mn_from_bn(bn):
+def create_mn_from_bn(bn: DiscreteBayesianNetwork) -> DiscreteMarkovNetwork:
     pgm = DiscreteMarkovNetwork(
         states=bn.states, factors=[cpd.to_factor() for cpd in bn.cpds]
     )
     return pgm
 
 
-def create_dbn_from_hmm(hmm, debug=False):
+def create_dbn_from_hmm(
+    hmm: HiddenMarkovModel, debug: bool = False
+) -> DynamicDiscreteBayesianNetwork:
     """Create a dynamic Bayesian network representation of an HMM.
 
     Parameters

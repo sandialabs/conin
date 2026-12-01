@@ -4,24 +4,35 @@ import warnings
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from itertools import combinations, product
-from typing import Any, Literal
+from typing import Any, Generic, Literal, TypeVar, cast
 
 from conin.exceptions import InvalidInputError
 from .base import BaseMVR, HomMVR, InhomMVR
+
+R = TypeVar("R", bound=BaseMVR)
 
 
 class OperatorFunctor(ABC):
     """Abstract callable interface for constraint operators."""
 
     @abstractmethod
-    def __call__(self, *args, **kwargs):
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
         """Apply the operator."""
         pass
 
 
-class MVROperator(OperatorFunctor):
+class MVROperator(OperatorFunctor, Generic[R]):
 
-    def __init__(self, func=None, name=None, arity=None):
+    func: Callable[..., R] | None
+    arity: int | None
+    name: str
+
+    def __init__(
+        self,
+        func: Callable[..., R] | None = None,
+        name: str | None = None,
+        arity: int | None = None,
+    ) -> None:
         self.func = func
         self.arity = arity
 
@@ -40,7 +51,13 @@ class MVROperator(OperatorFunctor):
             if type(arity) is not int or arity <= 0:
                 raise InvalidInputError("arity must be a positive integer")
 
-    def __call__(self, mvrs, *op_args, hidden_markov_model=None, **kwargs):
+    def __call__(
+        self,
+        mvrs: BaseMVR | list[Any],
+        *op_args: Any,
+        hidden_markov_model: Any = None,
+        **kwargs: Any,
+    ) -> R:
         if self.func is None:
             raise InvalidInputError(
                 f"In operator {self.name}, the actual operator function is not defined."
@@ -89,13 +106,15 @@ class MVROperator(OperatorFunctor):
 
         # Minimize here rather than in each operator body: product and subset
         # constructions leave most states unreachable, and cost is K * prod(M_i).
-        return result.prune()
+        return cast(R, result.prune())  # prune keeps the class of the MVR
 
 
-def mvr_operator_fn(*, name=None, arity=None):
+def mvr_operator_fn(
+    *, name: str | None = None, arity: int | None = None
+) -> Callable[[Callable[..., R]], MVROperator[R]]:
     """Decorate a function as an MVR operator with optional fixed arity."""
 
-    def decorator(func):
+    def decorator(func: Callable[..., R]) -> MVROperator[R]:
         return MVROperator(func=func, name=name, arity=arity)
 
     return decorator
@@ -148,7 +167,7 @@ def _combined_time_horizon(mvrs: list[MVR]) -> int | None:
 @mvr_operator_fn(arity=1)
 def mvr_timerange(
     mvrs: list[MVR],
-    time_range: list[int] = None,
+    time_range: list[int] | None = None,
 ) -> MVR:
     """Return a new MVR with its time range set to ``time_range``.
 
@@ -159,6 +178,7 @@ def mvr_timerange(
     if not isinstance(mvr, (HomMVR, InhomMVR)):
         raise InvalidInputError("mvr must be an instance of HomMVR or InhomMVR.")
 
+    result: MVR
     if isinstance(mvr, HomMVR):
         result = HomMVR(
             hidden_states=list(mvr.hidden_states),
@@ -211,9 +231,10 @@ def _boolean_combine_mvrs(
 
     # Homogeneous case: all inputs are HomMVR.
     if time_horizon is None:
+        hom_mvrs = cast(list[HomMVR], mvrs)
         component_mediation_spaces = [list(mvr.mediation_states) for mvr in mvrs]
 
-        mediation_states = list(product(*component_mediation_spaces))
+        mediation_states: list[Any] = list(product(*component_mediation_spaces))
 
         ini = {h: tuple(mvr.ini[h] for mvr in mvrs) for h in hidden_states}
 
@@ -222,7 +243,7 @@ def _boolean_combine_mvrs(
         for m_prev_tuple in mediation_states:
             for h_curr in hidden_states:
                 m_curr_tuple = tuple(
-                    mvrs[i].upd[(m_prev_tuple[i], h_curr)] for i in range(num_mvrs)
+                    hom_mvrs[i].upd[(m_prev_tuple[i], h_curr)] for i in range(num_mvrs)
                 )
 
                 upd[(m_prev_tuple, h_curr)] = m_curr_tuple
@@ -260,7 +281,7 @@ def _boolean_combine_mvrs(
 
     ini = {h: tuple(mvr.ini[h] for mvr in mvrs) for h in hidden_states}
 
-    upd = []
+    upds = []
 
     for t in range(time_horizon):
         upd_t = {}
@@ -269,18 +290,18 @@ def _boolean_combine_mvrs(
             for h_curr in hidden_states:
                 m_curr_tuple = tuple(
                     (
-                        mvrs[i].upd[(m_prev_tuple[i], h_curr)]
-                        if isinstance(mvrs[i], HomMVR)
-                        else mvrs[i].upd[t][(m_prev_tuple[i], h_curr)]
+                        mvr.upd[(m_prev_tuple[i], h_curr)]
+                        if isinstance(mvr, HomMVR)
+                        else mvr.upd[t][(m_prev_tuple[i], h_curr)]
                     )
-                    for i in range(num_mvrs)
+                    for i, mvr in enumerate(mvrs)
                 )
 
                 upd_t[(m_prev_tuple, h_curr)] = m_curr_tuple
 
-        upd.append(upd_t)
+        upds.append(upd_t)
 
-    evl = []
+    evls = []
 
     for t in range(time_horizon + 1):
         evl_t = {}
@@ -288,23 +309,23 @@ def _boolean_combine_mvrs(
         for m_tuple in mediation_states[t]:
             component_values = [
                 (
-                    mvrs[i].evl[m_tuple[i]]
-                    if isinstance(mvrs[i], HomMVR)
-                    else mvrs[i].evl[t][m_tuple[i]]
+                    mvr.evl[m_tuple[i]]
+                    if isinstance(mvr, HomMVR)
+                    else mvr.evl[t][m_tuple[i]]
                 )
-                for i in range(num_mvrs)
+                for i, mvr in enumerate(mvrs)
             ]
 
             evl_t[m_tuple] = bool(bool_reducer(component_values))
 
-        evl.append(evl_t)
+        evls.append(evl_t)
 
     return InhomMVR(
         hidden_states=hidden_states,
         mediation_states=mediation_states,
         ini=ini,
-        upd=upd,
-        evl=evl,
+        upd=upds,
+        evl=evls,
     )
 
 
@@ -382,7 +403,7 @@ def mvr_not_yet(
     mvr = mvrs[0]
 
     if isinstance(mvr, HomMVR):
-        mediation_states = [
+        mediation_states: list[Any] = [
             (m, not_yet_flag)
             for m in mvr.mediation_states
             for not_yet_flag in [False, True]
@@ -441,7 +462,7 @@ def mvr_not_yet(
             not_yet_flag0 = not mvr.evl[0][m0]
             ini[h] = (m0, not_yet_flag0)
 
-        upd = []
+        upds = []
 
         for t in range(mvr.time_horizon):
             upd_t = {}
@@ -459,9 +480,9 @@ def mvr_not_yet(
                             not_yet_flag_curr,
                         )
 
-            upd.append(upd_t)
+            upds.append(upd_t)
 
-        evl = []
+        evls = []
 
         for t in range(mvr.time_horizon + 1):
             evl_t = {
@@ -470,14 +491,14 @@ def mvr_not_yet(
                 for not_yet_flag in [False, True]
             }
 
-            evl.append(evl_t)
+            evls.append(evl_t)
 
         return InhomMVR(
             hidden_states=list(mvr.hidden_states),
             mediation_states=mediation_states,
             ini=ini,
-            upd=upd,
-            evl=evl,
+            upd=upds,
+            evl=evls,
         )
 
     raise InvalidInputError("mvr must be an instance of HomMVR or InhomMVR.")
@@ -522,7 +543,7 @@ def mvr_sattime(
             m for mediation_states_t in mvr.mediation_states for m in mediation_states_t
         }
 
-    fail_state = ("__sattime_fail__",)
+    fail_state: tuple[Any, ...] = ("__sattime_fail__",)
 
     if fail_state in existing_states:
         i = 0
@@ -535,7 +556,7 @@ def mvr_sattime(
     # Homogeneous case
     if isinstance(mvr, HomMVR):
         hidden_states = list(mvr.hidden_states)
-        mediation_states = list(mvr.mediation_states) + [fail_state]
+        mediation_states: list[Any] = list(mvr.mediation_states) + [fail_state]
 
         ini = dict(mvr.ini)
 
@@ -555,7 +576,7 @@ def mvr_sattime(
         evl = {m: mvr.evl[m] for m in mvr.mediation_states}
         evl[fail_state] = False
 
-        result = HomMVR(
+        result: MVR = HomMVR(
             hidden_states=hidden_states,
             mediation_states=mediation_states,
             ini=ini,
@@ -576,7 +597,7 @@ def mvr_sattime(
 
     ini = dict(mvr.ini)
 
-    upd = []
+    upds = []
 
     for t in range(mvr.time_horizon):
         upd_t = {}
@@ -592,22 +613,22 @@ def mvr_sattime(
 
                 upd_t[(m_prev, h_curr)] = m_curr
 
-        upd.append(upd_t)
+        upds.append(upd_t)
 
-    evl = []
+    evls = []
 
     for t in range(mvr.time_horizon + 1):
         evl_t = {m: mvr.evl[t][m] for m in mvr.mediation_states[t]}
         evl_t[fail_state] = False
 
-        evl.append(evl_t)
+        evls.append(evl_t)
 
     result = InhomMVR(
         hidden_states=hidden_states,
         mediation_states=mediation_states,
         ini=ini,
-        upd=upd,
-        evl=evl,
+        upd=upds,
+        evl=evls,
     )
 
     result = result._replace(_prefix=True)
@@ -712,7 +733,7 @@ def mvr_concatenate(
         )
     )
 
-    ini = {
+    ini: dict[Any, tuple[Any, frozenset[Any]]] = {
         h: (
             mvr1.ini[h],
             frozenset(),
@@ -727,14 +748,14 @@ def mvr_concatenate(
             for h_curr in hidden_states:
                 m1_curr = mvr1.upd[(m1_prev, h_curr)]
 
-                active_m2_states_curr = {
+                next_m2_states = {
                     mvr2.upd[(m2_prev, h_curr)] for m2_prev in active_m2_states_prev
                 }
 
                 if mvr1.evl[m1_prev]:
-                    active_m2_states_curr.add(mvr2.ini[h_curr])
+                    next_m2_states.add(mvr2.ini[h_curr])
 
-                active_m2_states_curr = frozenset(active_m2_states_curr)
+                active_m2_states_curr = frozenset(next_m2_states)
 
                 upd[((m1_prev, active_m2_states_prev), h_curr)] = (
                     m1_curr,
@@ -772,8 +793,9 @@ def mvr_concatenate_prefix(
 
     mvr1, mvr2 = mvrs
 
-    mvr1 = mvr_sattime(mvr1)
-    mvr2 = mvr_sattime(mvr2)
+    # mvr_sattime keeps a HomMVR homogeneous.
+    mvr1 = cast(HomMVR, mvr_sattime(mvr1))
+    mvr2 = cast(HomMVR, mvr_sattime(mvr2))
 
     hidden_states = mvrs[0].hidden_states
 
@@ -870,8 +892,12 @@ def mvr_kfold_product_prefix(
         raise InvalidInputError("k must be an integer greater than or equal to 1.")
 
     if k == 1:
-        return mvr_sattime(
-            mvr,
+        # mvr_sattime keeps a HomMVR homogeneous.
+        return cast(
+            HomMVR,
+            mvr_sattime(
+                mvr,
+            ),
         )
 
     return mvr_concatenate_prefix(
@@ -908,14 +934,12 @@ def mvr_kleene_closure(
         prefix_already_decomposable = any(mvr.evl[m] for m in active_states_prev)
 
         for h_curr in hidden_states:
-            active_states_curr = {
-                mvr.upd[(m_prev, h_curr)] for m_prev in active_states_prev
-            }
+            next_states = {mvr.upd[(m_prev, h_curr)] for m_prev in active_states_prev}
 
             if prefix_already_decomposable:
-                active_states_curr.add(mvr.ini[h_curr])
+                next_states.add(mvr.ini[h_curr])
 
-            active_states_curr = frozenset(active_states_curr)
+            active_states_curr = frozenset(next_states)
 
             upd[(active_states_prev, h_curr)] = active_states_curr
 
@@ -943,8 +967,12 @@ def mvr_kleene_closure_prefix(
     if not isinstance(mvr, HomMVR):
         raise InvalidInputError("mvr_kleene_closure_prefix expects a HomMVR.")
 
-    mvr = mvr_sattime(
-        mvr,
+    # mvr_sattime keeps a HomMVR homogeneous.
+    mvr = cast(
+        HomMVR,
+        mvr_sattime(
+            mvr,
+        ),
     )
 
     hidden_states = mvr.hidden_states
@@ -1114,17 +1142,18 @@ def mvr_precedence(
 
     homogeneous = isinstance(mvr1, HomMVR) and isinstance(mvr2, HomMVR)
     time_horizon = None if homogeneous else _combined_time_horizon(mvrs)
-    num_slices = 1 if homogeneous else time_horizon + 1
+    # time_horizon is None exactly when both MVRs are homogeneous.
+    num_slices = 1 if time_horizon is None else time_horizon + 1
 
-    def states_at(mvr, t):
+    def states_at(mvr: MVR, t: int) -> list[Any]:
         return (
             mvr.mediation_states if isinstance(mvr, HomMVR) else mvr.mediation_states[t]
         )
 
-    def evl_at(mvr, t, state):
+    def evl_at(mvr: MVR, t: int, state: Any) -> bool:
         return mvr.evl[state] if isinstance(mvr, HomMVR) else mvr.evl[t][state]
 
-    def upd_at(mvr, t, state, hidden):
+    def upd_at(mvr: MVR, t: int, state: Any, hidden: Any) -> Any:
         return (
             mvr.upd[(state, hidden)]
             if isinstance(mvr, HomMVR)
@@ -1161,7 +1190,7 @@ def mvr_precedence(
         )
 
     updates_by_time = []
-    num_updates = 1 if homogeneous else time_horizon
+    num_updates = 1 if time_horizon is None else time_horizon
 
     for t in range(num_updates):
         upd_t = {}
@@ -1256,11 +1285,11 @@ def mvr_count(
         if isinstance(mvr, HomMVR):
             hidden_states = list(mvr.hidden_states)
 
-            mediation_states = [
+            mediation_states: list[Any] = [
                 (count, m) for count in count_states for m in mvr.mediation_states
             ] + [fail_state]
 
-            ini = {}
+            ini: dict[Any, Any] = {}
 
             for h in hidden_states:
                 m0 = mvr.ini[h]
@@ -1271,7 +1300,7 @@ def mvr_count(
                 else:
                     ini[h] = (count0, m0)
 
-            upd = {}
+            upd: dict[Any, Any] = {}
 
             for state_prev in mediation_states:
                 for h_curr in hidden_states:
@@ -1294,7 +1323,7 @@ def mvr_count(
                     else:
                         upd[(state_prev, h_curr)] = (count_curr, m_curr)
 
-            evl = {}
+            evl: dict[Any, Any] = {}
 
             for state in mediation_states:
                 if state == fail_state:
@@ -1338,10 +1367,10 @@ def mvr_count(
             else:
                 ini[h] = (count0, 0, m0)
 
-        upd = []
+        upds = []
 
         for t in range(time_horizon):
-            upd_t = {}
+            upd_t: dict[Any, Any] = {}
 
             for state_prev in mediation_states[t]:
                 for h_curr in hidden_states:
@@ -1373,12 +1402,12 @@ def mvr_count(
                             m_curr,
                         )
 
-            upd.append(upd_t)
+            upds.append(upd_t)
 
-        evl = []
+        evls = []
 
         for t in range(time_horizon + 1):
-            evl_t = {}
+            evl_t: dict[Any, Any] = {}
 
             for state in mediation_states[t]:
                 if state == fail_state:
@@ -1387,14 +1416,14 @@ def mvr_count(
                     count, _, _ = state
                     evl_t[state] = lower <= count <= upper
 
-            evl.append(evl_t)
+            evls.append(evl_t)
 
         return InhomMVR(
             hidden_states=hidden_states,
             mediation_states=mediation_states,
             ini=ini,
-            upd=upd,
-            evl=evl,
+            upd=upds,
+            evl=evls,
         )
 
     # Pattern 1: "k"
