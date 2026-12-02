@@ -845,6 +845,10 @@ Bug fixes
   InvalidInputError at construction; before, the constraint was built and
   its partial function raised TypeError ('NoneType' object is not callable)
   when A* called it.
+- convert_conin_to_pgmpy_mn passes the states to pgmpy: the pgmpy factors
+  numbered them 0, 1, ..., so a Markov network whose states are labels
+  (e.g. "e", "-e") came back from convert_pgmpy_to_conin with other
+  states.
 
 Known issues
 
