@@ -855,6 +855,10 @@ Bug fixes
 - or_constraints, xor_constraints and and_constraints take any iterable of
   constraints, as documented: a generator gave a constraint without its
   members, since the name used them up.
+- convert_conin_to_pgmpy_mn passes the states to pgmpy: the pgmpy factors
+  numbered them 0, 1, ..., so a Markov network whose states are labels
+  (e.g. "e", "-e") came back from convert_pgmpy_to_conin with other
+  states.
 - integer_program with solver="or_topas" raises InsufficientSolutionsError
   for an infeasible model, as documented: or_topas raised a bare Exception
   ("No-good cut analysis cannot be applied"), and the other failures of its

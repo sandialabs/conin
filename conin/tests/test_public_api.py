@@ -5,12 +5,18 @@ import pytest
 import conin
 import conin.algorithms.feasibility
 import conin.algorithms.inference
+import conin.algorithms.inference.mvr
+import conin.algorithms.learning.mvr
+import conin.algorithms.mvr
+import conin.algorithms.other_queries.mvr
+import conin.algorithms.sampling.mvr
 import conin.algorithms.scoring
 import conin.constrained_models
 import conin.constraints
 import conin.exceptions
 import conin.graphical_models
 import conin.io
+from conin.tests.optional import needs_torch
 
 # Each public name and the subpackage it comes from.
 PUBLIC = {
@@ -104,3 +110,28 @@ def test_exception_hierarchy():
     assert issubclass(conin.ModelFileError, conin.InvalidInputError)
     assert issubclass(conin.exceptions.InfeasibleQueryError, conin.InvalidInputError)
     assert issubclass(conin.InsufficientSolutionsError, RuntimeError)
+
+
+# The torch MVR modules import their names on first access (see
+# test_layering.test_import_conin_does_not_import_torch).
+LAZY_MODULES = [
+    conin.algorithms.mvr,
+    conin.algorithms.inference.mvr,
+    conin.algorithms.learning.mvr,
+    conin.algorithms.other_queries.mvr,
+    conin.algorithms.sampling.mvr,
+]
+
+
+@pytest.mark.parametrize("module", LAZY_MODULES, ids=lambda m: m.__name__)
+def test_lazy_module_lists_and_rejects_names(module):
+    assert set(module.__all__) <= set(dir(module))
+    with pytest.raises(AttributeError, match="has no attribute 'no_such_name'"):
+        module.no_such_name
+
+
+@needs_torch
+@pytest.mark.parametrize("module", LAZY_MODULES, ids=lambda m: m.__name__)
+def test_lazy_module_names_resolve(module):
+    for name in module.__all__:
+        assert callable(getattr(module, name)), name

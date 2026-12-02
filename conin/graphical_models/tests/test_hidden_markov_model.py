@@ -356,15 +356,26 @@ class Test_HMM_Constructor:
             assert not hasattr(hmm, name)
 
     @pytest.mark.parametrize(
-        "name, key, value",
+        "name, changes, match",
         [
-            ("start_probs", "h0", -0.6),
-            ("start_probs", "h0", 0.6),
-            ("transition_probs", ("h0", "h0"), 0.8),
-            ("emission_probs", ("h0", "o0"), -0.4),
+            # Each negative row still sums to 1, so only the sign check fails.
+            ("start_probs", {"h0": 1.4, "h1": -0.4}, "must be nonnegative"),
+            (
+                "transition_probs",
+                {("h0", "h0"): 1.1, ("h0", "h1"): -0.1},
+                "must be nonnegative",
+            ),
+            (
+                "emission_probs",
+                {("h0", "o0"): 1.3, ("h0", "o1"): -0.3},
+                "must be nonnegative",
+            ),
+            ("start_probs", {"h0": 0.6}, "must sum to 1"),
+            ("transition_probs", {("h0", "h0"): 0.8}, "must sum to 1"),
+            ("emission_probs", {("h0", "o0"): 0.6}, "must sum to 1"),
         ],
     )
-    def test_constructor_validates_probabilities(self, name, key, value):
+    def test_constructor_validates_probabilities(self, name, changes, match):
         # The probabilities used to be checked only when the numeric
         # representation was first built (initialize=True or the first query),
         # so an invalid HMM could be created and used with other backends.
@@ -374,9 +385,8 @@ class Test_HMM_Constructor:
             transition_probs=hmm.transition_probs,
             emission_probs=hmm.emission_probs,
         )
-        args[name] = dict(args[name])
-        args[name][key] = value
-        with pytest.raises(InvalidInputError):
+        args[name] = {**args[name], **changes}
+        with pytest.raises(InvalidInputError, match=match):
             HiddenMarkovModel(**args)
 
     def test_inputs_are_copied(self):

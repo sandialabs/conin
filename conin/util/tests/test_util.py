@@ -1,7 +1,7 @@
 import pytest
 import numpy as np
 
-from conin.util import Util
+from conin.util import Util, batched, try_import
 
 
 class Test_Util:
@@ -63,3 +63,44 @@ class Test_Util:
             1 / 4,
             1 / 4,
         ]
+
+
+class Test_try_import:
+    def test_success(self):
+        with try_import() as available:
+            import math  # noqa: F401
+        assert available
+        assert str(available) == "True"
+
+    def test_missing_module(self):
+        with try_import() as available:
+            import conin_no_such_module  # noqa: F401
+        assert not available
+
+    def test_import_error(self):
+        with try_import() as available:
+            raise ImportError("broken")
+        assert not available
+
+    def test_other_errors_propagate(self):
+        # A broken torch raises OSError on import: that must not look like
+        # a missing package.
+        with pytest.raises(OSError, match="broken library"):
+            with try_import() as available:
+                raise OSError("broken library")
+        assert not available
+
+
+@pytest.mark.parametrize(
+    "n, expected",
+    [
+        (1, [[0], [1], [2], [3], [4]]),
+        (2, [[0, 1], [2, 3], [4]]),
+        (5, [[0, 1, 2, 3, 4]]),
+        (7, [[0, 1, 2, 3, 4]]),
+    ],
+)
+def test_batched(n, expected):
+    # On Python 3.11 this runs conin's fallback, which yields lists rather
+    # than tuples.
+    assert [list(b) for b in batched([0, 1, 2, 3, 4], n)] == expected

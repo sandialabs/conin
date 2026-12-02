@@ -2,6 +2,7 @@ import pytest
 
 from conin.exceptions import InvalidInputError
 from conin.constraints import OracleConstraint, oracle_constraint_fn
+from conin.constraints.oracle.constraint import oracle_accepts
 from conin.constraints.oracle.library import (
     all_diff_constraint,
     always_appears_after_constraint,
@@ -49,6 +50,17 @@ class Test_Constraints:
             _constraint = OracleConstraint(name="No function")
             assert _constraint.name == "No function"
             _constraint(self.true_seq)
+
+    def test_oracle_accepts_passes_data_to_two_argument_functions(self):
+        c = OracleConstraint(func=lambda states, data: states[0] == data)
+        assert c.num_args == 2
+        assert oracle_accepts(c, {0: "a"}, "a")
+        assert not oracle_accepts(c, {0: "a"}, "b")
+
+    def test_oracle_accepts_ignores_data_for_one_argument_functions(self, constraint):
+        assert constraint.num_args == 1
+        assert oracle_accepts(constraint, self.true_seq, "unused")
+        assert not oracle_accepts(constraint, self.false_seq1, "unused")
 
     def test_name(self, constraint):
         assert constraint.name == "Test"
