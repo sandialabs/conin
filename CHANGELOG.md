@@ -841,6 +841,10 @@ Bug fixes
 - rejection_sample_hidden no longer draws one more sample after the last
   rejected one (it was never checked, but it advanced NumPy's random
   state); the error says how many samples were rejected (max_failures + 1).
+- OracleConstraint(same_partial_as_func=True) without func raises
+  InvalidInputError at construction; before, the constraint was built and
+  its partial function raised TypeError ('NoneType' object is not callable)
+  when A* called it.
 
 Known issues
 

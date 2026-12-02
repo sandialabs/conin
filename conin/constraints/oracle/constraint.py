@@ -71,8 +71,11 @@ class OracleConstraint(Constraint):
         # Module-level functions rather than lambdas, so that the constraint
         # can be pickled.
         if same_partial_as_func is True:
-            # TODO: with func=None, the partial function calls None.
-            partial_func = functools.partial(_partial_from_func, func)  # type: ignore[arg-type]
+            if func is None:
+                raise InvalidInputError(
+                    "OracleConstraint: same_partial_as_func=True needs func"
+                )
+            partial_func = functools.partial(_partial_from_func, func)
         elif partial_func is None:
             partial_func = _always_feasible
 
