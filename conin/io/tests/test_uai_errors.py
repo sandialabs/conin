@@ -5,7 +5,7 @@ import itertools
 import pytest
 
 from conin.algorithms.scoring import log_probability
-from conin.exceptions import ModelFileError
+from conin.exceptions import InvalidInputError, ModelFileError
 from conin.io import load_model, load_uai, save_uai
 from conin.io.uai import _uai_text
 from conin.graphical_models import (
@@ -22,6 +22,12 @@ def test_missing_uai_file(tmp_path):
         FileNotFoundError, match="Cannot read missing UAI file.*missing.uai"
     ):
         load_uai(filename=name)
+
+
+@pytest.mark.parametrize("filename", [None, ""])
+def test_neither_filename_nor_string(filename):
+    with pytest.raises(InvalidInputError, match="Either a filename or a string"):
+        load_uai(filename=filename)
 
 
 @pytest.mark.parametrize(

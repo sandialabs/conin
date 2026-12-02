@@ -7,7 +7,7 @@ build new oracle constraints from existing ones.
 """
 
 import inspect
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from typing import Any
 
 from .constraint import OracleConstraint, oracle_constraint_fn
@@ -478,7 +478,7 @@ def occurs_at_least_once_in_time_frame_constraint(
 # ------------------------------------------
 
 
-def or_constraints(constraints: Sequence[OracleConstraint]) -> OracleConstraint:
+def or_constraints(constraints: Iterable[OracleConstraint]) -> OracleConstraint:
     """Return a constraint satisfied when any input constraint is satisfied.
 
     Parameters
@@ -491,11 +491,9 @@ def or_constraints(constraints: Sequence[OracleConstraint]) -> OracleConstraint:
     OracleConstraint
         Combined disjunctive constraint.
     """
-    name = "or("
-    for constraint in constraints:
-        name = name + constraint.name + "_"
-    name = name[:-1]  # Remove trailing underscore
-    name += ")"
+    # A tuple, since the functions below iterate over it on every call
+    constraints = tuple(constraints)
+    name = "or(" + "_".join(constraint.name for constraint in constraints) + ")"
 
     def or_func(states: dict[Any, Any]) -> bool:
         for constraint in constraints:
@@ -512,7 +510,7 @@ def or_constraints(constraints: Sequence[OracleConstraint]) -> OracleConstraint:
     return OracleConstraint(func=or_func, partial_func=or_partial_func, name=name)
 
 
-def xor_constraints(constraints: Sequence[OracleConstraint]) -> OracleConstraint:
+def xor_constraints(constraints: Iterable[OracleConstraint]) -> OracleConstraint:
     """Return a constraint satisfied when exactly one input is satisfied.
 
     Parameters
@@ -525,11 +523,9 @@ def xor_constraints(constraints: Sequence[OracleConstraint]) -> OracleConstraint
     OracleConstraint
         Combined exclusive-or constraint.
     """
-    name = "xor("
-    for constraint in constraints:
-        name = name + constraint.name + "_"
-    name = name[:-1]  # Remove trailing underscore
-    name += ")"
+    # A tuple, since the functions below iterate over it on every call
+    constraints = tuple(constraints)
+    name = "xor(" + "_".join(constraint.name for constraint in constraints) + ")"
 
     def xor_func(states: dict[Any, Any]) -> bool:
         at_least_one_true = False
@@ -579,7 +575,7 @@ def not_constraint(constraint: OracleConstraint) -> OracleConstraint:
     return not_func
 
 
-def and_constraints(constraints: Sequence[OracleConstraint]) -> OracleConstraint:
+def and_constraints(constraints: Iterable[OracleConstraint]) -> OracleConstraint:
     """Return a constraint satisfied when every input constraint is satisfied.
 
     For most models, adding each constraint separately is preferable. This helper
@@ -596,11 +592,9 @@ def and_constraints(constraints: Sequence[OracleConstraint]) -> OracleConstraint
     OracleConstraint
         Combined conjunctive constraint.
     """
-    name = "and("
-    for constraint in constraints:
-        name = name + constraint.name + "_"
-    name = name[:-1]  # Remove trailing underscore
-    name += ")"
+    # A tuple, since the functions below iterate over it on every call
+    constraints = tuple(constraints)
+    name = "and(" + "_".join(constraint.name for constraint in constraints) + ")"
 
     def and_func(states: dict[Any, Any]) -> bool:
         for constraint in constraints:

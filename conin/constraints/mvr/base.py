@@ -1,5 +1,5 @@
 from collections.abc import Collection, Mapping, Sequence
-from typing import Any, NoReturn, Protocol, TypeVar
+from typing import Any, NoReturn, Protocol, Self
 
 import numpy as np
 from numpy.typing import NDArray
@@ -9,8 +9,6 @@ from conin.constraints.base import Constraint
 from conin.util.frozen import freeze
 
 FloatArray = NDArray[np.float64]
-# The class of an MVR (typing.Self needs Python 3.11).
-M = TypeVar("M", bound="BaseMVR")
 
 
 class HasHiddenStates(Protocol):
@@ -96,7 +94,7 @@ class BaseMVR(Constraint):
     def name(self) -> str | None:
         return self._name
 
-    def with_name(self: M, name: str | None) -> M:
+    def with_name(self, name: str | None) -> Self:
         """Return a copy of this MVR named ``name`` (a string or ``None``).
 
         The operators return unnamed MVRs; the name is what the MVR queries

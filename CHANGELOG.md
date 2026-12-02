@@ -53,6 +53,9 @@ Highlights
   see its signatures; CI checks them with mypy. TimeExpression is an
   abstract base class, and the parameter of Util.normalize_dictionary and
   Util.normalize_2d_dictionary is named values (it was dict).
+- conin declares that it needs Python 3.11 or later (requires-python; its
+  smoek dependency already did), and its classifiers list 3.11 to 3.14,
+  the versions CI tests (they listed 3.10 and not 3.14).
 - One error policy for the whole package (see conin.exceptions):
   InvalidInputError, now a ValueError, for invalid argument values;
   TypeError for an argument of the wrong model class or a wrong call;
@@ -841,10 +844,17 @@ Bug fixes
 - rejection_sample_hidden no longer draws one more sample after the last
   rejected one (it was never checked, but it advanced NumPy's random
   state); the error says how many samples were rejected (max_failures + 1).
-- OracleConstraint(same_partial_as_func=True) without func raises
-  InvalidInputError at construction; before, the constraint was built and
-  its partial function raised TypeError ('NoneType' object is not callable)
-  when A* called it.
+- load_uai with neither a filename nor a string raises InvalidInputError,
+  as load_bif, load_cfn and load_json do (it raised AttributeError).
+- convert_pgm says that a model with constraints (a CFN file with knapsack
+  constraints) can't be written to UAI or BIF, instead of failing in
+  save_model with an error that didn't say why.
+- OracleConstraint(same_partial_as_func=True) raises InvalidInputError
+  without func (A* then called None) or together with partial_func (which
+  was ignored).
+- or_constraints, xor_constraints and and_constraints take any iterable of
+  constraints, as documented: a generator gave a constraint without its
+  members, since the name used them up.
 - convert_conin_to_pgmpy_mn passes the states to pgmpy: the pgmpy factors
   numbered them 0, 1, ..., so a Markov network whose states are labels
   (e.g. "e", "-e") came back from convert_pgmpy_to_conin with other

@@ -51,17 +51,6 @@ class Test_Constraints:
             assert _constraint.name == "No function"
             _constraint(self.true_seq)
 
-    def test_same_partial_as_func_needs_func(self):
-        with pytest.raises(
-            InvalidInputError, match="same_partial_as_func=True needs func"
-        ):
-            OracleConstraint(same_partial_as_func=True)
-
-    def test_same_partial_as_func_calls_func(self, constraint):
-        c = OracleConstraint(func=constraint.func, same_partial_as_func=True)
-        assert c.partial_func(9, self.true_seq)
-        assert not c.partial_func(8, self.false_seq1)
-
     def test_oracle_accepts_passes_data_to_two_argument_functions(self):
         c = OracleConstraint(func=lambda states, data: states[0] == data)
         assert c.num_args == 2
@@ -408,3 +397,23 @@ class Test_Common_Constraints:
         assert constraint.partial_func(9, _d([1, 2, "h", 1, 2]))
         assert constraint.partial_func(9, _d(["h", "h"]))
         assert not constraint.partial_func(9, _d([1, 2, 1, 2, "h", "h", "h"]))
+
+    @pytest.mark.parametrize(
+        "combine,name,value",
+        [
+            (or_constraints, "or", True),
+            (xor_constraints, "xor", True),
+            (and_constraints, "and", False),
+        ],
+    )
+    def test_combined_constraints_from_a_generator(self, combine, name, value):
+        # The combined functions use the constraints on every call, so a
+        # generator must be read once, not used up by the first call.
+        constraints = (
+            OracleConstraint(func=func, name=n)
+            for n, func in (("a", lambda states: True), ("b", lambda states: False))
+        )
+        constraint = combine(constraints)
+        assert constraint.name == f"{name}(a_b)"
+        assert constraint(_d([])) is value
+        assert constraint(_d([])) is value

@@ -96,6 +96,16 @@ def test_markov_network_to_bif_error(tmp_path):
     assert not os.path.exists(output_file)
 
 
+@pytest.mark.parametrize("output_format", ["--uai", "--bif"])
+def test_constrained_model_error(tmp_path, output_format):
+    exit_code, stdout, stderr = run_convert_pgm(
+        [copy_input("abc_constrained.cfn", tmp_path), output_format, "--quiet"]
+    )
+    assert exit_code != 0
+    assert "has constraints, which UAI and BIF files cannot hold" in stderr
+    assert os.listdir(tmp_path) == ["test_abc_constrained.cfn"]
+
+
 #
 # Output file names
 #

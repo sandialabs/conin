@@ -18,7 +18,9 @@ def supervised_learning(
     transition_prior: (
         Mapping[tuple[Any, Any], float] | None
     ) = None,  # Non-negative values
-    emission_prior: Mapping[tuple[Any, Any], float] | None = None  # Non-negative values
+    emission_prior: (
+        Mapping[tuple[Any, Any], float] | None
+    ) = None,  # Non-negative values
 ) -> HiddenMarkovModel:
     """
     The training data may not exhibit all feasible starting values, so we allow

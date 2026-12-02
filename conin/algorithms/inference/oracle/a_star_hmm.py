@@ -45,7 +45,9 @@ def a_star_(
         tuples of internal indices and their ``log_potential`` is the search
         score.
     """
-    if oracle is not None and hmm is None:
+    if hmm is None:
+        if oracle is None:
+            raise TypeError("a_star_ needs oracle or hmm")
         hmm = oracle.hmm
 
     checks: dict[str, Any]
@@ -60,8 +62,7 @@ def a_star_(
             feasible=lambda state, seq: oracle.is_feasible(seq),
         )
     return hmm_a_star(
-        # TODO: with neither oracle nor hmm, this fails with AttributeError.
-        hmm,  # type: ignore[arg-type]
+        hmm,
         observed,
         num_solutions=num_solutions,
         max_iterations=max_iterations,
