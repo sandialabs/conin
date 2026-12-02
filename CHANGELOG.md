@@ -863,6 +863,13 @@ Bug fixes
   (they gave a result without a solution), and an HMM without constraints
   is solved as an integer program, which or_topas can enumerate (the LP it
   was solved as failed with "Attempting to use an unavailable solver").
+- mcem samples the hidden sequences of its E-step from their posterior
+  given the observations (forward filtering, backward sampling, then
+  rejection of the infeasible ones). It sampled them from the HMM without
+  the observations, so it learned nothing from them: every emission row
+  became the frequency of the observed symbols. It now recovers the HMM
+  that generated the data. Observations of probability zero under the
+  starting HMM raise InvalidInputError.
 
 Known issues
 

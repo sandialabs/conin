@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from conin.algorithms import learning
+from conin.graphical_models import HiddenMarkovModel
 from conin.exceptions import InvalidInputError
 from conin.algorithms.sampling.oracle import rejection_sample_hidden
 from conin.algorithms.sampling.unconstrained import generate_observed_from_hidden
@@ -323,15 +324,15 @@ def _mcem_spy(monkeypatch):
     mcem_module = importlib.import_module("conin.algorithms.learning.oracle.mcem_hmm")
 
     record = munch.Munch(sampled_from=[], sampled=[], scored=[], trained=[])
-    orig_sample = mcem_module.rejection_sample_hidden
+    orig_sample = mcem_module._rejection_sample_posterior
 
-    def rejection_sample_hidden(cmodel, time_steps, *, rng):
-        hidden = orig_sample(cmodel, time_steps, rng=rng)
+    def sample_posterior(cmodel, observed, *, rng):
+        hidden = orig_sample(cmodel, observed, rng=rng)
         record.sampled_from.append(cmodel.model)
         record.sampled.append(hidden)
         return hidden
 
-    monkeypatch.setattr(mcem_module, "rejection_sample_hidden", rejection_sample_hidden)
+    monkeypatch.setattr(mcem_module, "_rejection_sample_posterior", sample_posterior)
 
     orig_supervised = mcem_module.supervised_learning
 
@@ -473,3 +474,58 @@ def test_mcem_a_larger_log_probability_does_not_raise(monkeypatch):
 def test_mcem_input_checks(kwargs, match):
     with pytest.raises(InvalidInputError, match=match):
         learning.mcem(**_mcem_args(**kwargs))
+
+
+def _two_state_hmm(stay, emit):
+    """States x, y: each stays with ``stay``, x emits a and y emits b with ``emit``."""
+    return HiddenMarkovModel(
+        start_probs={"x": 0.5, "y": 0.5},
+        transition_probs={
+            ("x", "x"): stay,
+            ("x", "y"): 1 - stay,
+            ("y", "x"): 1 - stay,
+            ("y", "y"): stay,
+        },
+        emission_probs={
+            ("x", "a"): emit,
+            ("x", "b"): 1 - emit,
+            ("y", "a"): 1 - emit,
+            ("y", "b"): emit,
+        },
+    )
+
+
+def test_mcem_recovers_the_hmm_that_generated_the_data(monkeypatch):
+    # mcem sampled the hidden sequences from the HMM without the observations
+    # (P(hidden), not P(hidden | observed)): every emission row became the
+    # frequency of the observed symbols and the likelihood never improved.
+    from conin.algorithms.sampling.unconstrained import generate_observed
+    from conin.algorithms.scoring import log_probability_query
+
+    true = _two_state_hmm(stay=0.9, emit=0.9)
+    start = _two_state_hmm(stay=0.6, emit=0.6)
+    observed = generate_observed(true, 200, rng=np.random.default_rng(0))
+
+    def log_likelihood(hmm):
+        evidence = {("E", t): o for t, o in enumerate(observed)}
+        return log_probability_query(hmm, evidence, stop=len(observed) - 1)
+
+    record = _mcem_spy(monkeypatch)
+    learning.mcem(
+        app=start,
+        observed=observed,
+        hidden_states=["x", "y"],
+        observable_states=["a", "b"],
+        samples_per_iteration=20,
+        max_iterations=20,
+        convergence_tolerance=-1,
+        rng=1,
+    )
+    fitted = record.fitted[-1]
+    # Close to the maximum likelihood, which is at least the true model's.
+    assert log_likelihood(fitted) > log_likelihood(start) + 25
+    assert log_likelihood(fitted) > log_likelihood(true) - 3
+    for key, p in true.emission_probs.items():
+        assert fitted.emission_probs[key] == pytest.approx(p, abs=0.15), key
+    for key, p in true.transition_probs.items():
+        assert fitted.transition_probs[key] == pytest.approx(p, abs=0.15), key

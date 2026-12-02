@@ -8,7 +8,7 @@ from conin.constrained_models import ConstrainedGraphicalModel
 from conin.graphical_models import HiddenMarkovModel
 from conin.exceptions import InvalidInputError
 from conin.algorithms.learning.unconstrained.supervised import supervised_learning
-from conin.algorithms.sampling.oracle import rejection_sample_hidden
+from conin.algorithms.sampling.oracle.rejection_hmm import _rejection_sample_posterior
 from conin.util import as_rng
 from conin.util.misc import RngLike
 from conin.algorithms.scoring import log_probability
@@ -37,9 +37,10 @@ def mcem(
     """Monte Carlo EM for an HMM with oracle constraints.
 
     Each iteration samples ``samples_per_iteration`` feasible hidden sequences
-    from the current model (rejection sampling, see
-    :func:`conin.algorithms.sampling.oracle.rejection_sample_hidden`), scores each one with
-    the current HMM, and re-estimates the HMM from them with
+    from their posterior given ``observed`` under the current model (forward
+    filtering, backward sampling, and rejection of the sequences that
+    violate the constraints), scores each one with the current HMM, and
+    re-estimates the HMM from them with
     :func:`~conin.algorithms.learning.supervised_learning`.  The next iteration samples
     from the re-estimated HMM (``app.with_model(new_hmm)``), with the same
     constraints and data.
@@ -69,6 +70,15 @@ def mcem(
     float
         The average ``log P(observed, hidden)`` of the last iteration's
         samples, under the HMM they were sampled from.
+
+    Raises
+    ------
+    InvalidInputError
+        If an input is empty, an observation is not an observable state, or
+        the observations have probability zero under the starting HMM.
+    RuntimeError
+        If the rejection sampling gives up (the constraints reject every
+        sample).
     """
     if len(observed) == 0:
         raise InvalidInputError("No observed states")
@@ -102,7 +112,7 @@ def mcem(
         simulations = []
         log_prob = 0.0
         for _ in range(samples_per_iteration):
-            feasible_hidden = rejection_sample_hidden(cmodel, len(observed), rng=rng)
+            feasible_hidden = _rejection_sample_posterior(cmodel, observed, rng=rng)
             log_prob = log_prob + log_probability(
                 cmodel.model, feasible_hidden, observed=observed
             )
