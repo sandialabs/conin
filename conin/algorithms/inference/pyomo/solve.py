@@ -99,6 +99,8 @@ def solve_with_or_topas(
         For an unknown ``topas_method``.
     InsufficientSolutionsError
         If or_topas finds no solution (e.g. the model is infeasible).
+    RuntimeError
+        If the solver fails otherwise.
     """
     if not or_topas_available:
         raise ImportError("solver='or_topas' needs or_topas, which is not installed")
@@ -114,7 +116,18 @@ def solve_with_or_topas(
 
     solver_timer = TicTocTimer()
     solver_timer.tic(None)
-    aos_pm = generate(model, tee=tee, **solver_options)
+    try:
+        aos_pm = generate(model, tee=tee, **solver_options)
+    except Exception as e:
+        # or_topas raises a bare Exception when its first solve is not
+        # optimal ("No-good cut analysis cannot be applied, ...").
+        if type(e) is not Exception or "cannot be applied" not in str(e):
+            raise
+        if "TerminationCondition = infeasible" in str(e):
+            raise InsufficientSolutionsError(
+                "No solutions found by the 'or_topas' solver: the model is infeasible"
+            ) from e
+        raise RuntimeError(f"The 'or_topas' solver failed: {e}") from e
     solvetime = solver_timer.toc(None)
     if not aos_pm.solutions:
         raise InsufficientSolutionsError("No solutions found by the 'or_topas' solver")

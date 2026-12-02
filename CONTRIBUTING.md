@@ -261,9 +261,13 @@ its results and/or effects.
   imports pgmpy where a test uses it: pytest-xdist imports every test module
   in every worker, and pgmpy takes seconds to import.
 - CI runs the suite with only HiGHS, only GLPK, and no MIP solver (the
-  ``mip-solver-tests`` job), and has no Gurobi license. Tests must not
-  hardcode a MIP solver: parametrize over the installed ones, or skip when
-  ``conin.config.default_mip_solver is None``.
+  ``mip-solver-tests`` job). Tests must not hardcode a MIP solver:
+  parametrize over the installed ones, or skip when
+  ``conin.config.default_mip_solver is None``. The ``gurobi-tests`` job runs
+  the tests that need Gurobi (listed in ``.github/workflows/pytest.yml``)
+  with the size-limited license of the ``gurobipy`` wheel, so their models
+  must stay under 2000 variables and constraints; add a new Gurobi test file
+  to that job.
 - Random tests pass a seeded generator as ``rng=``; ``np.random.seed`` has no
   effect on conin's samplers.
 - MAP results include a solve time, so compare ``results.solutions``, not

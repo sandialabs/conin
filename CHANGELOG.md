@@ -859,6 +859,28 @@ Bug fixes
   numbered them 0, 1, ..., so a Markov network whose states are labels
   (e.g. "e", "-e") came back from convert_pgmpy_to_conin with other
   states.
+- integer_program with solver="or_topas" raises InsufficientSolutionsError
+  for an infeasible model, as documented: or_topas raised a bare Exception
+  ("No-good cut analysis cannot be applied"), and the other failures of its
+  first solve now raise RuntimeError. With ip_formulation="network_flow",
+  observations of probability zero raise InsufficientSolutionsError too
+  (they gave a result without a solution), and an HMM without constraints
+  is solved as an integer program, which or_topas can enumerate (the LP it
+  was solved as failed with "Attempting to use an unavailable solver").
+- mcem samples the hidden sequences of its E-step from their posterior
+  given the observations (forward filtering, backward sampling, then
+  rejection of the infeasible ones). It sampled them from the HMM without
+  the observations, so it learned nothing from them: every emission row
+  became the frequency of the observed symbols. It now recovers the HMM
+  that generated the data. Observations of probability zero under the
+  starting HMM raise InvalidInputError.
+- The integer program of a Markov network with two factors over the same
+  nodes (in the same order) kept only the last one: the factors' rows were
+  stored under the same name, so map_query(method="integer_program") could
+  return an assignment that isn't the MAP, without an error.
+- HiddenMarkovModel raises InvalidInputError, saying to pass hidden_states
+  or observable_states, when it can't sort the labels to order the states
+  (e.g. 1 and "a"); it raised sorted()'s TypeError.
 
 Known issues
 

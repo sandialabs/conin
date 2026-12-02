@@ -6,8 +6,10 @@ from conin.util import try_import
 with try_import() as or_topas_available:
     import or_topas.aos as aos  # noqa: F401
 
+from conin import HiddenMarkovModel, map_query
 from conin.algorithms.inference.oracle import a_star
 from conin.constrained_models import ConstrainedGraphicalModel
+from conin.exceptions import InsufficientSolutionsError
 from conin.constraints.oracle.library import (
     has_maximum_number_of_occurrences_constraint,
     has_minimum_number_of_occurrences_constraint,
@@ -482,3 +484,54 @@ class Test_Inference_ip:
             "h1",
             "h1",
         ]
+
+
+def _deterministic_emission_hmm():
+    # "x" only emits "a" and "y" only "b"; the chain never leaves its start.
+    return HiddenMarkovModel(
+        start_probs={"x": 0.6, "y": 0.4},
+        transition_probs={("x", "x"): 1.0, ("y", "y"): 1.0},
+        emission_probs={("x", "a"): 1.0, ("y", "b"): 1.0},
+    )
+
+
+@pytest.mark.skipif(not or_topas_available, reason="or_topas is not installed")
+@pytest.mark.skipif(not mip_solver, reason="No mip solver installed")
+@pytest.mark.parametrize("ip_formulation", ["default", "network_flow"])
+class Test_or_topas_map_query:
+    def options(self, ip_formulation, num_solutions):
+        options = dict(
+            method="integer_program",
+            solver="or_topas",
+            solver_options=dict(num_solutions=num_solutions, solver=mip_solver),
+        )
+        if ip_formulation != "default":
+            options["ip_formulation"] = ip_formulation
+        return options
+
+    def test_unconstrained_hmm(self, hmm, ip_formulation):
+        # Without constraints, the network-flow formulation solved the LP,
+        # which or_topas can't enumerate ("unavailable solver").
+        results = map_query(
+            hmm, evidence=["o0", "o1"], **self.options(ip_formulation, 3)
+        )
+        assert len(results.solutions) == 3
+        log_potentials = [s.log_potential for s in results.solutions]
+        assert log_potentials == sorted(log_potentials, reverse=True)
+
+    @pytest.mark.parametrize("observed", [["a", "b"], ["b", "a", "a"]])
+    def test_observations_of_probability_zero(self, ip_formulation, observed):
+        # The network-flow formulation returned no solution instead.
+        with pytest.raises(InsufficientSolutionsError, match="No solutions found"):
+            map_query(
+                _deterministic_emission_hmm(),
+                evidence=observed,
+                **self.options(ip_formulation, 2),
+            )
+
+    def test_infeasible_constraint(self, chmm1_pyomo, ip_formulation):
+        # At least 10 "h0" in 5 time steps.  or_topas raised a bare Exception.
+        with pytest.raises(InsufficientSolutionsError, match="infeasible"):
+            map_query(
+                chmm1_pyomo, evidence=["o0"] * 5, **self.options(ip_formulation, 2)
+            )

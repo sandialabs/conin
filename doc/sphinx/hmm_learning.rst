@@ -133,8 +133,9 @@ Monte Carlo EM
 
 ``mcem`` is an experimental Monte Carlo EM helper. ``app`` is a
 ``ConstrainedGraphicalModel`` with oracle constraints (or a bare HMM). Each
-iteration samples feasible hidden sequences for a fixed observed sequence by
-rejection sampling (``conin.algorithms.sampling.oracle.rejection_sample_hidden``), scores each sample under the current
+iteration samples feasible hidden sequences from their posterior given a fixed
+observed sequence (forward filtering, backward sampling, and rejection of the
+sequences that violate the constraints), scores each sample under the current
 HMM, and refits the HMM from the samples with ``supervised_learning``. The next
 iteration samples from the refitted HMM (``app.with_model(new_hmm)``, with the
 same constraints and data).

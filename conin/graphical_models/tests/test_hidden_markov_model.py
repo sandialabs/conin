@@ -494,15 +494,28 @@ class Test_HMM_State_Order:
         assert hmm.representation("matvec").emission_mat[:, 2].tolist() == [0, 0]
 
     def test_labels_that_cannot_be_sorted(self):
+        # It raised the TypeError of sorted().
         args = dict(
             start_probs={1: 1.0},
             transition_probs={(1, "a"): 1.0, ("a", 1): 1.0},
-            emission_probs={(1, "x"): 1.0, ("a", "x"): 1.0},
+            emission_probs={(1, "x"): 0.5, (1, 2): 0.5, ("a", "x"): 1.0},
         )
-        with pytest.raises(TypeError):
+        with pytest.raises(
+            InvalidInputError,
+            match="The hidden_states labels can't be sorted .*; pass hidden_states",
+        ):
             HiddenMarkovModel(**args)
-        hmm = HiddenMarkovModel(**args, hidden_states=["a", 1])
+        with pytest.raises(
+            InvalidInputError,
+            match="The observable_states labels can't be sorted .*; pass "
+            "observable_states",
+        ):
+            HiddenMarkovModel(**args, hidden_states=["a", 1])
+        hmm = HiddenMarkovModel(
+            **args, hidden_states=["a", 1], observable_states=[2, "x"]
+        )
         assert hmm.hidden_states == ["a", 1]
+        assert hmm.observable_states == [2, "x"]
 
     @pytest.mark.parametrize(
         "kwds, match",

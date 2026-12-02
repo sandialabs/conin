@@ -461,3 +461,34 @@ def test_factor_representation_of_mn_maps_tuple_nodes():
     assert {r for (_, _, r) in v} == {"A_0", "A_1"}
     # w is the log of the normalised factor values
     assert sorted(w.values()) == pytest.approx([log(k / 10) for k in [1, 2, 3, 4]])
+
+
+def _two_factors_over_a():
+    from conin.graphical_models import DiscreteFactor, DiscreteMarkovNetwork
+
+    return DiscreteMarkovNetwork(
+        states={"A": [0, 1], "B": [0, 1]},
+        factors=[
+            DiscreteFactor(nodes=["A"], values=[0.9, 0.1]),
+            DiscreteFactor(nodes=["A"], values=[0.4, 0.6]),
+            DiscreteFactor(nodes=["A", "B"], values=[1, 2, 2, 1]),
+        ],
+    )
+
+
+def test_factors_over_the_same_nodes_keep_their_rows():
+    # The second factor over A overwrote the first one's rows.
+    S, J, v, w = extract_factor_representation(_two_factors_over_a())
+    assert sorted(J) == ["A", "A#2", "A_B"]
+    assert [w["A", j] for j in J["A"]] == pytest.approx([log(0.9), log(0.1)])
+    assert [w["A#2", j] for j in J["A#2"]] == pytest.approx([log(0.4), log(0.6)])
+    assert v["A#2", 1, "A"] == State(1)
+
+
+@pytest.mark.skipif(not mip_solver, reason="No mip solver installed")
+def test_factors_over_the_same_nodes_map_query():
+    # The integer program returned {"A": 1, "B": 0} (log-potential -2.12).
+    from conin.algorithms.inference import map_query
+
+    results = map_query(_two_factors_over_a(), method="integer_program")
+    assert results.solution.states == {"A": 0, "B": 1}
