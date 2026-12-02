@@ -7,8 +7,8 @@ nodes, nodes with a single state, HMMs with a single hidden or observable
 state, and HMM horizons from 1.  ``map_query`` solves it with every method and
 constraint family that applies, and each result is compared with
 enumeration: the best score, a feasible argmax, or no solution if the
-evidence and the constraint exclude every assignment.  A* top-k, partial
-MAP and ``log_probability_query`` are compared the same way.
+evidence and the constraint exclude every assignment.  A* and or_topas
+top-k, partial MAP and ``log_probability_query`` are compared the same way.
 
 The cases are reproducible: case ``(kind, i)`` is built from the seed
 ``(i, kind)``.  ``CONIN_RANDOM_CASES`` sets the number of cases of each
@@ -27,7 +27,7 @@ import pytest
 
 from conin import log_probability_query, map_query
 from conin.config import default_mip_solver
-from conin.exceptions import InvalidInputError
+from conin.exceptions import InsufficientSolutionsError, InvalidInputError
 from conin.graphical_models import create_bn_from_dbn
 from conin.tests.optional import torch_installed as torch_available
 from conin.util import try_import
@@ -36,6 +36,8 @@ from . import random_models as rm
 
 with try_import() as pytoulbar2_available:
     import pytoulbar2  # noqa: F401
+with try_import() as or_topas_available:
+    import or_topas  # noqa: F401
 
 NUM_CASES = int(os.environ.get("CONIN_RANDOM_CASES", "10"))
 BASE_KINDS = ["mn", "bn", "dbn", "hmm"]
@@ -256,6 +258,59 @@ def test_a_star_top_k_agrees_with_brute_force(kind, i, family):
         assert c.score(x) == pytest.approx(soln.log_potential, abs=TOL)
     # Different assignments
     assert len({tuple(s.states) for s in results.solutions}) == len(got)
+
+
+@pytest.mark.skipif(not or_topas_available, reason="or_topas is not installed")
+@pytest.mark.skipif(default_mip_solver is None, reason="no MIP solver installed")
+@pytest.mark.parametrize(
+    "kind,i,ip_formulation",
+    [
+        pytest.param(*p.values, formulation, id=f"{p.id}-{formulation}")
+        for p in _ids(KINDS)
+        for formulation in (
+            ["default", "network_flow"] if p.values[0].endswith("hmm") else ["default"]
+        )
+    ],
+)
+@pytest.mark.parametrize("family", [None, "pyomo", "smoek"])
+def test_or_topas_top_k_agrees_with_brute_force(kind, i, ip_formulation, family):
+    c = case(kind, i)
+    k = int(_rng("or_topas", i).integers(2, 6))
+    best = scores(kind, i, family is not None)
+    options = {} if ip_formulation == "default" else {"ip_formulation": ip_formulation}
+    model = constrained_model(c, family)
+    solver_options = dict(num_solutions=k, solver=default_mip_solver)
+    if not best:
+        with pytest.raises(InsufficientSolutionsError, match="No solutions found"):
+            map_query(
+                model,
+                method="integer_program",
+                solver="or_topas",
+                solver_options=solver_options,
+                **c.query,
+                **options,
+            )
+        return
+    results = map_query(
+        model,
+        method="integer_program",
+        solver="or_topas",
+        solver_options=solver_options,
+        **c.query,
+        **options,
+    )
+    # Fewer than k if fewer assignments are feasible.  With ties, any of the
+    # tied assignments may come first, so only the scores are compared.
+    got = [s.log_potential for s in results.solutions]
+    expected = [s for s, _ in best[:k]]
+    assert got == pytest.approx(expected, abs=TOL)
+    xs = [_assignment(c, soln.states) for soln in results.solutions]
+    for soln, x in zip(results.solutions, xs):
+        assert set(x) == set(c.domains)
+        assert family is None or rm.count_holds(c.count, x)
+        assert c.score(x) == pytest.approx(soln.log_potential, abs=TOL)
+    # Different assignments
+    assert len({tuple(sorted(x.items(), key=str)) for x in xs}) == len(got)
 
 
 def _random_subset(rng, names, low, high):
