@@ -414,3 +414,131 @@ def test_log_probability_query_agrees_with_brute_force(kind, i, family):
         assert got == -math.inf
     else:
         assert got == pytest.approx(expected, abs=TOL)
+
+
+# ---------------------------------------------------------------------
+# The objective of each representation, at every assignment
+# ---------------------------------------------------------------------
+#
+# The MAP tests check only the argmax, which a wrong objective can still
+# get right.  These evaluate each backend's objective at every assignment of
+# the (unrolled) model and compare it with the model's log-potential: equal
+# up to one constant on the feasible assignments, and infeasible where the
+# log-potential is -inf or the constraint fails.
+
+STATIC_KINDS = ["mn", "bn", "dbn", "tiny-mn", "tiny-bn", "tiny-dbn"]
+
+
+def _structure(c):
+    return dict(start=0, stop=c.stop) if c.stop else {}
+
+
+def _feasible(c, x, constrained):
+    return c.score(x) != -math.inf and (not constrained or rm.count_holds(c.count, x))
+
+
+def _assert_same_up_to_a_constant(pairs, abs_tol=TOL):
+    """``pairs`` of (objective, log-potential) differ by one constant."""
+    offsets = [objective - score for objective, score in pairs]
+    if not offsets:
+        return
+    assert max(offsets) - min(offsets) == pytest.approx(0, abs=abs_tol), offsets
+
+
+def _set_pyomo_assignment(repn, model, x):
+    """Set ``x`` and ``y`` of the factor-repn model to the values ``x`` implies."""
+    from conin.util import State
+
+    for var in model.x.values():
+        var.set_value(0)
+    for node, value in x.items():
+        model.V(node, State(value)).set_value(1)
+    names = repn.var_index_map or {}
+    internal = {names.get(node, node): State(value) for node, value in x.items()}
+    rows = {}
+    for (i, j, r), state in repn.v.items():
+        rows.setdefault((i, j), []).append(internal[r] == state)
+    for (i, j), var in model.y.items():
+        var.set_value(int(all(rows[i, j])))
+
+
+def _pyomo_constraints_hold(model):
+    import pyomo.environ as pe
+
+    for con in model.component_data_objects(pe.Constraint, active=True):
+        body = pe.value(con.body)
+        if con.lower is not None and body < pe.value(con.lower) - 1e-9:
+            return False
+        if con.upper is not None and body > pe.value(con.upper) + 1e-9:
+            return False
+    return True
+
+
+@pytest.mark.parametrize("kind,i", _ids(STATIC_KINDS))
+@pytest.mark.parametrize("family", [None, "pyomo"])
+def test_pyomo_objective_is_the_log_potential(kind, i, family):
+    import pyomo.environ as pe
+
+    c = case(kind, i)
+    repn = constrained_model(c, family).representation("pyomo", **_structure(c))
+    model = repn.create_model()
+    pairs = []
+    for x in rm.assignments(c.domains):
+        _set_pyomo_assignment(repn, model, x)
+        feasible = _feasible(c, x, family is not None)
+        assert _pyomo_constraints_hold(model) == feasible, x
+        if feasible:
+            pairs.append((pe.value(model.o), c.score(x)))
+    _assert_same_up_to_a_constant(pairs)
+
+
+@pytest.mark.parametrize("kind,i", _ids(STATIC_KINDS))
+@pytest.mark.parametrize("family", [None, "factor_oracle", "smoek"])
+def test_variable_elimination_model_is_the_log_potential(kind, i, family):
+    from conin.algorithms.scoring import log_potential
+
+    c = case(kind, i)
+    repn = constrained_model(c, family).representation(
+        "variable_elimination", **_structure(c)
+    )
+    pairs = []
+    for x in rm.assignments(c.domains):
+        value = log_potential(repn.ve_model, x)
+        if _feasible(c, x, family is not None):
+            pairs.append((value, c.score(x)))
+        else:
+            assert value == -math.inf, x
+    _assert_same_up_to_a_constant(pairs)
+
+
+@pytest.mark.skipif(not pytoulbar2_available, reason="pytoulbar2 not installed")
+@pytest.mark.parametrize("kind,i", _ids(STATIC_KINDS))
+@pytest.mark.parametrize("family", [None, "toulbar2"])
+def test_toulbar2_cost_is_the_log_potential(kind, i, family):
+    # toulbar2 minimises an integer cost, -log-potential scaled and rounded:
+    # with every variable fixed, its cost is an affine function of the
+    # log-potential.  A sample of the assignments keeps the solves few.
+    c = case(kind, i)
+    model = constrained_model(c, family)
+    query = {k: v for k, v in c.query.items() if k != "evidence"}
+    xs = list(rm.assignments(c.domains))
+    rng = _rng("toulbar2-cost", i)
+    xs = [xs[j] for j in rng.permutation(len(xs))[:12]]
+    pairs = []
+    for x in xs:
+        results = map_query(model, method="toulbar2", evidence=x, **query)
+        if not _feasible(c, x, family is not None):
+            assert results.solution is None, x
+            continue
+        pairs.append((results.solution.solver_objective, c.score(x)))
+    if len(pairs) < 2:
+        return
+    # The scale, from the two assignments furthest apart.
+    (o1, s1), (o2, s2) = min(pairs, key=lambda p: p[1]), max(pairs, key=lambda p: p[1])
+    if s2 - s1 < 1e-3:
+        return
+    scale = (o2 - o1) / (s2 - s1)
+    assert scale < 0
+    _assert_same_up_to_a_constant(
+        [(o / scale, s) for o, s in pairs], abs_tol=len(pairs) * 1e-6
+    )
