@@ -874,6 +874,9 @@ Bug fixes
   nodes (in the same order) kept only the last one: the factors' rows were
   stored under the same name, so map_query(method="integer_program") could
   return an assignment that isn't the MAP, without an error.
+- HiddenMarkovModel raises InvalidInputError, saying to pass hidden_states
+  or observable_states, when it can't sort the labels to order the states
+  (e.g. 1 and "a"); it raised sorted()'s TypeError.
 
 Known issues
 

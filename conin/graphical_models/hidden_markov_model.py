@@ -16,7 +16,14 @@ def _state_order(
 ) -> list[Any]:
     """The state order: ``given`` (checked against ``labels``), or the sorted labels."""
     if given is None:
-        return sorted(labels)
+        try:
+            return sorted(labels)
+        except TypeError as e:
+            # e.g. labels of different types, such as 1 and "a"
+            raise InvalidInputError(
+                f"The {name} labels can't be sorted ({e}); pass {name} to give "
+                "their order"
+            ) from None
     if isinstance(given, (str, bytes)):
         raise InvalidInputError(f"{name} must be a list of labels, got {given!r}")
     order = list(given)
@@ -63,7 +70,8 @@ class HiddenMarkovModel(GraphicalModel):
     InvalidInputError
         If any of the probability dictionaries is empty, if they mention a
         label that is not a state, if ``hidden_states`` or
-        ``observable_states`` is empty or has duplicates, or if a
+        ``observable_states`` is empty or has duplicates, or is not given
+        and the labels can't be sorted (e.g. ``1`` and ``"a"``), or if a
         probability is negative or the start probabilities, a row of
         transition probabilities or a row of emission probabilities do not
         sum to 1.
