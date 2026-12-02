@@ -164,9 +164,7 @@ def test_model_file_error_is_an_invalid_input_and_a_value_error():
 
 
 def test_missing_file_and_no_input(tmp_path):
-    with pytest.raises(FileNotFoundError):
-        load_model(str(tmp_path / "missing.json"))
-    with pytest.raises(FileNotFoundError):
+    with pytest.raises(FileNotFoundError, match="Missing file"):
         load_json(filename=str(tmp_path / "missing.json"))
     with pytest.raises(InvalidInputError, match="Either a filename or a string"):
         load_json()

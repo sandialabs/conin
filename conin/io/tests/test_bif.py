@@ -400,11 +400,6 @@ def test_continuous_variable_is_not_implemented():
         load_bif(string="variable a { type continuous [ 1 ] { 0 }; }")
 
 
-def test_missing_file():
-    with pytest.raises(FileNotFoundError):
-        load_model(os.path.join(cwd, "missing.bif"))
-
-
 def test_load_bif_reads_gzipped_files():
     plain = load_bif(os.path.join(cwd, "asia.bif"))
     compressed = load_bif(os.path.join(cwd, "asia_compressed.bif.gz"))

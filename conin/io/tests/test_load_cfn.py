@@ -242,14 +242,22 @@ def test_knapsack_non_boolean_error():
 
 
 @pytest.mark.parametrize(
-    "ftype,params",
+    "ftype,params,match",
     [
-        ("salldiff", '{"metric":"var","cost":10}'),
-        ("knapsackv", '{"capacity":1,"weightedvalues":[[1,2,1]],"Nbconstr":1}'),
+        (
+            "salldiff",
+            '{"metric":"var","cost":10}',
+            "global cost function type 'salldiff'",
+        ),
+        (
+            "knapsackv",
+            '{"capacity":1,"weightedvalues":[[1,2,1]],"Nbconstr":1}',
+            r"parameters \['Nbconstr', 'capacity', 'weightedvalues'\], but only",
+        ),
     ],
 )
-def test_unsupported_global_cost_function_error(ftype, params):
-    with pytest.raises(NotImplementedError):
+def test_unsupported_global_cost_function_error(ftype, params, match):
+    with pytest.raises(NotImplementedError, match=match):
         load_cfn(string=KNAPSACK_TEMPLATE % ('["x","y"]', ftype, params))
 
 
@@ -259,32 +267,42 @@ def test_unsupported_global_cost_function_error(ftype, params):
 
 
 @pytest.mark.parametrize(
-    "text",
+    "text, match",
     [
         # Wrong table size
-        """{"problem":{"name":"p","mustbe":"<3"},"variables":{"x":2},
-           "functions":{"f":{"scope":["x"],"costs":[0,1,2]}}}""",
+        (
+            """{"problem":{"name":"p","mustbe":"<3"},"variables":{"x":2},
+               "functions":{"f":{"scope":["x"],"costs":[0,1,2]}}}""",
+            "has 3 costs but 2 were expected",
+        ),
         # Unknown variable
-        """{"problem":{"name":"p","mustbe":"<3"},"variables":{"x":2},
-           "functions":{"f":{"scope":["z"],"costs":[0,1]}}}""",
+        (
+            """{"problem":{"name":"p","mustbe":"<3"},"variables":{"x":2},
+               "functions":{"f":{"scope":["z"],"costs":[0,1]}}}""",
+            "Unknown variable z in CFN function f",
+        ),
         # Unknown value name
-        """{"problem":{"name":"p","mustbe":"<3"},"variables":{"x":["a","b"]},
-           "functions":{"f":{"scope":["x"],"defaultcost":0,"costs":["c",1]}}}""",
+        (
+            """{"problem":{"name":"p","mustbe":"<3"},"variables":{"x":["a","b"]},
+               "functions":{"f":{"scope":["x"],"defaultcost":0,"costs":["c",1]}}}""",
+            "Unknown value 'c' for CFN variable x",
+        ),
         # Bad mustbe
-        """{"problem":{"name":"p","mustbe":"=3"},"variables":{"x":2},
-           "functions":{"f":{"scope":["x"],"costs":[0,1]}}}""",
+        (
+            """{"problem":{"name":"p","mustbe":"=3"},"variables":{"x":2},
+               "functions":{"f":{"scope":["x"],"costs":[0,1]}}}""",
+            "Unexpected CFN 'mustbe' value: '=3'",
+        ),
         # Unterminated
-        """{"problem":{"name":"p","mustbe":"<3"},"variables":{"x":2""",
+        (
+            """{"problem":{"name":"p","mustbe":"<3"},"variables":{"x":2""",
+            "Unexpected end of CFN file",
+        ),
     ],
 )
-def test_parse_errors(text):
-    with pytest.raises(ModelFileError):
+def test_parse_errors(text, match):
+    with pytest.raises(ModelFileError, match=match):
         load_cfn(string=text)
-
-
-def test_missing_file():
-    with pytest.raises(FileNotFoundError):
-        load_model(os.path.join(cwd, "unknown.cfn"))
 
 
 #

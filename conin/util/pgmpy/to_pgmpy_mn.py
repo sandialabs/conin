@@ -70,6 +70,7 @@ def convert_conin_to_pgmpy_mn(
             variables=conin_factor.nodes,
             cardinality=[len(conin_pgm.states[v]) for v in conin_factor.nodes],
             values=values,
+            state_names={v: list(conin_pgm.states[v]) for v in conin_factor.nodes},
         )
 
         # Track edges for parent-child relationships

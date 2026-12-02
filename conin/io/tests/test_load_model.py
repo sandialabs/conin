@@ -12,9 +12,10 @@ cwd = os.path.dirname(__file__)
 #
 
 
-def test_load_model_error1():
-    with pytest.raises(FileNotFoundError):
-        load_model(os.path.join(cwd, "unknown.uai"))
+@pytest.mark.parametrize("suffix", [".uai", ".bif", ".cfn", ".json", ".uai.gz"])
+def test_load_model_missing_file(suffix, tmp_path):
+    with pytest.raises(FileNotFoundError, match="Missing file"):
+        load_model(str(tmp_path / f"missing{suffix}"))
 
 
 def test_load_model_error2():
@@ -30,11 +31,6 @@ def test_load_model_error3():
 def test_load_model_documented_io_namespace():
     pgm = conin.io.load_model(os.path.join(cwd, "asia.uai"), model_type="conin")
     assert pgm.nodes
-
-
-def test_load_model_missing_bif_file(tmp_path):
-    with pytest.raises(FileNotFoundError, match="Missing file"):
-        load_model(str(tmp_path / "missing.bif"))
 
 
 #

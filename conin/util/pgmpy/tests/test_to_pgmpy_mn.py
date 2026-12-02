@@ -1,3 +1,5 @@
+import itertools
+
 import pytest
 import numpy as np
 
@@ -121,33 +123,38 @@ def test_ABC2():
 
 @require_pgmpy
 def test_integration_with_bayesian_examples():
-    """Test conversion works with various examples from the bayesian_network module."""
+    """The examples survive the round trip conin -> pgmpy -> conin.
+
+    The weight of every assignment is compared, so the factor values are
+    checked, not only their number.
+    """
+    from conin.algorithms.scoring import log_potential
     from conin.examples.bayesian_network import (
         simple1_BN,
         DBDA_5_1,
         holmes,
         tb2_BN,
     )
+    from conin.util.pgmpy import convert_pgmpy_to_conin
 
     examples = [simple1_BN(), DBDA_5_1(), holmes(), tb2_BN()]
 
     for example_data in examples:
-        # Convert to pgmpy
-        conin_bn = example_data.pgm
-        conin_mn = create_mn_from_bn(conin_bn)
+        conin_mn = create_mn_from_bn(example_data.pgm)
         pgmpy_pgm = convert_conin_to_pgmpy_mn(conin_mn)
-
-        # Verify basic properties
-        assert len(pgmpy_pgm.nodes()) == len(conin_mn.nodes)
         assert isinstance(pgmpy_pgm, pgmpy_models().DiscreteMarkovNetwork)
-
-        # Verify model validity
         pgmpy_pgm.check_model()
-
-        # Verify all CPDs were converted
         assert len(pgmpy_pgm.get_factors()) == len(conin_mn.factors)
 
-        pgmpy_pgm.check_model()
+        back = convert_pgmpy_to_conin(pgmpy_pgm)
+        assert sorted(back.nodes) == sorted(conin_mn.nodes)
+        assert back.states == conin_mn.states
+        nodes = conin_mn.nodes
+        for values in itertools.product(*(conin_mn.states[n] for n in nodes)):
+            assignment = dict(zip(nodes, values))
+            assert log_potential(back, assignment) == pytest.approx(
+                log_potential(conin_mn, assignment)
+            ), assignment
 
 
 @require_pgmpy

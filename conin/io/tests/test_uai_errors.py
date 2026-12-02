@@ -1,7 +1,10 @@
 """Error paths and less common inputs of the UAI reader/writer (conin.io.uai)."""
 
+import itertools
+
 import pytest
 
+from conin.algorithms.scoring import log_probability
 from conin.exceptions import InvalidInputError, ModelFileError
 from conin.io import load_model, load_uai, save_uai
 from conin.io.uai import _uai_text
@@ -149,6 +152,14 @@ def test_an_unrolled_dynamic_bayesian_network_can_be_written(tmp_path):
     save_uai(bn, str(tmp_path / "bn.uai"))
     loaded = load_uai(filename=str(tmp_path / "bn.uai"))
     assert len(loaded.nodes) == len(bn.nodes) == 6
+    # UAI keeps the variable numbers but not the names: var<i> is bn.nodes[i].
+    names = dict(zip(bn.nodes, loaded.nodes))
+    for values in itertools.product(*(bn.states[n] for n in bn.nodes)):
+        assignment = dict(zip(bn.nodes, values))
+        renamed = {names[n]: v for n, v in assignment.items()}
+        assert log_probability(loaded, renamed) == pytest.approx(
+            log_probability(bn, assignment)
+        )
 
 
 @pytest.mark.parametrize(
