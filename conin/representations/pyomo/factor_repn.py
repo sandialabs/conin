@@ -110,8 +110,7 @@ def extract_factor_representation_(
             i = "_".join(var_index_map[v] for v in vars)
         else:
             i = "_".join(vars)
-        # Factors over different nodes must not share a name.  (Factors over
-        # the same nodes still overwrite each other, as before.)
+        # Factors over different nodes must not share a name.
         if i in factor_nodes and factor_nodes[i] != list(vars):
             # TODO: Use clash-free (e.g. integer) factor ids instead of raising.
             raise InvalidInputError(
@@ -119,6 +118,13 @@ def extract_factor_representation_(
                 f"the internal name {i!r}; the pyomo backend does not support "
                 "factors with the same name"
             )
+        # Another factor over the same nodes gets a name of its own, or it
+        # would overwrite the first one's rows.
+        if i in factor_nodes:
+            k = 2
+            while f"{i}#{k}" in factor_nodes:
+                k += 1
+            i = f"{i}#{k}"
         factor_nodes[i] = list(vars)
 
         # J

@@ -870,6 +870,10 @@ Bug fixes
   became the frequency of the observed symbols. It now recovers the HMM
   that generated the data. Observations of probability zero under the
   starting HMM raise InvalidInputError.
+- The integer program of a Markov network with two factors over the same
+  nodes (in the same order) kept only the last one: the factors' rows were
+  stored under the same name, so map_query(method="integer_program") could
+  return an assignment that isn't the MAP, without an error.
 
 Known issues
 
