@@ -251,7 +251,7 @@ def test_hmm_recursive():
 
 
 def test_hmm_pyomo_not_supported():
-    with pytest.raises(NotImplementedError):
+    with pytest.raises(NotImplementedError, match="optimization feasibility"):
         is_feasible(hmm_examples.create_chmm1_pyomo(), ["h0"] * 3)
 
 
