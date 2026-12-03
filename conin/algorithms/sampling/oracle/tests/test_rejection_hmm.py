@@ -1,12 +1,18 @@
 """Tests for conin.algorithms.sampling.oracle.rejection_sample_hidden."""
 
+import collections
 import importlib
+import itertools
+import math
 
+import numpy as np
 import pytest
 
 import conin.examples.hidden_markov_model as hex_
 from conin.algorithms.feasibility import is_feasible
+from conin.algorithms.scoring import log_probability
 from conin.constrained_models import ConstrainedGraphicalModel
+from conin.graphical_models import HiddenMarkovModel
 from conin.constraints import OracleConstraint, pyomo_constraint_fn
 from conin.examples.markov_network import ABC
 from conin.exceptions import InvalidInputError
@@ -116,3 +122,105 @@ def test_rejects_negative_time_steps():
     chmm = ConstrainedGraphicalModel(hex_.create_hmm1(), _at_least_one("h0"))
     with pytest.raises(InvalidInputError, match="non-negative"):
         rejection_sample_hidden(chmm, -1)
+
+
+# ---------------------------------------------------------------------
+# _rejection_sample_posterior (the E-step of mcem)
+# ---------------------------------------------------------------------
+
+NUM_POSTERIOR_SAMPLES = 20000
+
+
+def _exact_posterior(cmodel, observed):
+    """``{hidden: P(hidden | observed, constraints)}`` by enumeration."""
+    hmm = cmodel.model
+    weights = {}
+    for hidden in itertools.product(hmm.hidden_states, repeat=len(observed)):
+        if cmodel.constraints and not is_feasible(cmodel, list(hidden)):
+            continue
+        weights[hidden] = math.exp(
+            log_probability(hmm, list(hidden), observed=observed)
+        )
+    total = sum(weights.values())
+    return {h: w / total for h, w in weights.items() if w > 0}
+
+
+@pytest.mark.parametrize(
+    "constraints, observed",
+    [
+        ([], ["o0", "o1", "o1", "o0"]),
+        ([_at_least_one("h1")], ["o0", "o0", "o0", "o0"]),
+        ([_at_least_one("h0"), _at_least_one("h1")], ["o1", "o0", "o1"]),
+    ],
+    ids=["unconstrained", "at-least-one-h1", "both-states"],
+)
+def test_posterior_samples_match_enumeration(constraints, observed):
+    cmodel = ConstrainedGraphicalModel(hex_.create_hmm1(), constraints)
+    expected = _exact_posterior(cmodel, observed)
+    rng = np.random.default_rng(0)
+    counts = collections.Counter(
+        tuple(rejection_module._rejection_sample_posterior(cmodel, observed, rng=rng))
+        for _ in range(NUM_POSTERIOR_SAMPLES)
+    )
+    assert set(counts) <= set(expected)
+    tv = 0.5 * sum(
+        abs(counts[h] / NUM_POSTERIOR_SAMPLES - p) for h, p in expected.items()
+    )
+    # The mean distance of a correct sample from its distribution, times 5.
+    null_tv = 0.5 * sum(
+        math.sqrt(2 * p * (1 - p) / (math.pi * NUM_POSTERIOR_SAMPLES))
+        for p in expected.values()
+    )
+    assert tv < 5 * null_tv
+
+
+def test_posterior_conditions_on_the_observations():
+    # Each state emits one symbol only, so the observations fix the path.
+    hmm = HiddenMarkovModel(
+        start_probs={"x": 0.5, "y": 0.5},
+        transition_probs={(a, b): 0.5 for a in "xy" for b in "xy"},
+        emission_probs={("x", "a"): 1.0, ("y", "b"): 1.0},
+    )
+    cmodel = ConstrainedGraphicalModel(hmm)
+    sample = rejection_module._rejection_sample_posterior(
+        cmodel, ["a", "b", "b", "a"], rng=0
+    )
+    assert sample == ["x", "y", "y", "x"]
+
+
+@pytest.mark.parametrize(
+    "observed, match",
+    [
+        (["o0", "o9"], "Unknown observable state 'o9'"),
+    ],
+)
+def test_posterior_unknown_observation(observed, match):
+    cmodel = ConstrainedGraphicalModel(hex_.create_hmm1())
+    with pytest.raises(InvalidInputError, match=match):
+        rejection_module._rejection_sample_posterior(cmodel, observed, rng=0)
+
+
+def test_posterior_observations_of_probability_zero():
+    hmm = HiddenMarkovModel(
+        start_probs={"x": 1.0, "y": 0.0},
+        transition_probs={("x", "x"): 1.0, ("y", "y"): 1.0},
+        emission_probs={("x", "a"): 1.0, ("y", "b"): 1.0},
+    )
+    with pytest.raises(InvalidInputError, match="probability zero"):
+        rejection_module._rejection_sample_posterior(
+            ConstrainedGraphicalModel(hmm), ["a", "b"], rng=0
+        )
+
+
+def test_posterior_gives_up():
+    # h0 never appears in the posterior of an observation only h1 can emit.
+    hmm = HiddenMarkovModel(
+        start_probs={"h0": 0.5, "h1": 0.5},
+        transition_probs={(a, b): 0.5 for a in ("h0", "h1") for b in ("h0", "h1")},
+        emission_probs={("h0", "o0"): 1.0, ("h1", "o1"): 1.0},
+    )
+    cmodel = ConstrainedGraphicalModel(hmm, [_at_least_one("h0")])
+    with pytest.raises(RuntimeError, match="11 samples were rejected"):
+        rejection_module._rejection_sample_posterior(
+            cmodel, ["o1", "o1"], max_failures=10, rng=0
+        )

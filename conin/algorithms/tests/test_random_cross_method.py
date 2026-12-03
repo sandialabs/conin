@@ -7,8 +7,8 @@ nodes, nodes with a single state, HMMs with a single hidden or observable
 state, and HMM horizons from 1.  ``map_query`` solves it with every method and
 constraint family that applies, and each result is compared with
 enumeration: the best score, a feasible argmax, or no solution if the
-evidence and the constraint exclude every assignment.  A* top-k, partial
-MAP and ``log_probability_query`` are compared the same way.
+evidence and the constraint exclude every assignment.  A* and or_topas
+top-k, partial MAP and ``log_probability_query`` are compared the same way.
 
 The cases are reproducible: case ``(kind, i)`` is built from the seed
 ``(i, kind)``.  ``CONIN_RANDOM_CASES`` sets the number of cases of each
@@ -27,7 +27,7 @@ import pytest
 
 from conin import log_probability_query, map_query
 from conin.config import default_mip_solver
-from conin.exceptions import InvalidInputError
+from conin.exceptions import InsufficientSolutionsError, InvalidInputError
 from conin.graphical_models import create_bn_from_dbn
 from conin.tests.optional import torch_installed as torch_available
 from conin.util import try_import
@@ -36,6 +36,8 @@ from . import random_models as rm
 
 with try_import() as pytoulbar2_available:
     import pytoulbar2  # noqa: F401
+with try_import() as or_topas_available:
+    import or_topas  # noqa: F401
 
 NUM_CASES = int(os.environ.get("CONIN_RANDOM_CASES", "10"))
 BASE_KINDS = ["mn", "bn", "dbn", "hmm"]
@@ -258,6 +260,59 @@ def test_a_star_top_k_agrees_with_brute_force(kind, i, family):
     assert len({tuple(s.states) for s in results.solutions}) == len(got)
 
 
+@pytest.mark.skipif(not or_topas_available, reason="or_topas is not installed")
+@pytest.mark.skipif(default_mip_solver is None, reason="no MIP solver installed")
+@pytest.mark.parametrize(
+    "kind,i,ip_formulation",
+    [
+        pytest.param(*p.values, formulation, id=f"{p.id}-{formulation}")
+        for p in _ids(KINDS)
+        for formulation in (
+            ["default", "network_flow"] if p.values[0].endswith("hmm") else ["default"]
+        )
+    ],
+)
+@pytest.mark.parametrize("family", [None, "pyomo", "smoek"])
+def test_or_topas_top_k_agrees_with_brute_force(kind, i, ip_formulation, family):
+    c = case(kind, i)
+    k = int(_rng("or_topas", i).integers(2, 6))
+    best = scores(kind, i, family is not None)
+    options = {} if ip_formulation == "default" else {"ip_formulation": ip_formulation}
+    model = constrained_model(c, family)
+    solver_options = dict(num_solutions=k, solver=default_mip_solver)
+    if not best:
+        with pytest.raises(InsufficientSolutionsError, match="No solutions found"):
+            map_query(
+                model,
+                method="integer_program",
+                solver="or_topas",
+                solver_options=solver_options,
+                **c.query,
+                **options,
+            )
+        return
+    results = map_query(
+        model,
+        method="integer_program",
+        solver="or_topas",
+        solver_options=solver_options,
+        **c.query,
+        **options,
+    )
+    # Fewer than k if fewer assignments are feasible.  With ties, any of the
+    # tied assignments may come first, so only the scores are compared.
+    got = [s.log_potential for s in results.solutions]
+    expected = [s for s, _ in best[:k]]
+    assert got == pytest.approx(expected, abs=TOL)
+    xs = [_assignment(c, soln.states) for soln in results.solutions]
+    for soln, x in zip(results.solutions, xs):
+        assert set(x) == set(c.domains)
+        assert family is None or rm.count_holds(c.count, x)
+        assert c.score(x) == pytest.approx(soln.log_potential, abs=TOL)
+    # Different assignments
+    assert len({tuple(sorted(x.items(), key=str)) for x in xs}) == len(got)
+
+
 def _random_subset(rng, names, low, high):
     k = int(rng.integers(low, min(high, len(names)) + 1))
     return [names[j] for j in sorted(rng.choice(len(names), size=k, replace=False))]
@@ -359,3 +414,131 @@ def test_log_probability_query_agrees_with_brute_force(kind, i, family):
         assert got == -math.inf
     else:
         assert got == pytest.approx(expected, abs=TOL)
+
+
+# ---------------------------------------------------------------------
+# The objective of each representation, at every assignment
+# ---------------------------------------------------------------------
+#
+# The MAP tests check only the argmax, which a wrong objective can still
+# get right.  These evaluate each backend's objective at every assignment of
+# the (unrolled) model and compare it with the model's log-potential: equal
+# up to one constant on the feasible assignments, and infeasible where the
+# log-potential is -inf or the constraint fails.
+
+STATIC_KINDS = ["mn", "bn", "dbn", "tiny-mn", "tiny-bn", "tiny-dbn"]
+
+
+def _structure(c):
+    return dict(start=0, stop=c.stop) if c.stop else {}
+
+
+def _feasible(c, x, constrained):
+    return c.score(x) != -math.inf and (not constrained or rm.count_holds(c.count, x))
+
+
+def _assert_same_up_to_a_constant(pairs, abs_tol=TOL):
+    """``pairs`` of (objective, log-potential) differ by one constant."""
+    offsets = [objective - score for objective, score in pairs]
+    if not offsets:
+        return
+    assert max(offsets) - min(offsets) == pytest.approx(0, abs=abs_tol), offsets
+
+
+def _set_pyomo_assignment(repn, model, x):
+    """Set ``x`` and ``y`` of the factor-repn model to the values ``x`` implies."""
+    from conin.util import State
+
+    for var in model.x.values():
+        var.set_value(0)
+    for node, value in x.items():
+        model.V(node, State(value)).set_value(1)
+    names = repn.var_index_map or {}
+    internal = {names.get(node, node): State(value) for node, value in x.items()}
+    rows = {}
+    for (i, j, r), state in repn.v.items():
+        rows.setdefault((i, j), []).append(internal[r] == state)
+    for (i, j), var in model.y.items():
+        var.set_value(int(all(rows[i, j])))
+
+
+def _pyomo_constraints_hold(model):
+    import pyomo.environ as pe
+
+    for con in model.component_data_objects(pe.Constraint, active=True):
+        body = pe.value(con.body)
+        if con.lower is not None and body < pe.value(con.lower) - 1e-9:
+            return False
+        if con.upper is not None and body > pe.value(con.upper) + 1e-9:
+            return False
+    return True
+
+
+@pytest.mark.parametrize("kind,i", _ids(STATIC_KINDS))
+@pytest.mark.parametrize("family", [None, "pyomo"])
+def test_pyomo_objective_is_the_log_potential(kind, i, family):
+    import pyomo.environ as pe
+
+    c = case(kind, i)
+    repn = constrained_model(c, family).representation("pyomo", **_structure(c))
+    model = repn.create_model()
+    pairs = []
+    for x in rm.assignments(c.domains):
+        _set_pyomo_assignment(repn, model, x)
+        feasible = _feasible(c, x, family is not None)
+        assert _pyomo_constraints_hold(model) == feasible, x
+        if feasible:
+            pairs.append((pe.value(model.o), c.score(x)))
+    _assert_same_up_to_a_constant(pairs)
+
+
+@pytest.mark.parametrize("kind,i", _ids(STATIC_KINDS))
+@pytest.mark.parametrize("family", [None, "factor_oracle", "smoek"])
+def test_variable_elimination_model_is_the_log_potential(kind, i, family):
+    from conin.algorithms.scoring import log_potential
+
+    c = case(kind, i)
+    repn = constrained_model(c, family).representation(
+        "variable_elimination", **_structure(c)
+    )
+    pairs = []
+    for x in rm.assignments(c.domains):
+        value = log_potential(repn.ve_model, x)
+        if _feasible(c, x, family is not None):
+            pairs.append((value, c.score(x)))
+        else:
+            assert value == -math.inf, x
+    _assert_same_up_to_a_constant(pairs)
+
+
+@pytest.mark.skipif(not pytoulbar2_available, reason="pytoulbar2 not installed")
+@pytest.mark.parametrize("kind,i", _ids(STATIC_KINDS))
+@pytest.mark.parametrize("family", [None, "toulbar2"])
+def test_toulbar2_cost_is_the_log_potential(kind, i, family):
+    # toulbar2 minimises an integer cost, -log-potential scaled and rounded:
+    # with every variable fixed, its cost is an affine function of the
+    # log-potential.  A sample of the assignments keeps the solves few.
+    c = case(kind, i)
+    model = constrained_model(c, family)
+    query = {k: v for k, v in c.query.items() if k != "evidence"}
+    xs = list(rm.assignments(c.domains))
+    rng = _rng("toulbar2-cost", i)
+    xs = [xs[j] for j in rng.permutation(len(xs))[:12]]
+    pairs = []
+    for x in xs:
+        results = map_query(model, method="toulbar2", evidence=x, **query)
+        if not _feasible(c, x, family is not None):
+            assert results.solution is None, x
+            continue
+        pairs.append((results.solution.solver_objective, c.score(x)))
+    if len(pairs) < 2:
+        return
+    # The scale, from the two assignments furthest apart.
+    (o1, s1), (o2, s2) = min(pairs, key=lambda p: p[1]), max(pairs, key=lambda p: p[1])
+    if s2 - s1 < 1e-3:
+        return
+    scale = (o2 - o1) / (s2 - s1)
+    assert scale < 0
+    _assert_same_up_to_a_constant(
+        [(o / scale, s) for o, s in pairs], abs_tol=len(pairs) * 1e-6
+    )

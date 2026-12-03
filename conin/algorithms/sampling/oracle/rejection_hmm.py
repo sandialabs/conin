@@ -2,7 +2,10 @@
 
 from typing import Any
 
+import numpy as np
+
 from conin.constrained_models import ConstrainedGraphicalModel
+from conin.exceptions import InvalidInputError
 
 from conin.graphical_models import HiddenMarkovModel
 from conin.algorithms.sampling.unconstrained import generate_hidden
@@ -71,6 +74,65 @@ def rejection_sample_hidden(
         hidden = _hidden_indices(start, transition, time_steps, rng)
         if repn.is_feasible(hidden):
             return [h2e[h] for h in hidden]
+    raise RuntimeError(
+        "Failed to generate a feasible hidden state: "
+        f"{max_failures + 1} samples were rejected"
+    )
+
+
+def _rejection_sample_posterior(
+    cmodel: ConstrainedGraphicalModel,
+    observed: list[Any],
+    *,
+    max_failures: int = 1000,
+    rng: RngLike = None,
+) -> list[Any]:
+    """Sample a feasible hidden-state sequence from ``P(hidden | observed)``.
+
+    Sequences are drawn from the posterior of the unconstrained HMM (forward
+    filtering, backward sampling) until one satisfies the constraints, so the
+    accepted ones are drawn from the posterior given the constraints too.
+
+    Raises
+    ------
+    InvalidInputError
+        If an observation is not an observable state of the HMM, or the
+        observations have probability zero.
+    RuntimeError
+        If more than ``max_failures`` samples are rejected.
+    """
+    rng = as_rng(rng)
+    repn = cmodel.representation("oracle")
+    matvec = repn.hmm
+    start = np.asarray(matvec.start_vec, dtype=float)
+    transition = np.asarray(matvec.transition_mat, dtype=float)
+    emission = np.asarray(matvec.emission_mat, dtype=float)
+    try:
+        obs = [matvec.observable_to_internal[o] for o in observed]
+    except KeyError as e:
+        raise InvalidInputError(f"Unknown observable state {e.args[0]!r}") from None
+
+    # filtered[t] = P(hidden_t | observed_0..t)
+    filtered = np.empty((len(obs), len(start)))
+    weights = start * emission[:, obs[0]]
+    for t in range(len(obs)):
+        if t > 0:
+            weights = (filtered[t - 1] @ transition) * emission[:, obs[t]]
+        total = weights.sum()
+        if total == 0:
+            raise InvalidInputError(
+                "The observations have probability zero under the HMM"
+            )
+        filtered[t] = weights / total
+
+    for _ in range(max_failures + 1):
+        hidden = [0] * len(obs)
+        hidden[-1] = int(rng.choice(len(start), p=filtered[-1]))
+        for t in range(len(obs) - 2, -1, -1):
+            weights = filtered[t] * transition[:, hidden[t + 1]]
+            hidden[t] = int(rng.choice(len(start), p=weights / weights.sum()))
+        if repn.is_feasible(hidden):
+            return [matvec.hidden_states[h] for h in hidden]
     raise RuntimeError(
         "Failed to generate a feasible hidden state: "
         f"{max_failures + 1} samples were rejected"

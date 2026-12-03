@@ -19,6 +19,7 @@ import pytest
 import conin.examples.hidden_markov_model as hex_
 import conin.examples.markov_network as mex
 from conin.constrained_models import ConstrainedGraphicalModel
+from conin.exceptions import InsufficientSolutionsError
 from conin.algorithms.inference.pyomo import (
     ip_inference,
     lp_inference,
@@ -150,3 +151,46 @@ def test_network_flow_solver_options_reach_the_solver(monkeypatch, infer, make):
     )
     assert results.solution is not None
     assert [dict(opt.options) for opt in solvers] == [{"tmlim": 100}]
+
+
+def _raising_aos(error):
+    def run(model, **options):
+        raise error
+
+    return types.SimpleNamespace(enumerate_binary_solutions=run)
+
+
+@pytest.mark.parametrize(
+    "error, expected, match",
+    [
+        # What or_topas 1.0 raises when its first solve is not optimal.
+        (
+            Exception(
+                "No-good cut analysis cannot be applied, SolverStatus = error, "
+                "TerminationCondition = infeasible"
+            ),
+            InsufficientSolutionsError,
+            "the model is infeasible",
+        ),
+        (
+            Exception(
+                "No-good cut analysis cannot be applied, SolverStatus = aborted, "
+                "TerminationCondition = maxTimeLimit"
+            ),
+            RuntimeError,
+            "The 'or_topas' solver failed: .* maxTimeLimit",
+        ),
+        # Other errors are not translated.
+        (Exception("something else"), Exception, "something else"),
+        (ValueError("bad option"), ValueError, "bad option"),
+    ],
+)
+def test_or_topas_errors(monkeypatch, error, expected, match):
+    monkeypatch.setattr(solve_module, "or_topas_available", True)
+    monkeypatch.setattr(solve_module, "aos", _raising_aos(error), raising=False)
+    with pytest.raises(expected, match=match) as excinfo:
+        _solve_mn(None)
+    if expected is type(error):
+        assert excinfo.value is error
+    else:
+        assert excinfo.value.__cause__ is error

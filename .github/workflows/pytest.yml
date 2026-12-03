@@ -202,6 +202,64 @@ jobs:
       - name: Test with pytest & coverage
         run: pytest -r s -vv conin
 
+  # The Gurobi paths (the persistent solver, the lazy C5 cuts and or_topas's
+  # solution pool) need gurobipy, whose pip wheel comes with a size-limited
+  # license (2000 variables and constraints). Gurobi is then the default MIP
+  # solver, so only the tests that need it run here, without the wide_BN
+  # examples (2087 variables).
+  gurobi-tests:
+    needs: format-check
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Cache the conda environment (using a key for Ubuntu and Python 3.13)
+      - name: Cache conda environment
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/conda_pkgs_dir
+            ~/.conda
+            ~/miniconda3/envs
+          key: conda-ubuntu-latest-3.13-${{ hashFiles('dev_environment.yml') }}
+          restore-keys: |
+            conda-ubuntu-latest-3.13-
+            conda-ubuntu-latest-
+
+      - name: Set up Miniconda
+        uses: conda-incubator/setup-miniconda@v3
+        with:
+          miniconda-version: "latest"
+          auto-update-conda: true
+          python-version: 3.13
+          channels: conda-forge,defaults
+          activate-environment: conin_dev
+          environment-file: dev_environment.yml
+          use-mamba: true
+
+      - name: Install package and gurobipy
+        run: |
+            pip install -e . gurobipy
+            # Fail here, rather than skip every test, if Pyomo can't use it.
+            python -c "import pyomo.environ as pyo, sys; sys.exit(not pyo.SolverFactory('gurobi_persistent').available(exception_flag=False))"
+
+      - name: Test the Gurobi paths with pytest & coverage
+        run: |
+            pytest --cov --cov-branch --cov-report=xml -r s -vv -k "not wide_BN" \
+              conin/algorithms/inference/tests/mn/test_abc.py \
+              conin/algorithms/inference/tests/test_map_query_examples.py \
+              conin/algorithms/inference/pyomo/tests/test_cut_generation.py
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v4
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ./coverage.xml
+          flags: gurobi
+
   coverage:
     needs: tests
     runs-on: ubuntu-latest

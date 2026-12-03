@@ -13,7 +13,11 @@ import munch
 
 from conin.config import mip_solver
 from conin.constrained_models import ConstrainedGraphicalModel
-from conin.exceptions import InfeasibleQueryError, InvalidInputError
+from conin.exceptions import (
+    InfeasibleQueryError,
+    InsufficientSolutionsError,
+    InvalidInputError,
+)
 from conin.graphical_models import HiddenMarkovModel
 from conin.graphical_models.assignments import TimeSequence, as_sequence
 from conin.algorithms.inference.hmm_results import key_solutions_by_time
@@ -51,7 +55,8 @@ def _solve_network_flow(
 
     ``q`` is the query of :func:`~conin.algorithms.inference.map_query`.  Without
     constraints the model is solved with :func:`lp_inference`, with
-    constraints with :func:`ip_inference`; ``q.options`` are their options
+    constraints or with ``solver="or_topas"`` (which enumerates binary
+    solutions) with :func:`ip_inference`; ``q.options`` are their options
     (``use_cut_generation`` is ignored with a warning).
     """
     options = dict(q.options)
@@ -59,7 +64,10 @@ def _solve_network_flow(
         logger.warning(
             "Cut generation is not supported for the HMM 'network_flow' integer programming formulation"
         )
-    infer = _ip_inference if repn.constraints else _lp_inference
+    if repn.constraints or options.get("solver") == "or_topas":
+        infer = _ip_inference
+    else:
+        infer = _lp_inference
     reject_options_not_taken(
         infer,
         options,
@@ -253,8 +261,13 @@ def _ip_inference(
     build_timer.tic(None)
     try:
         M, data = repn.create_model(observed=observed)
-    except InfeasibleQueryError:
+    except InfeasibleQueryError as e:
         # The observations have probability zero: there is no hidden path.
+        if solver == "or_topas":
+            raise InsufficientSolutionsError(
+                "No solutions found by the 'or_topas' solver: the observations "
+                "have probability zero"
+            ) from e
         return no_solution_results(build_timer.toc(None))
     T = len(observed)
     if debug:
