@@ -214,7 +214,13 @@ MVR static context
    per-query context (tensors, shapes, active sets) from ``repn.mvrs``,
    because it depends on the horizon, the dtype, the device and the semiring.
    The ``"mvr"`` representation uses prebuilt MVRs as they are (they are
-   immutable) and aligns them to the HMM with copies.
+   immutable) and aligns them to the HMM with copies. They work over the full
+   product of the mediation spaces, which grows exponentially in the number
+   of MVRs. When every MVR is homogeneous and enforced over the whole
+   horizon, the augmented chain is the same at every step, so ``mvr_viterbi``
+   instead compiles its reachable states once
+   (``conin.algorithms.util.mvr_reachable``, NumPy) and runs on the CPU over
+   those.
 DBN unrolling
    DBNs and HMMs are unrolled from ``start=0``; unrolling from a later time
    would need the marginal distribution at that time.

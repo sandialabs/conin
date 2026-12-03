@@ -419,6 +419,15 @@ Inference
   longer accepted.
 - New method="mvr_viterbi" (torch): the solution also has augmented; dict
   evidence is sparse.
+- mvr_viterbi on the CPU, when every MVR is homogeneous and enforced over
+  the whole horizon (no time_range, or [0, T - 1]), searches only the
+  augmented states that are reachable and from which every MVR can still
+  accept, in NumPy and float64, instead of the full product of the mediation
+  spaces in torch. Many MVRs no longer multiply the state space (sixteen
+  small MVRs over six hidden states went from about 4e9 augmented states to
+  9), and a step is a few NumPy calls instead of a few dozen torch calls (an
+  HMM with 6 hidden states and 3000 steps: about 15x faster). An infeasible
+  query can now name an earlier time at which the lattice died.
 - method="a_star" with RecursiveConstraints runs recursive_a_star.
 - a_star, rejection_sample_hidden and partial_is_feasible accept smoek
   constraints on the hidden states of an HMM, alone or with oracle

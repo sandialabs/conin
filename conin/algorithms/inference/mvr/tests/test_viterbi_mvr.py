@@ -17,6 +17,9 @@ except (ImportError, OSError) as exc:
     pytest.skip(f"torch not available: {exc}", allow_module_level=True)
 
 from conin.algorithms.inference.mvr.viterbi import (  # noqa: E402
+    _lattice_mvr_viterbi,
+    _reachable_mvr_viterbi,
+    _runs_on_reachable_lattice,
     mvr_viterbi,
 )
 
@@ -621,3 +624,153 @@ def test_map_query_mvr_viterbi_errors(hmm, observed):
     )
     assert results.solution is None and results.solutions == []
     assert results.termination_condition == "infeasible"
+
+
+# ===========================
+# Reachable-state (NumPy) path
+# ===========================
+
+
+def both_viterbis(model, observed):
+    """The NumPy and torch searches on ``model``, each a result or ``None``."""
+    repn = model.representation("mvr")
+    matvec, mvrs = repn.matvec, list(repn.mvrs)
+    results = []
+
+    for search in (
+        lambda: _reachable_mvr_viterbi(matvec, mvrs, observed, None, True),
+        lambda: _lattice_mvr_viterbi(
+            matvec,
+            mvrs,
+            observed,
+            time_horizon=None,
+            dtype=torch.float64,
+            device="cpu",
+            return_augmented=True,
+        ),
+    ):
+        try:
+            results.append(search())
+        except InvalidInputError:
+            results.append(None)
+
+    return results
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_reachable_viterbi_matches_the_torch_kernel(seed):
+    rng = np.random.default_rng(seed)
+    hidden_states = [f"h{i}" for i in range(int(rng.integers(2, 5)))]
+    # Equal probabilities tie many paths, so the tie-breaking is compared too.
+    hmm = make_random_hmm(
+        hidden_states=hidden_states, observable_states=["o0", "o1"], seed=seed
+    )
+    if seed % 2:
+        hmm = HiddenMarkovModel(
+            start_probs={h: 1 / len(hidden_states) for h in hidden_states},
+            transition_probs={
+                (a, b): 1 / len(hidden_states)
+                for a in hidden_states
+                for b in hidden_states
+            },
+            emission_probs={(h, o): 0.5 for h in hidden_states for o in ["o0", "o1"]},
+        )
+
+    mvrs = []
+    for _ in range(int(rng.integers(0, 4))):
+        target = hidden_states[rng.integers(len(hidden_states))]
+        make = make_forbid_mvr if rng.random() < 0.5 else make_parity_mvr
+        if make is make_forbid_mvr:
+            mvrs.append(make(hidden_states=hidden_states, forbidden_state=target))
+        else:
+            mvrs.append(make(hidden_states=hidden_states, target_state=target))
+
+    T = int(rng.integers(1, 7))
+    observed = [["o0", "o1"][i] for i in rng.integers(2, size=T)]
+    model = ConstrainedGraphicalModel(hmm, mvrs)
+    reachable, lattice = both_viterbis(model, observed)
+
+    if lattice is None:
+        assert reachable is None
+        return
+
+    hidden, augmented, score = reachable
+    assert (hidden, augmented) == lattice[:2]
+    assert score == pytest.approx(lattice[2], abs=1e-9)
+
+
+def test_viterbi_with_many_mvrs_keeps_only_reachable_states(hmm, observed):
+    # Forty copies of a two-state MVR: the full product has 3 * 2**40 augmented
+    # states, of which 2 per hidden state are reachable.
+    mvrs = [
+        make_forbid_mvr(hidden_states=hmm.hidden_states, forbidden_state="B")
+        for _ in range(40)
+    ] + [make_parity_mvr(hidden_states=hmm.hidden_states, target_state="A")]
+
+    path, augmented, score = mvr_viterbi(
+        ConstrainedGraphicalModel(hmm, mvrs), observed, return_score=True
+    )
+
+    expected_path, expected_score = brute_force(hmm, mvrs[-2:], observed)
+    assert path == expected_path
+    assert score == pytest.approx(expected_score, abs=1e-9)
+    assert all(len(entry["mvr_states"]) == 41 for entry in augmented)
+
+
+def test_viterbi_uses_the_torch_kernel_outside_the_whole_horizon(hmm, observed):
+    repn = ConstrainedGraphicalModel(
+        hmm, make_forbid_mvr(hidden_states=hmm.hidden_states, forbidden_state="B")
+    ).representation("mvr")
+    windowed = ConstrainedGraphicalModel(
+        hmm,
+        make_forbid_mvr(
+            hidden_states=hmm.hidden_states, forbidden_state="B", time_range=[1, 3]
+        ),
+    ).representation("mvr")
+    inhom = ConstrainedGraphicalModel(
+        hmm,
+        make_end_state_inhom_mvr(
+            hidden_states=hmm.hidden_states, target_state="A", time_horizon=4
+        ),
+    ).representation("mvr")
+
+    def runs(repn, device="cpu"):
+        return _runs_on_reachable_lattice(
+            repn.matvec, list(repn.mvrs), observed, None, device
+        )
+
+    assert runs(repn)
+    assert not runs(repn, device="meta")
+    assert not runs(windowed)
+    assert not runs(inhom)
+    # An explicit window over the whole horizon is the default one.
+    assert runs(
+        ConstrainedGraphicalModel(
+            hmm,
+            make_forbid_mvr(
+                hidden_states=hmm.hidden_states,
+                forbidden_state="B",
+                time_range=[0, len(observed) - 1],
+            ),
+        ).representation("mvr")
+    )
+
+
+def test_reachable_viterbi_names_the_time_the_lattice_died(hmm):
+    hidden = hmm.hidden_states
+    forbid_all = [
+        make_forbid_mvr(hidden_states=hidden, forbidden_state=h) for h in hidden
+    ]
+    model = ConstrainedGraphicalModel(hmm, forbid_all)
+    with pytest.raises(InvalidInputError, match="at time 0"):
+        mvr_viterbi(model, ["o0", "o1"], return_augmented=False)
+
+    # Only B is allowed, and the parity MVR accepts an even number of Bs, so
+    # the lattice lives to the last time and dies there for an odd horizon.
+    only_b = [
+        make_forbid_mvr(hidden_states=hidden, forbidden_state=h) for h in ["A", "C"]
+    ] + [make_parity_mvr(hidden_states=hidden, target_state="B")]
+    model = ConstrainedGraphicalModel(hmm, only_b)
+    assert mvr_viterbi(model, ["o0", "o1"], return_augmented=False) == ["B", "B"]
+    with pytest.raises(InvalidInputError, match="at time 2"):
+        mvr_viterbi(model, ["o0", "o1", "o0"], return_augmented=False)
