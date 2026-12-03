@@ -192,8 +192,8 @@ HMM, are ``chmm.representation("mvr").mvrs``). The torch MVR algorithms in
 (all of them can also be imported from ``conin.algorithms.mvr``)
 take a ``ConstrainedGraphicalModel`` with MVR
 constraints; see the notebooks in ``doc/notebooks/MVR``.
-``map_query(chmm, method="mvr_viterbi", evidence=observed)`` runs the torch
-MVR Viterbi (``mvr_viterbi``) through the common entry point.
+``map_query(chmm, method="mvr_viterbi", evidence=observed)`` runs the MVR
+Viterbi (``mvr_viterbi``) through the common entry point.
 
 Oracle constraints
 ^^^^^^^^^^^^^^^^^^

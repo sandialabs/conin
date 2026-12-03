@@ -1,12 +1,14 @@
 import math
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import torch
 
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.graphical_models import HiddenMarkovModel
+from conin.constraints.mvr import BaseMVR, HomMVR
 from conin.exceptions import InfeasibleQueryError
+from conin.representations.matvec import MatVecHMMRepresentation
 from conin.representations.mvr import MVRHMMRepresentation
 
 from conin.algorithms.util.mvr_kernels import (
@@ -20,6 +22,13 @@ from conin.algorithms.util.mvr_kernels import (
     _hmm_to_torch,
     _maxplus_step,
     _resolve_emit_weights,
+    _resolve_horizon,
+    _validate_time_range,
+)
+from conin.algorithms.util.mvr_reachable import (
+    fits_reachable_lattice,
+    reachable_lattice,
+    reachable_viterbi,
 )
 
 # ======================================================================
@@ -66,7 +75,11 @@ def mvr_viterbi(
     dtype : torch.dtype, optional
         Floating dtype for torch tensors. ``float32`` is ample in log space.
     device : str or torch.device, optional
-        Torch device.
+        Torch device. On the CPU, when every MVR is homogeneous and enforced
+        over the whole horizon, the search runs in NumPy (in ``float64``,
+        whatever ``dtype``) over the reachable augmented states only, which is
+        much faster; otherwise it runs in torch over the full product of the
+        mediation spaces.
     return_augmented : bool, optional
         If ``True``, also return the decoded augmented path.
     return_score : bool, optional
@@ -107,6 +120,113 @@ def _mvr_viterbi(
     """:func:`mvr_viterbi` on an ``"mvr"`` representation."""
     matvec, constraints = repn.matvec, list(repn.mvrs)
 
+    if _runs_on_reachable_lattice(matvec, constraints, observed, time_horizon, device):
+        hidden_index, augmented_path, log_score = _reachable_mvr_viterbi(
+            matvec,
+            cast(list[HomMVR], constraints),
+            observed,
+            time_horizon,
+            return_augmented,
+        )
+    else:
+        hidden_index, augmented_path, log_score = _lattice_mvr_viterbi(
+            matvec,
+            constraints,
+            observed,
+            time_horizon=time_horizon,
+            dtype=dtype,
+            device=device,
+            return_augmented=return_augmented,
+        )
+
+    hidden_path = [matvec.hidden_states[h] for h in hidden_index]
+
+    if return_augmented:
+        if return_score:
+            return hidden_path, augmented_path, log_score
+
+        return hidden_path, augmented_path
+
+    if return_score:
+        return hidden_path, log_score
+
+    return hidden_path
+
+
+def _runs_on_reachable_lattice(
+    matvec: MatVecHMMRepresentation,
+    constraints: list[BaseMVR],
+    observed: list[Any] | dict[int, Any],
+    time_horizon: int | None,
+    device: Any,
+) -> bool:
+    """Whether :func:`_reachable_mvr_viterbi` applies (see ``device`` above)."""
+    if torch.device(device).type != "cpu":
+        return False
+
+    T, _ = _resolve_horizon(observed, time_horizon)
+
+    return all(
+        isinstance(mvr, HomMVR) and _validate_time_range(mvr, T) == (0, T - 1)
+        for mvr in constraints
+    ) and fits_reachable_lattice(constraints, len(matvec.hidden_states))
+
+
+def _reachable_mvr_viterbi(
+    matvec: MatVecHMMRepresentation,
+    constraints: list[HomMVR],
+    observed: list[Any] | dict[int, Any],
+    time_horizon: int | None,
+    return_augmented: bool,
+) -> tuple[list[int], list[dict[str, Any]] | None, float]:
+    """Viterbi over the reachable augmented states of homogeneous MVRs, in NumPy."""
+    log_start_vec, log_transition_mat, log_emission_mat = _hmm_to_torch(
+        matvec, log=True, dtype=torch.float64
+    )
+    _, log_emit_weights, _ = _resolve_emit_weights(
+        matvec, log_emission_mat, observed, time_horizon, log=True
+    )
+
+    lattice = reachable_lattice(constraints, len(matvec.hidden_states))
+    path, log_score = reachable_viterbi(
+        lattice,
+        log_start_vec.numpy(),
+        log_transition_mat.numpy(),
+        log_emit_weights.numpy(),
+    )
+    rows = lattice.states[path].tolist()
+
+    augmented_path = None
+    if return_augmented:
+        # Every MVR is active at every time, in the format of
+        # _decode_dynamic_augmented_path.
+        augmented_path = [
+            {
+                "time": t,
+                "hidden_index": row[0],
+                "mvr_indices": dict(enumerate(row[1:])),
+                "mvr_states": {
+                    i: mvr.mediation_states[m]
+                    for i, (mvr, m) in enumerate(zip(constraints, row[1:]))
+                },
+            }
+            for t, row in enumerate(rows)
+        ]
+
+    return [row[0] for row in rows], augmented_path, log_score
+
+
+def _lattice_mvr_viterbi(
+    matvec: MatVecHMMRepresentation,
+    constraints: list[BaseMVR],
+    observed: list[Any] | dict[int, Any],
+    *,
+    time_horizon: int | None,
+    dtype: Any,
+    device: Any,
+    return_augmented: bool,
+) -> tuple[list[int], list[dict[str, Any]] | None, float]:
+    """Viterbi in torch over the full product of the mediation spaces."""
     log_start_vec, log_transition_mat, log_emission_mat = _hmm_to_torch(
         matvec,
         log=True,
@@ -218,8 +338,9 @@ def _mvr_viterbi(
 
     augmented_index_path.reverse()
 
-    hidden_path = [matvec.hidden_states[aug_idx[0]] for aug_idx in augmented_index_path]
+    hidden_index = [aug_idx[0] for aug_idx in augmented_index_path]
 
+    augmented_path = None
     if return_augmented:
         augmented_path = _decode_dynamic_augmented_path(
             augmented_index_path,
@@ -227,12 +348,4 @@ def _mvr_viterbi(
             mvr_infos,
         )
 
-        if return_score:
-            return hidden_path, augmented_path, log_score
-
-        return hidden_path, augmented_path
-
-    if return_score:
-        return hidden_path, log_score
-
-    return hidden_path
+    return hidden_index, augmented_path, log_score

@@ -40,8 +40,10 @@ Available Methods
    Uses the Viterbi algorithm for unconstrained hidden Markov models.
 
 ``mvr_viterbi``
-   Uses the torch MVR Viterbi algorithm for hidden Markov models with MVR
-   constraints (requires torch). The solution also has ``augmented`` (the
+   Uses the MVR Viterbi algorithm for hidden Markov models with MVR
+   constraints (requires torch). On the CPU, when every MVR is homogeneous
+   and enforced over the whole horizon, it searches only the reachable
+   augmented states, in NumPy. The solution also has ``augmented`` (the
    decoded augmented path).
 
 Backend functions
