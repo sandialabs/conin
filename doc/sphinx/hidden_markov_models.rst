@@ -195,6 +195,15 @@ constraints; see the notebooks in ``doc/notebooks/MVR``.
 ``map_query(chmm, method="mvr_viterbi", evidence=observed)`` runs the MVR
 Viterbi (``mvr_viterbi``) through the common entry point.
 
+For emissions that are not a table of discrete observations (a continuous
+density, or a classifier's scores), ``mvr_viterbi(chmm,
+log_emissions=table)`` takes the emission term itself: a ``(T, K)`` array of
+log-likelihoods, one column per hidden state in ``hmm.hidden_states`` order,
+in place of ``observed``. The HMM's emission probabilities are then unused,
+so an HMM with a single observable state emitted with probability 1 is
+enough. ``map_query`` does not take ``log_emissions``, since it scores its
+solutions with the HMM's emissions.
+
 Oracle constraints
 ^^^^^^^^^^^^^^^^^^
 

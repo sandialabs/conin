@@ -18,6 +18,7 @@ except (ImportError, OSError) as exc:
 
 from conin.algorithms.inference.mvr.viterbi import (  # noqa: E402
     _lattice_mvr_viterbi,
+    _observed_log_emissions,
     _reachable_mvr_viterbi,
     _runs_on_reachable_lattice,
     mvr_viterbi,
@@ -635,15 +636,15 @@ def both_viterbis(model, observed):
     """The NumPy and torch searches on ``model``, each a result or ``None``."""
     repn = model.representation("mvr")
     matvec, mvrs = repn.matvec, list(repn.mvrs)
+    table = _observed_log_emissions(matvec, observed, None)
     results = []
 
     for search in (
-        lambda: _reachable_mvr_viterbi(matvec, mvrs, observed, None, True),
+        lambda: _reachable_mvr_viterbi(matvec, mvrs, table, True),
         lambda: _lattice_mvr_viterbi(
             matvec,
             mvrs,
-            observed,
-            time_horizon=None,
+            table,
             dtype=torch.float64,
             device="cpu",
             return_augmented=True,
@@ -736,7 +737,7 @@ def test_viterbi_uses_the_torch_kernel_outside_the_whole_horizon(hmm, observed):
 
     def runs(repn, device="cpu"):
         return _runs_on_reachable_lattice(
-            repn.matvec, list(repn.mvrs), observed, None, device
+            repn.matvec, list(repn.mvrs), len(observed), device
         )
 
     assert runs(repn)
@@ -774,3 +775,145 @@ def test_reachable_viterbi_names_the_time_the_lattice_died(hmm):
     assert mvr_viterbi(model, ["o0", "o1"], return_augmented=False) == ["B", "B"]
     with pytest.raises(InvalidInputError, match="at time 2"):
         mvr_viterbi(model, ["o0", "o1", "o0"], return_augmented=False)
+
+
+# ===========================
+# Log emission tables
+# ===========================
+
+
+def table_score(hmm, path, log_emissions):
+    """Log start and transition probabilities of ``path`` plus its ``log_emissions``."""
+    matvec = hmm.representation("matvec")
+    idx = [matvec.hidden_to_internal[h] for h in path]
+
+    with np.errstate(divide="ignore"):
+        score = np.log(matvec.start_vec[idx[0]]) + log_emissions[0][idx[0]]
+        for t in range(1, len(idx)):
+            score += np.log(matvec.transition_mat[idx[t - 1], idx[t]])
+            score += log_emissions[t][idx[t]]
+
+    return float(score)
+
+
+def brute_force_table(hmm, mvrs, log_emissions):
+    """Exhaustive search scoring each time by ``log_emissions`` instead of emissions."""
+    T = len(log_emissions)
+    best_path, best_score = None, -math.inf
+
+    for path in itertools.product(hmm.hidden_states, repeat=T):
+        if not all(mvr_accepts(mvr, path, T) for mvr in mvrs):
+            continue
+
+        score = table_score(hmm, path, log_emissions)
+
+        if score > best_score:
+            best_path, best_score = list(path), score
+
+    return best_path, best_score
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_viterbi_log_emissions_match_brute_force(seed):
+    rng = np.random.default_rng(3000 + seed)
+    hidden_states = ["A", "B", "C"]
+    # A single observable state: the table is the whole emission term.
+    hmm = make_random_hmm(
+        hidden_states=hidden_states, observable_states=["y"], seed=seed
+    )
+    T = int(rng.integers(1, 6))
+    log_emissions = rng.normal(size=(T, 3))
+    log_emissions[rng.random((T, 3)) < 0.2] = -np.inf
+    mvrs = [make_parity_mvr(hidden_states=hidden_states, target_state="A")]
+    if seed % 2:
+        # A window short of the horizon keeps the search in torch.
+        mvrs.append(
+            make_forbid_mvr(
+                hidden_states=hidden_states,
+                forbidden_state="B",
+                time_range=[0, max(0, T - 2)],
+            )
+        )
+
+    expected_path, expected_score = brute_force_table(hmm, mvrs, log_emissions)
+    model = ConstrainedGraphicalModel(hmm, mvrs)
+
+    if expected_path is None:
+        with pytest.raises(InvalidInputError, match="No feasible augmented path"):
+            mvr_viterbi(model, log_emissions=log_emissions)
+        return
+
+    path, score = mvr_viterbi(
+        model,
+        log_emissions=log_emissions,
+        dtype=torch.float64,
+        return_augmented=False,
+        return_score=True,
+    )
+    assert all(mvr_accepts(mvr, path, T) for mvr in mvrs)
+    assert table_score(hmm, path, log_emissions) == pytest.approx(
+        expected_score, abs=1e-9
+    )
+    assert score == pytest.approx(expected_score, abs=1e-9)
+
+
+@pytest.mark.parametrize("windowed", [False, True])
+def test_viterbi_log_emissions_of_the_observations_change_nothing(
+    hmm, observed, windowed
+):
+    time_range = [1, 3] if windowed else None
+    model = ConstrainedGraphicalModel(
+        hmm,
+        make_forbid_mvr(
+            hidden_states=hmm.hidden_states, forbidden_state="B", time_range=time_range
+        ),
+    )
+    table = _observed_log_emissions(model.representation("mvr").matvec, observed, None)
+
+    assert mvr_viterbi(model, log_emissions=table, return_score=True) == mvr_viterbi(
+        model, observed, return_score=True
+    )
+
+    # A row of zeros is an unobserved time.
+    sparse = {0: "o0", 3: "o1"}
+    table = _observed_log_emissions(model.representation("mvr").matvec, sparse, 5)
+    assert not table[[1, 2, 4]].any()
+    assert mvr_viterbi(model, log_emissions=table.tolist()) == mvr_viterbi(
+        model, sparse, time_horizon=5
+    )
+
+
+@pytest.mark.parametrize(
+    "observed, log_emissions, time_horizon, match",
+    [
+        (None, None, None, "neither was given"),
+        (["o0"], [[0.0, 0.0, 0.0]], None, "both was given"),
+        (None, [0.0, 0.0, 0.0], None, r"shape \(T, 3\)"),
+        (None, np.zeros((0, 3)), None, r"shape \(T, 3\)"),
+        (None, np.zeros((2, 2)), None, r"got \(2, 2\)"),
+        (None, [["a", "b", "c"]], None, "array of numbers"),
+        (None, [[0.0, np.nan, 0.0]], None, "NaN or \\+inf"),
+        (None, [[0.0, np.inf, 0.0]], None, "NaN or \\+inf"),
+        (None, np.zeros((2, 3)), 3, "differs from the 2 rows"),
+    ],
+)
+def test_viterbi_rejects_bad_log_emissions(
+    hmm, observed, log_emissions, time_horizon, match
+):
+    with pytest.raises(InvalidInputError, match=match):
+        mvr_viterbi(
+            hmm, observed, log_emissions=log_emissions, time_horizon=time_horizon
+        )
+
+
+def test_map_query_mvr_viterbi_does_not_take_log_emissions(hmm, observed):
+    from conin.algorithms.inference import map_query
+
+    # map_query scores its solutions with the model's emissions.
+    with pytest.raises(TypeError, match="log_emissions"):
+        map_query(
+            hmm,
+            method="mvr_viterbi",
+            evidence=observed,
+            log_emissions=np.zeros((len(observed), 3)),
+        )

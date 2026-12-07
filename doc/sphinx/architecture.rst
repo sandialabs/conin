@@ -149,8 +149,9 @@ Representations and dispatch
   including the observations of an HMM. The HMM-specific functions
   (``viterbi``, ``a_star``, ``recursive_a_star``, ``lp_inference``,
   ``ip_inference``, the MVR algorithms, ``is_feasible``, ``log_probability``
-  and ``log_potential``) take ``observed``, and the MVR learners, which take
-  several sequences, take ``observations``.
+  and ``log_potential``) take ``observed`` (``mvr_viterbi`` takes
+  ``log_emissions``, a table of log-likelihoods, in its place), and the MVR
+  learners, which take several sequences, take ``observations``.
 - Structure parameters (``start``/``stop`` for DBNs and HMMs,
   ``x_binary``/``y_binary`` for network flow) are build arguments. Per-query
   inputs (evidence, ``variables``, solver options, ``verbose``,

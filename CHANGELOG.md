@@ -428,6 +428,10 @@ Inference
   9), and a step is a few NumPy calls instead of a few dozen torch calls (an
   HMM with 6 hidden states and 3000 steps: about 15x faster). An infeasible
   query can now name an earlier time at which the lattice died.
+- mvr_viterbi(model, log_emissions=table) takes the emission term as a (T, K)
+  array of log-likelihoods instead of observed labels, for continuous or
+  learned emissions (-inf rules a state out at a time). The HMM's emission
+  probabilities are then unused. map_query does not take it.
 - method="a_star" with RecursiveConstraints runs recursive_a_star.
 - a_star, rejection_sample_hidden and partial_is_feasible accept smoek
   constraints on the hidden states of an HMM, alone or with oracle

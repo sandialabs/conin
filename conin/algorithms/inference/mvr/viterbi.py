@@ -3,11 +3,12 @@ from typing import Any, cast
 
 import numpy as np
 import torch
+from numpy.typing import ArrayLike
 
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.graphical_models import HiddenMarkovModel
 from conin.constraints.mvr import BaseMVR, HomMVR
-from conin.exceptions import InfeasibleQueryError
+from conin.exceptions import InfeasibleQueryError, InvalidInputError
 from conin.representations.matvec import MatVecHMMRepresentation
 from conin.representations.mvr import MVRHMMRepresentation
 
@@ -22,7 +23,6 @@ from conin.algorithms.util.mvr_kernels import (
     _hmm_to_torch,
     _maxplus_step,
     _resolve_emit_weights,
-    _resolve_horizon,
     _validate_time_range,
 )
 from conin.algorithms.util.mvr_reachable import (
@@ -38,8 +38,9 @@ from conin.algorithms.util.mvr_reachable import (
 
 def mvr_viterbi(
     model: HiddenMarkovModel | ConstrainedGraphicalModel,
-    observed: list[Any] | dict[int, Any],
+    observed: list[Any] | dict[int, Any] | None = None,
     *,
+    log_emissions: ArrayLike | None = None,
     time_horizon: int | None = None,
     dtype: Any = torch.float32,
     device: Any = "cpu",
@@ -62,16 +63,26 @@ def mvr_viterbi(
     model : HiddenMarkovModel or ConstrainedGraphicalModel (of an HMM)
         Hidden Markov model with ``"mvr"`` constraints (a bare HMM has none).
         The MVRs come from its ``"mvr"`` representation.
-    observed : list or dict
+    observed : list or dict, optional
         Observed sequence in external observed-state labels, either a dense
         list timed by position or a sparse ``{time: label}`` map. A time with
         no observation stays in the chain, scored by its transition alone.
+        Give either ``observed`` or ``log_emissions``.
+    log_emissions : array_like, optional
+        The emission term itself, instead of ``observed``: a ``(T, K)`` array
+        whose entry ``[t, k]`` is the log-likelihood of the observation at
+        time ``t`` given the hidden state ``model.hidden_states[k]``, e.g. from
+        a continuous emission density. ``-inf`` rules a state out at that
+        time; a row of zeros leaves the time unobserved. The model's own
+        emission probabilities are not used, so a model with a single
+        observable state is enough.
     time_horizon : int, optional
         Number of time steps to infer over. Defaults to ``len(observed)`` for a
         dense list and is required for a map. It may exceed the number of
         observations -- but an MVR with no ``time_range`` then defaults to
         ``[0, time_horizon - 1]``, so it is enforced over the extended horizon
-        rather than merely the observed span.
+        rather than merely the observed span. With ``log_emissions``, it is
+        the number of rows ``T``.
     dtype : torch.dtype, optional
         Floating dtype for torch tensors. ``float32`` is ample in log space.
     device : str or torch.device, optional
@@ -83,7 +94,9 @@ def mvr_viterbi(
     return_augmented : bool, optional
         If ``True``, also return the decoded augmented path.
     return_score : bool, optional
-        If ``True``, also return the log probability of the best path.
+        If ``True``, also return the log probability of the best path (with
+        ``log_emissions``, its log start and transition probabilities plus its
+        log-likelihoods).
 
     Returns
     -------
@@ -93,13 +106,33 @@ def mvr_viterbi(
         Returned when ``return_augmented`` is ``True``.
     best_logprob : float, optional
         Returned when ``return_score`` is ``True``.
+
+    Raises
+    ------
+    InvalidInputError
+        If both or neither of ``observed`` and ``log_emissions`` are given, or
+        ``log_emissions`` is not a ``(T, K)`` array of numbers below ``+inf``
+        with ``T >= 1`` and ``T`` equal to ``time_horizon`` if that is given.
     """
-    return _mvr_viterbi(
-        ConstrainedGraphicalModel.ensure(model, HiddenMarkovModel).representation(
-            "mvr"
-        ),
-        observed,
-        time_horizon=time_horizon,
+    repn = ConstrainedGraphicalModel.ensure(model, HiddenMarkovModel).representation(
+        "mvr"
+    )
+    if (observed is None) == (log_emissions is None):
+        given = "both" if log_emissions is not None else "neither"
+        raise InvalidInputError(
+            f"Give one of observed and log_emissions; {given} was given."
+        )
+
+    if observed is not None:
+        table = _observed_log_emissions(repn.matvec, observed, time_horizon)
+    else:
+        table = _checked_log_emissions(
+            log_emissions, len(repn.matvec.hidden_states), time_horizon
+        )
+
+    return _table_mvr_viterbi(
+        repn,
+        table,
         dtype=dtype,
         device=device,
         return_augmented=return_augmented,
@@ -117,23 +150,84 @@ def _mvr_viterbi(
     return_augmented: bool = True,
     return_score: bool = False,
 ) -> list[Any] | tuple[Any, ...]:
-    """:func:`mvr_viterbi` on an ``"mvr"`` representation."""
+    """:func:`mvr_viterbi` of ``observed`` on an ``"mvr"`` representation."""
+    return _table_mvr_viterbi(
+        repn,
+        _observed_log_emissions(repn.matvec, observed, time_horizon),
+        dtype=dtype,
+        device=device,
+        return_augmented=return_augmented,
+        return_score=return_score,
+    )
+
+
+def _observed_log_emissions(
+    matvec: MatVecHMMRepresentation,
+    observed: list[Any] | dict[int, Any],
+    time_horizon: int | None,
+) -> np.ndarray:
+    """The ``(T, K)`` float64 log emission table of ``observed``."""
+    _, log_emit_weights, _ = _resolve_emit_weights(
+        matvec,
+        torch.as_tensor(np.array(matvec.log_emission_mat), dtype=torch.float64),
+        observed,
+        time_horizon,
+        log=True,
+    )
+    return log_emit_weights.numpy()
+
+
+def _checked_log_emissions(
+    log_emissions: ArrayLike, num_hidden: int, time_horizon: int | None
+) -> np.ndarray:
+    """``log_emissions`` as a float64 array, checked as :func:`mvr_viterbi` documents."""
+    try:
+        table = np.array(log_emissions, dtype=np.float64)
+    except (TypeError, ValueError) as exc:
+        raise InvalidInputError(
+            f"log_emissions must be an array of numbers: {exc}"
+        ) from None
+
+    if table.ndim != 2 or table.shape[0] == 0 or table.shape[1] != num_hidden:
+        raise InvalidInputError(
+            f"log_emissions must have shape (T, {num_hidden}) with T >= 1 "
+            f"(one column per hidden state), got {table.shape}."
+        )
+    if time_horizon is not None and time_horizon != table.shape[0]:
+        raise InvalidInputError(
+            f"time_horizon={time_horizon} differs from the {table.shape[0]} "
+            "rows of log_emissions."
+        )
+    if np.isnan(table).any() or (table == np.inf).any():
+        raise InvalidInputError("log_emissions must not contain NaN or +inf.")
+
+    return table
+
+
+def _table_mvr_viterbi(
+    repn: MVRHMMRepresentation,
+    log_emissions: np.ndarray,
+    *,
+    dtype: Any,
+    device: Any,
+    return_augmented: bool,
+    return_score: bool,
+) -> list[Any] | tuple[Any, ...]:
+    """:func:`mvr_viterbi` with the ``(T, K)`` log emission table resolved."""
     matvec, constraints = repn.matvec, list(repn.mvrs)
 
-    if _runs_on_reachable_lattice(matvec, constraints, observed, time_horizon, device):
+    if _runs_on_reachable_lattice(matvec, constraints, len(log_emissions), device):
         hidden_index, augmented_path, log_score = _reachable_mvr_viterbi(
             matvec,
             cast(list[HomMVR], constraints),
-            observed,
-            time_horizon,
+            log_emissions,
             return_augmented,
         )
     else:
         hidden_index, augmented_path, log_score = _lattice_mvr_viterbi(
             matvec,
             constraints,
-            observed,
-            time_horizon=time_horizon,
+            log_emissions,
             dtype=dtype,
             device=device,
             return_augmented=return_augmented,
@@ -156,15 +250,12 @@ def _mvr_viterbi(
 def _runs_on_reachable_lattice(
     matvec: MatVecHMMRepresentation,
     constraints: list[BaseMVR],
-    observed: list[Any] | dict[int, Any],
-    time_horizon: int | None,
+    T: int,
     device: Any,
 ) -> bool:
     """Whether :func:`_reachable_mvr_viterbi` applies (see ``device`` above)."""
     if torch.device(device).type != "cpu":
         return False
-
-    T, _ = _resolve_horizon(observed, time_horizon)
 
     return all(
         isinstance(mvr, HomMVR) and _validate_time_range(mvr, T) == (0, T - 1)
@@ -175,24 +266,16 @@ def _runs_on_reachable_lattice(
 def _reachable_mvr_viterbi(
     matvec: MatVecHMMRepresentation,
     constraints: list[HomMVR],
-    observed: list[Any] | dict[int, Any],
-    time_horizon: int | None,
+    log_emissions: np.ndarray,
     return_augmented: bool,
 ) -> tuple[list[int], list[dict[str, Any]] | None, float]:
     """Viterbi over the reachable augmented states of homogeneous MVRs, in NumPy."""
-    log_start_vec, log_transition_mat, log_emission_mat = _hmm_to_torch(
-        matvec, log=True, dtype=torch.float64
-    )
-    _, log_emit_weights, _ = _resolve_emit_weights(
-        matvec, log_emission_mat, observed, time_horizon, log=True
-    )
-
     lattice = reachable_lattice(constraints, len(matvec.hidden_states))
     path, log_score = reachable_viterbi(
         lattice,
-        log_start_vec.numpy(),
-        log_transition_mat.numpy(),
-        log_emit_weights.numpy(),
+        np.array(matvec.log_start_vec),
+        np.array(matvec.log_transition_mat),
+        log_emissions,
     )
     rows = lattice.states[path].tolist()
 
@@ -219,28 +302,21 @@ def _reachable_mvr_viterbi(
 def _lattice_mvr_viterbi(
     matvec: MatVecHMMRepresentation,
     constraints: list[BaseMVR],
-    observed: list[Any] | dict[int, Any],
+    log_emissions: np.ndarray,
     *,
-    time_horizon: int | None,
     dtype: Any,
     device: Any,
     return_augmented: bool,
 ) -> tuple[list[int], list[dict[str, Any]] | None, float]:
     """Viterbi in torch over the full product of the mediation spaces."""
-    log_start_vec, log_transition_mat, log_emission_mat = _hmm_to_torch(
+    log_start_vec, log_transition_mat, _ = _hmm_to_torch(
         matvec,
         log=True,
         dtype=dtype,
         device=device,
     )
-
-    T, log_emit_weights, _ = _resolve_emit_weights(
-        matvec,
-        log_emission_mat,
-        observed,
-        time_horizon,
-        log=True,
-    )
+    log_emit_weights = torch.as_tensor(log_emissions, dtype=dtype, device=device)
+    T = len(log_emissions)
 
     K = int(log_start_vec.shape[0])
 
