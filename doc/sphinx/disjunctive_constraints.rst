@@ -1,11 +1,12 @@
 Worked Example: Disjunctive Constraints
 =======================================
 
-The constraints on the other pages are conjunctions of linear conditions on
-the indicator variables, which every constraint family states the same way.
-A *disjunction*, a condition that holds when one of several alternatives
-does, is where the families differ: some need an auxiliary variable and a
-big-M constant, some need nothing, and some can't state it directly. This
+Most constraints on the other pages are linear conditions on the indicator
+variables, which every constraint family states the same way. A
+*disjunction*, a condition that holds when one of several alternatives does,
+is where the families differ: the linear families need an auxiliary
+variable and a big-M constant, while oracle and recursive constraints state
+the condition as it is. This
 page works through one disjunction on a hidden Markov model, writes it in
 four ways and solves each with the methods that accept it.
 
@@ -158,9 +159,9 @@ A case split
 A disjunction of constraints can also be solved one side at a time: the
 most likely feasible sequence is the more likely of the most likely
 sequences on each side. Each side is a linear constraint without auxiliary
-variables, so this works with every method. ``log_potential`` is the
-logarithm of the unnormalized probability of a solution, so the side with
-the larger one wins:
+variables, so this works with every method that takes constraints.
+``log_potential`` is the log-probability of a solution together with the
+readings, so the side with the larger one wins:
 
 .. testcode::
 
@@ -274,9 +275,9 @@ Summary
    * - smoek or Pyomo constraint with a binary variable and big-M
      - ``integer_program``, ``toulbar2``
      - An auxiliary variable, and a constant :math:`M` that must be large
-       enough (a too large one weakens the integer program's relaxation).
+       enough (and one that is too large weakens the integer program's relaxation).
    * - Case split into one linear constraint per side
-     - Every method
+     - Every method that takes constraints
      - One query per alternative.
    * - Oracle constraint
      - ``a_star`` (and rejection sampling)
