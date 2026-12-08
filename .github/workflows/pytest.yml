@@ -128,10 +128,10 @@ jobs:
       - name: Install package
         run: pip install -e .
 
+      # PyTorch stopped publishing to its conda channel after 2.5, and PyPI's
+      # torch pulls in the CUDA libraries, so use the CPU wheel.
       - name: Install torch
-        run: |
-            conda install -c pytorch pytorch
-            conda install -c pytorch cpuonly
+        run: pip install torch --index-url https://download.pytorch.org/whl/cpu
 
       - name: Test with pytest
         run: |
@@ -296,8 +296,7 @@ jobs:
       - name: Install package
         run: |
             pip install -e .
-            conda install -c pytorch pytorch
-            conda install -c pytorch cpuonly
+            pip install torch --index-url https://download.pytorch.org/whl/cpu
 
       # The pgmpy converters (conin.util.pgmpy) are tested only in this job.
       - name: Install pgmpy
@@ -349,17 +348,11 @@ jobs:
       - name: Install package
         run: pip install -e .
 
-      - name: Install torch
-        run: |
-            conda install -c pytorch pytorch
-            conda install -c pytorch cpuonly
-
       - name: Install MVR notebook dependencies
         run: |
-            # torch normally comes from the conda step above; fall back to the
-            # CPU wheel only if it is not importable. greenery is needed by
-            # mvr_regex, and matplotlib by the plotting cells.
-            python -c "import torch" || pip install torch --index-url https://download.pytorch.org/whl/cpu
+            # greenery is needed by mvr_regex, and matplotlib by the plotting
+            # cells. torch is the CPU wheel, as in the tests job.
+            pip install torch --index-url https://download.pytorch.org/whl/cpu
             pip install greenery matplotlib
             python -c "import torch, greenery, matplotlib; print('torch', torch.__version__)"
 
@@ -376,7 +369,8 @@ jobs:
 
       - name: Smoke test notebooks
         # The MVR notebooks declare a local "conin" kernel; force the default one.
-        run: pytest --nbmake --nbmake-kernel=python3 doc/notebooks/*.ipynb doc/notebooks/MVR/*.ipynb -v
+        # Each notebook runs in its own kernel, so they run in parallel.
+        run: pytest --nbmake --nbmake-kernel=python3 -n auto doc/notebooks/*.ipynb doc/notebooks/MVR/*.ipynb -v
 
 
   docs:
