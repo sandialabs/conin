@@ -170,7 +170,6 @@ def solve_pyomo_map_query_model(
     *,
     solver: str | None = None,
     tee: bool = False,
-    solution_with_fixed: bool = False,
     solution_with_evidence: bool = False,
     timing: bool = False,
     solver_options: Mapping[str, Any] | None = None,
@@ -181,6 +180,9 @@ def solve_pyomo_map_query_model(
     c5_max_cuts_per_node: int = 100,
 ) -> munch.Munch:
     """Solve a MAP query model.
+
+    The solutions leave out the evidence variables (``evidence``, fixed in the
+    model) unless ``solution_with_evidence=True``.
 
     If the model was created with ``use_cut_generation=True`` and ``solver="gurobi"``,
     then the c5 constraints are generated as lazy constraints in a Gurobi
@@ -217,7 +219,7 @@ def solve_pyomo_map_query_model(
             timer.toc("Completed optimization")
 
         solutions = [
-            parse_aos_solution_pyomo_map_query(model, aos_solution, solution_with_fixed)
+            parse_aos_solution_pyomo_map_query(model, aos_solution)
             for aos_solution in aos_solutions
         ]
 
@@ -262,7 +264,7 @@ def solve_pyomo_map_query_model(
 
         if is_infeasible(res):
             return no_solution_results(solvetime)
-        solutions = [parse_model_solution_pyomo_map_query(model, solution_with_fixed)]
+        solutions = [parse_model_solution_pyomo_map_query(model)]
         if cut_generator is not None:
             cut_stats = munch.Munch(
                 num_lazy_cuts=cut_generator.num_lazy_cuts,
@@ -293,12 +295,12 @@ def solve_pyomo_map_query_model(
 
         if infeasible:
             return no_solution_results(solvetime)
-        solutions = [parse_model_solution_pyomo_map_query(model, solution_with_fixed)]
+        solutions = [parse_model_solution_pyomo_map_query(model)]
 
     #
     # Post-optimization processing
     #
-    if evidence and solution_with_evidence and not solution_with_fixed:
+    if evidence and solution_with_evidence:
         for soln in solutions:
             for k, v in evidence.items():
                 soln.states[k] = v
@@ -315,9 +317,7 @@ def solve_pyomo_map_query_model(
     return results
 
 
-def parse_model_solution_pyomo_map_query(
-    model: Any, solution_with_fixed: bool
-) -> munch.Munch:
+def parse_model_solution_pyomo_map_query(model: Any) -> munch.Munch:
     var: dict[Any, Any] = {}
     variables: set[Any] = set()
     fixed_variables: set[Any] = set()
@@ -325,8 +325,6 @@ def parse_model_solution_pyomo_map_query(
         variables.add(r)
         if model.V(r, s).is_fixed():
             fixed_variables.add(r)
-            if solution_with_fixed and pe.value(model.V(r, s)) > 0.5:
-                var[r] = s.value
         elif pe.value(model.V(r, s)) > 0.5:
             var[r] = s.value
     assert variables == set(var.keys()).union(
@@ -336,9 +334,7 @@ def parse_model_solution_pyomo_map_query(
     return map_solution(var, solver_objective=pe.value(model.o))
 
 
-def parse_aos_solution_pyomo_map_query(
-    model: Any, aos_solution: Any, solution_with_fixed: bool
-) -> munch.Munch:
+def parse_aos_solution_pyomo_map_query(model: Any, aos_solution: Any) -> munch.Munch:
     var: dict[Any, Any] = {}
     variables: set[Any] = set()
     fixed_variables: set[Any] = set()
@@ -347,10 +343,6 @@ def parse_aos_solution_pyomo_map_query(
         aos_var_X_r_s = aos_solution.variable(model.V(r, s).name)
         if aos_var_X_r_s.fixed:
             fixed_variables.add(r)
-            if solution_with_fixed and aos_var_X_r_s.value > 0.5:
-                # N.B. this works the same between parse_aos and parse_model
-                #     because r and s are parameters not variables
-                var[r] = s.value
         elif aos_var_X_r_s.value > 0.5:
             # N.B. this works the same between parse_aos and parse_model
             #     because r and s are parameters not variables

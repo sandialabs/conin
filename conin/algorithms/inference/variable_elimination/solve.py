@@ -92,17 +92,14 @@ def _solve_variable_elimination(
     ``q`` is the query of :func:`~conin.algorithms.inference.map_query` (``variables``,
     ``evidence``, ``timing`` and ``options``).  The options are
     ``write_uai_file`` (save the factor model, with the constraint factors,
-    to this file), ``solution_with_evidence`` and its synonym
-    ``solution_with_fixed`` (add the evidence to ``solution.states``, as for
-    the integer program and toulbar2).  Other options raise ``TypeError``.  An HMM is
+    to this file) and ``solution_with_evidence`` (add the evidence to
+    ``solution.states``, as for the integer program and toulbar2).  Other options raise ``TypeError``.  An HMM is
     solved as its unrolled DBN
     (:func:`~conin.algorithms.inference.hmm_results.solve_unrolled_hmm`).
     """
     options = dict(q.options)
     write_uai_file = options.pop("write_uai_file", None)
-    with_evidence = options.pop("solution_with_evidence", False)
-    with_fixed = options.pop("solution_with_fixed", False)
-    solution_with_evidence = with_evidence or with_fixed
+    solution_with_evidence = options.pop("solution_with_evidence", False)
     reject_unexpected_options(options, "map_query(method='variable_elimination')")
 
     def _execute() -> munch.Munch:

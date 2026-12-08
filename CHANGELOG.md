@@ -518,9 +518,14 @@ Inference
   ignored unknown options (e.g. solver=). The message is the same for every
   method ("Unexpected options for map_query(method=...): ..."); for
   integer_program, toulbar2, a_star and mvr_viterbi it was Python's message,
-  which named an internal function. variable_elimination also accepts
-  solution_with_fixed (a synonym of solution_with_evidence, as for
-  integer_program and toulbar2; it was ignored).
+  which named an internal function.
+- The option solution_with_fixed is removed; use solution_with_evidence,
+  which integer_program, toulbar2 and variable_elimination take (it adds
+  the evidence to solution.states, and has no effect on an HMM, whose
+  solutions hold only the hidden states). toulbar2 took the two as
+  synonyms and variable_elimination ignored solution_with_fixed; the
+  integer program returned every fixed indicator variable instead of the
+  evidence, the same unless a user's pyomo constraint fixed one.
 - lp_inference and ip_inference (the network-flow integer program) pass
   solver_options to the solver (they were ignored for every solver but
   or_topas), and with solver="or_topas" pass tee (quiet=False) to both
@@ -732,8 +737,8 @@ Bug fixes
   parents to come first when the parents' states are inferred.
 - map_query(method="variable_elimination") added the evidence to
   solution.states when the model had constraints, but not without them.
-  It now adds it only with solution_with_evidence=True (or
-  solution_with_fixed), as integer_program and toulbar2 do.
+  It now adds it only with solution_with_evidence=True, as integer_program
+  and toulbar2 do.
 
 - map_query(method="toulbar2") returned an assignment of probability zero
   (log_potential -inf) when the evidence and the constraints left no

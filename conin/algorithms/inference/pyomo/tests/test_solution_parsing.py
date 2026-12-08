@@ -92,19 +92,17 @@ ABC = {"A": 2, "B": 2, "C": 1}
 def test_parse_model_solution_reads_the_assignment():
     model = _abc_model()
     _set_mn_assignment(model, ABC)
-    soln = parse_model_solution_pyomo_map_query(model, False)
+    soln = parse_model_solution_pyomo_map_query(model)
     assert soln.states == ABC
     assert set(soln) == {"states", "log_potential", "solver_objective"}
     assert soln.log_potential is None
 
 
-@pytest.mark.parametrize("with_fixed", [False, True])
-def test_parse_model_solution_with_fixed_evidence(with_fixed):
+def test_parse_model_solution_leaves_out_the_evidence():
     model = _abc_model(evidence={"B": 2})
     _set_mn_assignment(model, ABC)
-    soln = parse_model_solution_pyomo_map_query(model, with_fixed)
-    expected = dict(ABC) if with_fixed else {"A": 2, "C": 1}
-    assert soln.states == expected
+    soln = parse_model_solution_pyomo_map_query(model)
+    assert soln.states == {"A": 2, "C": 1}
 
 
 def test_parse_model_solution_missing_value_raises():
@@ -112,18 +110,15 @@ def test_parse_model_solution_missing_value_raises():
     for var in model.x.values():
         var.set_value(0)
     with pytest.raises(AssertionError, match="do not have values"):
-        parse_model_solution_pyomo_map_query(model, False)
+        parse_model_solution_pyomo_map_query(model)
 
 
-@pytest.mark.parametrize("with_fixed", [False, True])
-def test_parse_aos_solution_matches_parse_model_solution(with_fixed):
+def test_parse_aos_solution_matches_parse_model_solution():
     model = _abc_model(evidence={"B": 2})
     _set_mn_assignment(model, ABC)
-    expected = parse_model_solution_pyomo_map_query(model, with_fixed)
+    expected = parse_model_solution_pyomo_map_query(model)
     aos_solution = _AosSolution(model, objective=expected.solver_objective)
-    assert parse_aos_solution_pyomo_map_query(model, aos_solution, with_fixed) == (
-        expected
-    )
+    assert parse_aos_solution_pyomo_map_query(model, aos_solution) == expected
 
 
 # ---------------------------------------------------------------------

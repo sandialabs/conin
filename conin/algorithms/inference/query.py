@@ -267,7 +267,12 @@ def map_query(
         inference helper, such as solver options or output-file settings.
         ``integer_program`` takes ``ip_formulation`` (``None``,
         ``"markov_network"`` or ``"network_flow"``); ``mvr_viterbi`` takes
-        ``dtype`` and ``device``.  Every method raises ``TypeError`` for an
+        ``dtype`` and ``device``.  ``integer_program`` (but not its network
+        flow formulation), ``toulbar2`` and ``variable_elimination`` take
+        ``solution_with_evidence``: if ``True``, the ``states`` of every
+        solution include the evidence (by default they leave it out).  It
+        has no effect on an HMM, whose solutions hold only the hidden
+        states.  Every method raises ``TypeError`` for an
         option it does not take (``viterbi`` takes none).
 
     Returns
