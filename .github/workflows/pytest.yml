@@ -4,9 +4,8 @@ on:
   push:
     branches:
       - main
+  # Every pull request, also one stacked on another branch.
   pull_request:
-    branches:
-      - main
 
 jobs:
   format-check:
