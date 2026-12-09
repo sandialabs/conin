@@ -510,9 +510,7 @@ Inference
 - integer_program, toulbar2 and variable_elimination have one solver per
   backend for MN, BN and DBN, and solve an HMM as its unrolled DBN, so the
   options mean the same for every model type: timing=True is
-  honoured by the integer program on DBNs and HMMs (it was ignored), and
-  solution_with_evidence=True works for an HMM integer program with list
-  evidence (it raised AttributeError).
+  honoured by the integer program on DBNs and HMMs (it was ignored).
 - Every method raises TypeError for an option it does not take, so a
   misspelt option is not silently ignored: variable_elimination and viterbi
   ignored unknown options (e.g. solver=). The message is the same for every
@@ -520,14 +518,15 @@ Inference
   integer_program, toulbar2, a_star and mvr_viterbi it was Python's message,
   which named an internal function.
 - The option solution_with_fixed is removed; use solution_with_evidence,
-  which integer_program, toulbar2 and variable_elimination take (it adds
-  the evidence to solution.states, and has no effect on an HMM, whose
-  solutions hold only the hidden states). toulbar2 took the two as
-  synonyms and variable_elimination ignored solution_with_fixed; the
-  integer program returned the nodes with a fixed indicator variable
-  instead of the evidence. The integer program also left out of every
-  solution a node whose indicator a pyomo constraint fixed (the solution
-  had no log_potential); it now keeps it, as it is not evidence.
+  which integer_program, toulbar2 and variable_elimination take (it adds the
+  evidence to solution.states). On an HMM, whose solutions hold only the
+  hidden states, solution_with_evidence raises TypeError (it was accepted,
+  and the integer program raised AttributeError with list evidence).
+  toulbar2 took the two as synonyms and variable_elimination ignored
+  solution_with_fixed; the integer program returned the nodes with a fixed
+  indicator variable instead of the evidence. The integer program also left
+  out of every solution a node whose indicator a pyomo constraint fixed (the
+  solution had no log_potential); it now keeps it, as it is not evidence.
 - lp_inference and ip_inference (the network-flow integer program) pass
   solver_options to the solver (they were ignored for every solver but
   or_topas), and with solver="or_topas" pass tee (quiet=False) to both

@@ -290,23 +290,35 @@ def test_toulbar2_all_variables_is_a_full_query():
 # ---------------------------------------------------------------------
 
 
-@pytest.mark.skipif(default_mip_solver is None, reason="No MIP solver installed")
-@pytest.mark.parametrize("evidence", [["o0", "o1"], ("o0", "o1")])
-def test_hmm_integer_program_solution_with_evidence(evidence):
-    # With list evidence this raised AttributeError; the hidden states are
-    # returned as for solution_with_evidence=False.
-    hmm = hex_.create_hmm1()
-    expected = map_query(
-        hmm, method="integer_program", evidence=evidence, solver=default_mip_solver
-    )
-    results = map_query(
-        hmm,
-        method="integer_program",
-        evidence=evidence,
-        solution_with_evidence=True,
-        solver=default_mip_solver,
-    )
-    assert results.solution.states == expected.solution.states
+@pytest.mark.parametrize(
+    "method,kwds",
+    [
+        pytest.param(
+            "integer_program",
+            dict(solver=default_mip_solver),
+            marks=pytest.mark.skipif(
+                default_mip_solver is None, reason="No MIP solver installed"
+            ),
+        ),
+        pytest.param("toulbar2", {}, marks=skipif_toulbar2_not_available),
+        pytest.param("variable_elimination", {}),
+    ],
+)
+def test_hmm_solution_with_evidence_raises_type_error(method, kwds):
+    # The solutions of an HMM hold only the hidden states, so the option
+    # would have no effect.
+    with pytest.raises(
+        TypeError,
+        match=rf"^Unexpected options for map_query\(method='{method}'\) on an HMM: "
+        "solution_with_evidence$",
+    ):
+        map_query(
+            hex_.create_hmm1(),
+            method=method,
+            evidence=["o0", "o1"],
+            solution_with_evidence=True,
+            **kwds,
+        )
 
 
 @pytest.mark.skipif(default_mip_solver is None, reason="No MIP solver installed")

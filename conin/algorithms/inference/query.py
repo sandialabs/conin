@@ -270,9 +270,9 @@ def map_query(
         ``dtype`` and ``device``.  ``integer_program`` (but not its network
         flow formulation), ``toulbar2`` and ``variable_elimination`` take
         ``solution_with_evidence``: if ``True``, the ``states`` of every
-        solution include the evidence (by default they leave it out).  It
-        has no effect on an HMM, whose solutions hold only the hidden
-        states.  Every method raises ``TypeError`` for an
+        solution include the evidence (by default they leave it out); for an
+        HMM, whose solutions hold only the hidden states, it raises
+        ``TypeError``.  Every method raises ``TypeError`` for an
         option it does not take (``viterbi`` takes none).
 
     Returns
@@ -385,9 +385,20 @@ def _factor_solve(
 
 
 def _unrolled_hmm_solve(
-    solve: Callable[[Any, munch.Munch], munch.Munch], repn: Any, q: munch.Munch
+    solve: Callable[[Any, munch.Munch], munch.Munch],
+    method: str,
+    repn: Any,
+    q: munch.Munch,
 ) -> munch.Munch:
-    """Solve an HMM query as its unrolled DBN; score the solutions on the HMM."""
+    """Solve an HMM query as its unrolled DBN; score the solutions on the HMM.
+
+    ``solution_with_evidence`` raises ``TypeError``: the solutions hold only
+    the hidden states.
+    """
+    reject_unexpected_options(
+        [name for name in q.options if name == "solution_with_evidence"],
+        f"map_query(method={method!r}) on an HMM",
+    )
     results = solve_unrolled_hmm(solve, repn, q)
     return score_hmm_solutions(results, q.model, q.observed)
 
@@ -399,7 +410,7 @@ def _solve_map_query(repn: PyomoFactorRepresentation, q):
 
 @ovld
 def _solve_map_query(repn: PyomoHMMRepresentation, q):
-    return _unrolled_hmm_solve(_solve_pyomo, repn, q)
+    return _unrolled_hmm_solve(_solve_pyomo, "integer_program", repn, q)
 
 
 @ovld
@@ -414,7 +425,7 @@ def _solve_map_query(repn: Toulbar2FactorRepresentation, q):
 
 @ovld
 def _solve_map_query(repn: Toulbar2HMMRepresentation, q):
-    return _unrolled_hmm_solve(_solve_toulbar2, repn, q)
+    return _unrolled_hmm_solve(_solve_toulbar2, "toulbar2", repn, q)
 
 
 @ovld
@@ -424,7 +435,9 @@ def _solve_map_query(repn: VariableEliminationRepresentation, q):
 
 @ovld
 def _solve_map_query(repn: VariableEliminationHMMRepresentation, q):
-    return _unrolled_hmm_solve(_solve_variable_elimination, repn, q)
+    return _unrolled_hmm_solve(
+        _solve_variable_elimination, "variable_elimination", repn, q
+    )
 
 
 def _hmm_search(
