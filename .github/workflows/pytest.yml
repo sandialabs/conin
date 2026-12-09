@@ -101,7 +101,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       
-      # Cache the conda environment
+      # Cache the conda environment. The keys start with conda-v2-: the
+      # conda- entries saved before the Gurobi job had a cache of its own may
+      # contain gurobipy, and must not be restored.
       - name: Cache conda environment
         uses: actions/cache@v4
         with:
@@ -109,10 +111,10 @@ jobs:
             ~/conda_pkgs_dir
             ~/.conda
             ~/miniconda3/envs
-          key: conda-${{ matrix.os }}-${{ matrix.python-version }}-${{ hashFiles('dev_environment.yml', '*/dev_environment.yml') }}
+          key: conda-v2-${{ matrix.os }}-${{ matrix.python-version }}-${{ hashFiles('dev_environment.yml', '*/dev_environment.yml') }}
           restore-keys: |
-            conda-${{ matrix.os }}-${{ matrix.python-version }}-
-            conda-${{ matrix.os }}-
+            conda-v2-${{ matrix.os }}-${{ matrix.python-version }}-
+            conda-v2-${{ matrix.os }}-
       
       - name: Set up Miniconda
         uses: conda-incubator/setup-miniconda@v3
@@ -159,10 +161,10 @@ jobs:
             ~/conda_pkgs_dir
             ~/.conda
             ~/miniconda3/envs
-          key: conda-ubuntu-latest-3.13-${{ hashFiles('dev_environment.yml') }}
+          key: conda-v2-ubuntu-latest-3.13-${{ hashFiles('dev_environment.yml') }}
           restore-keys: |
-            conda-ubuntu-latest-3.13-
-            conda-ubuntu-latest-
+            conda-v2-ubuntu-latest-3.13-
+            conda-v2-ubuntu-latest-
       
       - name: Set up Miniconda
         uses: conda-incubator/setup-miniconda@v3
@@ -216,7 +218,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Cache the conda environment (using a key for Ubuntu and Python 3.13)
+      # Cache the conda environment under a key of its own: gurobipy is
+      # installed into it, and the other jobs must not restore it (Gurobi
+      # would become their default MIP solver, and the wide_BN examples
+      # exceed its license). No other job's restore-keys is a prefix of it.
       - name: Cache conda environment
         uses: actions/cache@v4
         with:
@@ -224,10 +229,10 @@ jobs:
             ~/conda_pkgs_dir
             ~/.conda
             ~/miniconda3/envs
-          key: conda-ubuntu-latest-3.13-${{ hashFiles('dev_environment.yml') }}
+          key: gurobi-conda-v2-ubuntu-latest-3.13-${{ hashFiles('dev_environment.yml') }}
           restore-keys: |
-            conda-ubuntu-latest-3.13-
-            conda-ubuntu-latest-
+            gurobi-conda-v2-ubuntu-latest-3.13-
+            conda-v2-ubuntu-latest-3.13-
 
       - name: Set up Miniconda
         uses: conda-incubator/setup-miniconda@v3
@@ -277,10 +282,10 @@ jobs:
             ~/conda_pkgs_dir
             ~/.conda
             ~/miniconda3/envs
-          key: conda-ubuntu-latest-3.13-${{ hashFiles('dev_environment.yml') }}
+          key: conda-v2-ubuntu-latest-3.13-${{ hashFiles('dev_environment.yml') }}
           restore-keys: |
-            conda-ubuntu-latest-3.13-
-            conda-ubuntu-latest-
+            conda-v2-ubuntu-latest-3.13-
+            conda-v2-ubuntu-latest-
       
       - name: Set up Miniconda
         uses: conda-incubator/setup-miniconda@v3
@@ -329,10 +334,10 @@ jobs:
             ~/conda_pkgs_dir
             ~/.conda
             ~/miniconda3/envs
-          key: conda-ubuntu-latest-3.13-notebooks-${{ hashFiles('dev_environment.yml') }}
+          key: conda-v2-ubuntu-latest-3.13-notebooks-${{ hashFiles('dev_environment.yml') }}
           restore-keys: |
-            conda-ubuntu-latest-3.13-notebooks-
-            conda-ubuntu-latest-3.13-
+            conda-v2-ubuntu-latest-3.13-notebooks-
+            conda-v2-ubuntu-latest-3.13-
 
       - name: Set up Miniconda
         uses: conda-incubator/setup-miniconda@v3
@@ -389,10 +394,10 @@ jobs:
             ~/conda_pkgs_dir
             ~/.conda
             ~/miniconda3/envs
-          key: conda-ubuntu-latest-3.13-docs-${{ hashFiles('dev_environment.yml') }}
+          key: conda-v2-ubuntu-latest-3.13-docs-${{ hashFiles('dev_environment.yml') }}
           restore-keys: |
-            conda-ubuntu-latest-3.13-docs-
-            conda-ubuntu-latest-3.13-
+            conda-v2-ubuntu-latest-3.13-docs-
+            conda-v2-ubuntu-latest-3.13-
 
       - name: Set up Miniconda
         uses: conda-incubator/setup-miniconda@v3
