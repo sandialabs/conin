@@ -524,8 +524,10 @@ Inference
   the evidence to solution.states, and has no effect on an HMM, whose
   solutions hold only the hidden states). toulbar2 took the two as
   synonyms and variable_elimination ignored solution_with_fixed; the
-  integer program returned every fixed indicator variable instead of the
-  evidence, the same unless a user's pyomo constraint fixed one.
+  integer program returned the nodes with a fixed indicator variable
+  instead of the evidence. The integer program also left out of every
+  solution a node whose indicator a pyomo constraint fixed (the solution
+  had no log_potential); it now keeps it, as it is not evidence.
 - lp_inference and ip_inference (the network-flow integer program) pass
   solver_options to the solver (they were ignored for every solver but
   or_topas), and with solver="or_topas" pass tee (quiet=False) to both
