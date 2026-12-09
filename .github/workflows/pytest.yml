@@ -153,7 +153,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       
-      # Cache the conda environment (using a key for Ubuntu and Python 3.13)
+      # Cache the conda environment under a key per solver: the steps below
+      # add and remove solvers, and the other jobs must not restore that.
+      # No other job's restore-keys is a prefix of it.
       - name: Cache conda environment
         uses: actions/cache@v4
         with:
@@ -161,10 +163,10 @@ jobs:
             ~/conda_pkgs_dir
             ~/.conda
             ~/miniconda3/envs
-          key: conda-v2-ubuntu-latest-3.13-${{ hashFiles('dev_environment.yml') }}
+          key: mip-${{ matrix.solver }}-conda-v2-ubuntu-latest-3.13-${{ hashFiles('dev_environment.yml') }}
           restore-keys: |
+            mip-${{ matrix.solver }}-conda-v2-ubuntu-latest-3.13-
             conda-v2-ubuntu-latest-3.13-
-            conda-v2-ubuntu-latest-
       
       - name: Set up Miniconda
         uses: conda-incubator/setup-miniconda@v3
@@ -180,13 +182,13 @@ jobs:
       - name: Configure solver - none
         if: ${{ matrix.solver == 'none' }}
         run: |
-            pip uninstall highspy || true
+            pip uninstall -y highspy || true
             conda uninstall -y glpk || true
 
       - name: Configure solver - glpk
         if: ${{ matrix.solver == 'glpk' }}
         run: |
-            pip uninstall highspy || true
+            pip uninstall -y highspy || true
             conda install -y glpk
 
       - name: Configure solver - highs
@@ -196,10 +198,20 @@ jobs:
             conda uninstall -y glpk || true
 
       - name: Install package
+        run: pip install -e .
+
+      # Fail here, rather than test with other solvers, if the steps above did
+      # not leave this job's solver as the default (or no solver for "none").
+      - name: Check the default MIP solver
         run: |
-            python -m highspy || true
-            which glpsol || true
-            pip install -e .
+            python -c "
+            import sys
+            import conin.config
+            solver = conin.config.default_mip_solver
+            print('default MIP solver:', solver)
+            expected = {'highs': ('highs', 'appsi_highs'), 'glpk': ('glpk',), 'none': (None,)}
+            sys.exit(solver not in expected['${{ matrix.solver }}'])
+            "
 
       - name: Test with pytest & coverage
         run: pytest -r s -vv conin
