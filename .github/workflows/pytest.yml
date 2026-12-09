@@ -399,6 +399,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Only the docs job's own cache: the others' environments have torch,
+      # and doc/sphinx/conf.py mocks torch only when it is not installed, as
+      # here, so the API pages must build under the mock.
       - name: Cache conda environment
         uses: actions/cache@v4
         with:
@@ -409,7 +412,6 @@ jobs:
           key: conda-v2-ubuntu-latest-3.13-docs-${{ hashFiles('dev_environment.yml') }}
           restore-keys: |
             conda-v2-ubuntu-latest-3.13-docs-
-            conda-v2-ubuntu-latest-3.13-
 
       - name: Set up Miniconda
         uses: conda-incubator/setup-miniconda@v3
