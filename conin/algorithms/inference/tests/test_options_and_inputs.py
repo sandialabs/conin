@@ -172,15 +172,21 @@ def test_log_probability_query_unknown_option_raises_type_error():
         )
 
 
-@pytest.mark.parametrize("option", ["solution_with_evidence", "solution_with_fixed"])
-def test_variable_elimination_solution_with_fixed_is_a_synonym(option):
-    mn = _mn()
-    plain = map_query(mn, method="variable_elimination", evidence={"A": 0})
-    assert "A" not in plain.solution.states
-    results = map_query(
-        mn, method="variable_elimination", evidence={"A": 0}, **{option: True}
-    )
-    assert results.solution.states == {**plain.solution.states, "A": 0}
+@pytest.mark.parametrize(
+    "method,kwds",
+    [
+        pytest.param("integer_program", MIP, marks=needs_mip_solver),
+        pytest.param("toulbar2", {}, marks=needs_toulbar2),
+        pytest.param("variable_elimination", {}),
+    ],
+)
+def test_solution_with_fixed_is_removed(method, kwds):
+    # It was a synonym of solution_with_evidence (for the integer program,
+    # it returned the fixed indicator variables instead of the evidence).
+    with pytest.raises(TypeError, match="solution_with_fixed"):
+        map_query(
+            _mn(), method=method, evidence={"A": 0}, solution_with_fixed=True, **kwds
+        )
 
 
 # ---------------------------------------------------------------------

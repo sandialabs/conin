@@ -16,7 +16,9 @@ import pytest
 
 import conin.examples.hidden_markov_model as hex_
 import conin.examples.markov_network as mex
+from conin.config import default_mip_solver
 from conin.constrained_models import ConstrainedGraphicalModel
+from conin.constraints.pyomo import PyomoConstraint
 from conin.exceptions import InsufficientSolutionsError, InvalidInputError
 from conin.algorithms.inference import map_query
 from conin.algorithms.inference.pyomo import ip_inference, solve_pyomo_map_query_model
@@ -28,7 +30,7 @@ from conin.algorithms.inference.pyomo.hmm_network_flow import (
     parse_aos_solution_pyomo_ip_inference,
     parse_model_solution_pyomo_ip_inference,
 )
-from conin.algorithms.scoring import log_probability
+from conin.algorithms.scoring import log_potential, log_probability
 
 solve_module = importlib.import_module("conin.algorithms.inference.pyomo.solve")
 
@@ -92,19 +94,44 @@ ABC = {"A": 2, "B": 2, "C": 1}
 def test_parse_model_solution_reads_the_assignment():
     model = _abc_model()
     _set_mn_assignment(model, ABC)
-    soln = parse_model_solution_pyomo_map_query(model, False)
+    soln = parse_model_solution_pyomo_map_query(model)
     assert soln.states == ABC
     assert set(soln) == {"states", "log_potential", "solver_objective"}
     assert soln.log_potential is None
 
 
-@pytest.mark.parametrize("with_fixed", [False, True])
-def test_parse_model_solution_with_fixed_evidence(with_fixed):
+def test_parse_model_solution_includes_the_evidence():
+    # solve_pyomo_map_query_model leaves it out unless solution_with_evidence.
     model = _abc_model(evidence={"B": 2})
     _set_mn_assignment(model, ABC)
-    soln = parse_model_solution_pyomo_map_query(model, with_fixed)
-    expected = dict(ABC) if with_fixed else {"A": 2, "C": 1}
-    assert soln.states == expected
+    soln = parse_model_solution_pyomo_map_query(model)
+    assert soln.states == ABC
+
+
+@pytest.mark.skipif(default_mip_solver is None, reason="No MIP solver installed")
+@pytest.mark.parametrize("with_evidence", [False, True])
+def test_map_query_keeps_a_node_fixed_by_a_pyomo_constraint(with_evidence):
+    # A node whose indicator a pyomo constraint fixes is not evidence; it was
+    # left out of the solution, which then had no log_potential.
+    def fix_a(model):
+        for (r, s), var in model.V.items():
+            if r == "A":
+                var.fix(1 if s.value == 0 else 0)
+
+    pgm = mex.ABC().pgm
+    cmodel = ConstrainedGraphicalModel(pgm, constraints=[PyomoConstraint(fix_a)])
+    results = map_query(
+        cmodel,
+        method="integer_program",
+        evidence={"C": 1},
+        solution_with_evidence=with_evidence,
+        solver=default_mip_solver,
+    )
+    states = results.solution.states
+    assert states["A"] == 0
+    assert ("C" in states) == with_evidence
+    expected = log_potential(pgm, {**states, "C": 1})
+    assert results.solution.log_potential == pytest.approx(expected)
 
 
 def test_parse_model_solution_missing_value_raises():
@@ -112,18 +139,15 @@ def test_parse_model_solution_missing_value_raises():
     for var in model.x.values():
         var.set_value(0)
     with pytest.raises(AssertionError, match="do not have values"):
-        parse_model_solution_pyomo_map_query(model, False)
+        parse_model_solution_pyomo_map_query(model)
 
 
-@pytest.mark.parametrize("with_fixed", [False, True])
-def test_parse_aos_solution_matches_parse_model_solution(with_fixed):
+def test_parse_aos_solution_matches_parse_model_solution():
     model = _abc_model(evidence={"B": 2})
     _set_mn_assignment(model, ABC)
-    expected = parse_model_solution_pyomo_map_query(model, with_fixed)
+    expected = parse_model_solution_pyomo_map_query(model)
     aos_solution = _AosSolution(model, objective=expected.solver_objective)
-    assert parse_aos_solution_pyomo_map_query(model, aos_solution, with_fixed) == (
-        expected
-    )
+    assert parse_aos_solution_pyomo_map_query(model, aos_solution) == expected
 
 
 # ---------------------------------------------------------------------
