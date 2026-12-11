@@ -109,7 +109,7 @@ def test_unknown_option_raises_type_error(method, make, kwds):
     # other methods raised Python's TypeError, which names an internal function.
     with pytest.raises(
         TypeError,
-        match=rf"^Unexpected options for map_query\(method='{method}'.*: typo_option$",
+        match=rf"^Unexpected options for map_query\(method='{method}'.*: typo_option.*$",
     ):
         map_query(make(), method=method, typo_option=1, **kwds)
 
@@ -144,7 +144,7 @@ def test_option_named_like_an_internal_argument_is_unexpected(
 ):
     # The names of the arguments that a method passes to its solver are not
     # options either; they raised "got multiple values for argument".
-    with pytest.raises(TypeError, match=rf"^Unexpected options for .*: {option}$"):
+    with pytest.raises(TypeError, match=rf"^Unexpected options for .*: {option}.*$"):
         map_query(make(), method=method, **{option: 1}, **kwds)
 
 

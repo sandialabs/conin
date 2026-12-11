@@ -186,6 +186,32 @@ def ABC2() -> Munch:
     )
 
 
+def ABC3() -> Munch:
+    """
+    Unconstrained example for three variables with pair-wise interactions.  Zero values
+    explicitly prohibit factor combinations from the log-likelihood formulation.
+
+    The best solution is A:0, B:0, C:0.
+    """
+
+    f1 = DiscreteFactor(nodes=["A"], values=[1.0, 1.0])
+    f2 = DiscreteFactor(nodes=["B"], values=[1.0, 1.0])
+    f3 = DiscreteFactor(nodes=["C"], values=[1.0, 1.0])
+    f4 = DiscreteFactor(nodes=["A", "B"], values={(0,0):1.0, (1,0):0.0, (0,1):0.0, (1,1):4.0})
+    f5 = DiscreteFactor(nodes=["B", "C"], values={(0,0):1.0, (1,0):0.0, (0,1):0.0, (1,1):4.0})
+    f6 = DiscreteFactor(nodes=["A", "C"], values={(0,0):1.0, (1,0):0.0, (0,1):0.0, (1,1):0.0})
+    pgm = DiscreteMarkovNetwork(
+        states={"A": [0, 1], "B": [0, 1], "C": [0, 1]},
+        edges=[("A", "B"), ("B", "C"), ("A", "C")],
+        factors=[f1, f2, f3, f4, f5, f6],
+    )
+
+    return Munch(
+        pgm=pgm,
+        solutions=[MPESolution(states={"A": 0, "B": 0, "C": 0})],
+    )
+
+
 def ABC_constrained_pyomo() -> Munch:
     """
     Three variables with pair-wise interactions.
