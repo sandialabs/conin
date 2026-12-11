@@ -141,8 +141,9 @@ def extract_factor_representation_(
             values = factor.values
         total = sum(values)
         if total == 0.0:
-            values = [1 / len(values)] * size
-            total = 1.0
+            raise RuntimeError("Zero-valued factor")
+            #values = [1 / len(values)] * size
+            #total = 1.0
 
         # v
         if isinstance(factor.values, dict):
