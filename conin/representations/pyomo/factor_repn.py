@@ -150,25 +150,22 @@ def extract_factor_representation_(
             if len(vars) == 1:
                 for j, assignment in enumerate(indices):
                     value = factor.values[assignment]
-                    if values[j] > 0:
-                        for key in vars:
-                            value = assignment
-                            key = var_index_map.get(key, key)
-                            v[i, j, key] = State(value)
+                    for key in vars:
+                        value = assignment
+                        key = var_index_map.get(key, key)
+                        v[i, j, key] = State(value)
             else:
                 for j, assignment in enumerate(indices):
                     value = factor.values[assignment]
-                    if values[j] > 0:
-                        for k, key in enumerate(vars):
-                            value = assignment[k]
-                            key = var_index_map.get(key, key)
-                            v[i, j, key] = State(value)
-        else:
-            for j, assignment in enumerate(factor.assignments(pgm_states)):
-                if values[j] > 0:
-                    for key, value in assignment:
+                    for k, key in enumerate(vars):
+                        value = assignment[k]
                         key = var_index_map.get(key, key)
                         v[i, j, key] = State(value)
+        else:
+            for j, assignment in enumerate(factor.assignments(pgm_states)):
+                for key, value in assignment:
+                    key = var_index_map.get(key, key)
+                    v[i, j, key] = State(value)
 
         # w
         for j in range(size):

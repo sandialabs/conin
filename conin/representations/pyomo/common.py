@@ -349,9 +349,6 @@ def _create_pyomo_map_query_model(
         if (i, j) in IJset:
             IRS[i, r, v[i, j, r]].add(j)
 
-    # TODO: Figure out how to marginalize everything except the specified
-    #           variables
-
     # TODO: consistency checks on inputs
     #   v[i,j,r] in S[r]
     #   {(i,j) in w} == IJ
@@ -413,6 +410,132 @@ def _create_pyomo_map_query_model(
     # Maximize the sum of log-values of all posible factors and configurations
     model.o = pe.Objective(
         expr=sum(w[i, j] * model.y[i, j] for i, j in IJ), sense=pe.maximize
+    )
+
+    if timing:  # pragma:nocover
+        timer.toc("create_MN_map_query_model_from_factorial - STOP")
+
+    return model
+
+
+def _create_pyomo_map_query_model_strictly_feasible(
+    *,
+    S: SDict,
+    J: JDict,
+    v: VDict,
+    w: WDict,
+    var_index_map: dict[Any, Any] | None = None,
+    variables: Any = None,
+    timing: bool = False,
+    omit_c5: bool = False,
+) -> Any:
+    #
+    # S[r]: the (finite) set of possible values of variable X_r
+    #           Variable values s can be integers or strings
+    #
+    # J[i]: the (finite) set of possible configurations (rows) of factor i
+    #           J[i] contains the configuration ids for factor i
+    #
+    # v[i,j,r]: the value of variable r in row j of factor i
+    #           Note that v[i,j,r] \in S[r]
+    #           Note that j \in J[i]
+    #
+    # w[i,j]: the log-probability of factor i in configuration j
+    #           Note that j \in J[i]
+    #
+    # var_index_map[hr]: a dictionary that maps hashable value hr to variable name X_r
+    #
+    # omit_c5: If True, the c5 constraints are not created.  Instead, the data
+    #           needed to generate them is stored in model._c5_data, and the
+    #           model.c5_cuts constraint list is used to store generated cuts.
+    #
+    if timing:  # pragma:nocover
+        timer = TicTocTimer()
+        timer.tic("create_MN_map_query_model_from_factorial - START")
+    R = list(S.keys())
+    RS = [(r, s) for r, values in S.items() for s in values]
+
+    J_keys = list(J.keys())
+    IJ = sorted( (i,j) for i in J for j in J[i] )
+
+    # IRS[i, r, s]: the rows j of factor i in which variable r has value s
+    IRS: defaultdict[tuple[Any, Any, Any], set[int]] = defaultdict(set)
+    for i, j, r in v:
+        IRS[i, r, v[i, j, r]].add(j)
+
+    # TODO: consistency checks on inputs
+    #   v[i,j,r] in S[r]
+    #   {(i,j) in w} == IJ
+    if timing:  # pragma:nocover
+        timer.toc("DATA")
+
+    #
+    # Integer programming formulation
+    #
+    model = pe.ConcreteModel()
+
+    # x[r,s] is 1 iff variable X_r = s
+    model.x = pe.Var(RS, within=pe.Binary)
+    # y[i,j] is 1 iff factor i is in configuration (row) j
+    model.y = pe.Var(IJ, within=pe.Binary)
+    # infinite_loglikelihood is 1 if a factor is selected with value 0
+    model.infinite_loglikelihood = pe.Var(within=pe.Binary)
+
+    if var_index_map is None:
+        model.V = PyomoVarWrapper({rs: model.x[rs] for rs in RS})
+    else:
+        model.V = PyomoVarWrapper(
+            {
+                (r, s): model.x[index, s]
+                for r, index in var_index_map.items()
+                for s in S.get(index, [])
+            }
+        )
+
+    if timing:  # pragma:nocover
+        timer.toc("VARIABLES")
+
+    # Each variable X_r only assumes one value
+    def c1_(M: Any, r: Any) -> Any:
+        return sum(M.x[r, s] for s in S[r]) == 1
+
+    model.c1 = pe.Constraint(R, rule=c1_)
+
+    if timing:  # pragma:nocover
+        timer.toc("c1")
+
+    # Each factor i can only be in one configration for the joint distribution
+    def c2_(M: Any, i: Any) -> Any:
+        return sum(M.y[i, j] for j in J[i]) == 1
+
+    model.c2 = pe.Constraint(J_keys, rule=c2_)
+
+    if timing:  # pragma:nocover
+        timer.toc("c2")
+
+    def c3_(M: Any) -> Any:
+        return M.infinite_loglikelihood <= sum(M.y[i,j] for (i,j) in IJ if not (i,j) in w)
+
+    model.c3 = pe.Constraint(rule=c3_)
+
+    if timing:  # pragma:nocover
+        timer.toc("c3")
+
+    if omit_c5:
+        # The c5 constraints are generated with cut generation when solving
+        model._c5_data = munch.Munch(IRS=IRS)
+        model.c5_cuts = pe.ConstraintList()
+    else:
+        add_c5_constraints(model, IRS)
+
+    if timing:  # pragma:nocover
+        timer.toc("c5")
+
+    MIN_W = min(w.values()) * len(J)
+
+    # Maximize the sum of log-values of all posible factors and configurations
+    model.o = pe.Objective(
+        expr=model.infinite_loglikelihood + sum( (w[i, j] if (i,j) in w else MIN_W) * model.y[i, j] for i, j in IJ), sense=pe.maximize
     )
 
     if timing:  # pragma:nocover
@@ -507,6 +630,7 @@ class PyomoFactorRepresentation(Representation):
         variables: Any = None,
         omit_c5: bool = False,
         timing: bool = False,
+        strictly_feasible: bool = True,
     ) -> Any:
         """Build a fresh Pyomo model for one query.
 
@@ -525,7 +649,8 @@ class PyomoFactorRepresentation(Representation):
         -------
         pyomo.environ.ConcreteModel
         """
-        model = _create_pyomo_map_query_model(
+        fn = _create_pyomo_map_query_model_strictly_feasible if strictly_feasible else _create_pyomo_map_query_model
+        model = fn(
             S=self.S,
             J=self.J,
             v=self.v,
@@ -550,4 +675,5 @@ class PyomoFactorRepresentation(Representation):
                     self.constraint_data(evidence=evidence, variables=variables),
                 ),
             )
+
         return model
