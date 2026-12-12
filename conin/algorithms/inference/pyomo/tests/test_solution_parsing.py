@@ -58,6 +58,8 @@ class _AosSolution:
 
 def _set_mn_assignment(model, assignment):
     """Set model.x and model.y to the 0/1 values of a total assignment."""
+    if hasattr(model, "infinite_loglikelihood"):
+        model.infinite_loglikelihood.set_value(0)
     for (r, s), var in model.V.items():
         if not var.is_fixed():
             var.set_value(1 if assignment[r] == s.value else 0)
