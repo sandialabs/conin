@@ -73,7 +73,6 @@ def _solve_toulbar2(repn: Toulbar2FactorRepresentation, q: munch.Munch) -> munch
 def solve_toulbar2_map_query_model(
     model: Any,
     *,
-    solution_with_fixed: bool = False,
     solution_with_evidence: bool = False,
     timing: bool = False,
 ) -> munch.Munch:
@@ -85,9 +84,8 @@ def solve_toulbar2_map_query_model(
         A model built by the ``create_model()`` method of a ``"toulbar2"``
         representation (it has the ``V``, ``states`` and ``V_evidence``
         attributes that map the CFN variables back to the model's nodes).
-    solution_with_fixed, solution_with_evidence : bool, optional
-        Include the evidence variables in the solution (the two names are
-        synonyms).
+    solution_with_evidence : bool, optional
+        Include the evidence variables in the solution.
     timing : bool, optional
         Print timing information.
 
@@ -102,7 +100,6 @@ def solve_toulbar2_map_query_model(
         every assignment), ``solution`` is ``None``, ``solutions`` is empty
         and ``termination_condition`` is ``"infeasible"``, as for A*.
     """
-    solution_with_evidence = solution_with_fixed or solution_with_evidence
     if timing:  # pragma:nocover
         timer = TicTocTimer()
         timer.tic("CFN_map_query - START")

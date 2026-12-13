@@ -297,7 +297,7 @@ nbstripout --install --attributes .gitattributes
 ``nbstripout`` is included in the dev environment (``dev_environment.yml``).
 If you forget this step, CI will reject the pull request with a clear message.
 CI also runs every notebook:
-``pytest --nbmake --nbmake-kernel=python3 doc/notebooks/*.ipynb doc/notebooks/MVR/*.ipynb``.
+``pytest --nbmake --nbmake-kernel=python3 -n auto doc/notebooks/*.ipynb doc/notebooks/MVR/*.ipynb``.
 
 Legal Disclaimer
 ----------------

@@ -175,7 +175,7 @@ The repository also includes conda environment files:
 
 Both include ``pytoulbar2``, ``highspy``, ``smoek`` and ``or_topas`` through
 pip. The development environment additionally includes ``pytest``,
-``pytest-cov``, ``nbmake`` and ``nbstripout``.
+``pytest-cov``, ``pytest-xdist``, ``nbmake`` and ``nbstripout``.
 
 Quick Selection Guide
 ---------------------

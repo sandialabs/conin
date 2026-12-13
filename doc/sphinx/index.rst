@@ -17,6 +17,7 @@ behavior in the codebase.
    probabilistic_graphical_models
    inference
    examples
+   disjunctive_constraints
    model_conversion_io
    hmm_learning
    backends

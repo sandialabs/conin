@@ -382,5 +382,7 @@ Notes
   simulations.
 - ``ConstrainedGraphicalModel`` requires all constraints in a model to use
   the same constraint family.
+- See :doc:`disjunctive_constraints` for a larger example: a disjunction
+  stated as smoek, oracle and recursive constraints.
 - ``create_hmm1`` and ``create_chmm1_*`` are the simplest tested examples for
   documentation and experimentation.

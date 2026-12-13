@@ -97,7 +97,7 @@ pytest .
 
 Tests that need an optional backend (pytoulbar2, torch, a MIP solver)
 are skipped when it is not installed. The notebooks in `doc/notebooks/` are
-run with `pytest --nbmake --nbmake-kernel=python3 doc/notebooks/*.ipynb doc/notebooks/MVR/*.ipynb`.
+run with `pytest --nbmake --nbmake-kernel=python3 -n auto doc/notebooks/*.ipynb doc/notebooks/MVR/*.ipynb`.
 
 If the pytest-cov package is installed, pytest can provide coverage statistics:
 

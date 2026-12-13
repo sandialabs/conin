@@ -124,7 +124,8 @@ also declare its own smoek variables (e.g. ``model.y = smk.binary_variable()``).
 ``method="integer_program"`` supports every kind, and ``method="toulbar2"``
 binary and bounded integer ones (each becomes a toulbar2 variable without
 cost); variable elimination, A* and ``is_feasible`` raise
-``NotImplementedError``.
+``NotImplementedError``. :doc:`disjunctive_constraints` uses such a variable
+for a disjunction, and compares it with the other ways to state one.
 
 .. autoclass:: conin.constraints.SmoekConstraint
    :members:

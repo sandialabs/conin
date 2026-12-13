@@ -1,3 +1,9 @@
+codecov:
+  notify:
+    # The gurobi-tests and coverage jobs each upload a report; without this,
+    # the status is computed from the first (Gurobi-only) one and fails.
+    after_n_builds: 2
+
 coverage:
   status:
     patch: false # Doesn't throw an error if you have less coverage than you started with
