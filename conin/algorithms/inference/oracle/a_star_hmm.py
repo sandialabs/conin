@@ -7,7 +7,6 @@ from conin.graphical_models import HiddenMarkovModel
 from conin.graphical_models.assignments import TimeSequence, as_sequence
 from conin.algorithms.inference.hmm_a_star import hmm_a_star
 from conin.algorithms.inference.results import (
-    TerminationCondition,
     MapQueryResults,
     MAPSolution,
     score_hmm_solutions,

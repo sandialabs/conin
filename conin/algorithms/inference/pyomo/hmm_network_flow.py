@@ -15,7 +15,6 @@ from conin.config import mip_solver
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.exceptions import (
     InfeasibleQueryError,
-    InsufficientSolutionsError,
     InvalidInputError,
 )
 from conin.graphical_models import HiddenMarkovModel
