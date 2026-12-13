@@ -269,7 +269,7 @@ def _ip_inference(
     build_timer.tic(None)
     try:
         M, data = repn.create_model(observed=observed)
-    except InfeasibleQueryError as e:
+    except InfeasibleQueryError:
         # The observations have probability zero: there is no hidden path.
         return MapQueryResults(
             solve_time=build_timer.toc(None),
