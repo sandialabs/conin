@@ -16,6 +16,7 @@ try:
 except (ImportError, OSError) as exc:
     pytest.skip(f"torch not available: {exc}", allow_module_level=True)
 
+from conin.algorithms.inference.results import TerminationCondition
 from conin.algorithms.inference.mvr.viterbi import (  # noqa: E402
     _lattice_mvr_viterbi,
     _reachable_mvr_viterbi,
@@ -523,7 +524,7 @@ def test_map_query_method_mvr_viterbi_matches_the_function(hmm, observed):
     assert sorted(results) == [
         "solution",
         "solutions",
-        "solvetime",
+        "solve_time",
         "termination_condition",
     ]
     assert sorted(results.solution) == [
@@ -623,7 +624,7 @@ def test_map_query_mvr_viterbi_errors(hmm, observed):
         evidence=observed,
     )
     assert results.solution is None and results.solutions == []
-    assert results.termination_condition == "infeasible"
+    assert results.termination_condition == TerminationCondition.infeasible
 
 
 # ===========================

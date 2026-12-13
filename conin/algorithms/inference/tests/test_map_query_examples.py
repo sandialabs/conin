@@ -87,7 +87,7 @@ def test_ABC(method, write_file, options):
     kwargs.update(options)
     results = map_query(example.pgm, **kwargs)
     assert results.solution.states == example.solutions[0].states
-    assert hasattr(results, "solvetime") and type(results.solvetime) is float
+    assert hasattr(results, "solve_time") and type(results.solve_time) is float
 
     # Test with file writing
     if method == "integer_program":
@@ -165,7 +165,7 @@ def test_ABC_constrained(method, write_file, options, example_factory):
     kwargs.update(options)
     results = map_query(example.pgm, **kwargs)
     assert results.solution.states == example.solutions[0].states
-    assert hasattr(results, "solvetime") and type(results.solvetime) is float
+    assert hasattr(results, "solve_time") and type(results.solve_time) is float
 
     # Test with file writing
     if method == "integer_program":
@@ -182,7 +182,7 @@ def test_ABC2_constrained_oracle():
     example = conin.examples.markov_network.ABC2_constrained_oracle()
     results = map_query(example.pgm, method="variable_elimination")
     assert results.solution.states == example.solutions[0].states
-    assert hasattr(results, "solvetime") and type(results.solvetime) is float
+    assert hasattr(results, "solve_time") and type(results.solve_time) is float
 
 
 #
@@ -217,7 +217,7 @@ def test_cancer1_BN(method, write_file, options):
     kwargs.update(options)
     results = map_query(example.pgm, **kwargs)
     assert results.solution.states == example.solutions[0].states
-    assert hasattr(results, "solvetime") and type(results.solvetime) is float
+    assert hasattr(results, "solve_time") and type(results.solve_time) is float
 
     # Test with file writing
     if method == "integer_program":
@@ -256,7 +256,7 @@ def test_wide_BN(method, write_file, options):
     kwargs.update(options)
     results = map_query(example.pgm, **kwargs)
     assert results.solution.states == example.solutions[0].states
-    assert hasattr(results, "solvetime") and type(results.solvetime) is float
+    assert hasattr(results, "solve_time") and type(results.solve_time) is float
 
     # Test with file writing
     if method == "integer_program":
@@ -334,7 +334,7 @@ def test_cancer1_BN_constrained(method, write_file, options, example_factory):
     kwargs.update(options)
     results = map_query(example.pgm, **kwargs)
     assert results.solution.states == example.solutions[0].states
-    assert hasattr(results, "solvetime") and type(results.solvetime) is float
+    assert hasattr(results, "solve_time") and type(results.solve_time) is float
 
     # Test with file writing
     if method == "integer_program":
@@ -407,7 +407,7 @@ def test_wide_BN_constrained1(method, write_file, options, example_factory):
     kwargs.update(options)
     results = map_query(example.pgm, **kwargs)
     assert results.solution.states == example.solutions[0].states
-    assert hasattr(results, "solvetime") and type(results.solvetime) is float
+    assert hasattr(results, "solve_time") and type(results.solve_time) is float
 
     # Test with file writing
     if method == "integer_program":
@@ -480,7 +480,7 @@ def test_wide_BN_constrained2(method, write_file, options, example_factory):
     kwargs.update(options)
     results = map_query(example.pgm, **kwargs)
     assert results.solution.states == example.solutions[0].states
-    assert hasattr(results, "solvetime") and type(results.solvetime) is float
+    assert hasattr(results, "solve_time") and type(results.solve_time) is float
 
     # Test with file writing
     if method == "integer_program":
@@ -543,7 +543,7 @@ def test0_hmm1(method, write_file, options):
     kwargs.update(options)
     results = map_query(pgm, **kwargs)
     assert results.solution.states == ["h0", "h0", "h0", "h0", "h0"]
-    assert hasattr(results, "solvetime") and type(results.solvetime) is float
+    assert hasattr(results, "solve_time") and type(results.solve_time) is float
 
     # Test with file writing (only for default ip_formulation to avoid
     # redundancy; viterbi and a_star write no files)
@@ -753,7 +753,7 @@ def test0_chmm1(method, write_file, options, pgm_factory):
         "h0",
         "h0",
     ]
-    assert hasattr(results, "solvetime") and type(results.solvetime) is float
+    assert hasattr(results, "solve_time") and type(results.solve_time) is float
 
     # Test with file writing (only for default ip_formulation to avoid
     # redundancy; a_star writes no files)
@@ -1097,7 +1097,7 @@ def test_DPGM_weather(method, options, write_file):
     kwargs.update(options)
     results = map_query(example.pgm, **kwargs)
     assert results.solution.states == example.solutions[0].states
-    assert hasattr(results, "solvetime") and type(results.solvetime) is float
+    assert hasattr(results, "solve_time") and type(results.solve_time) is float
 
     # Test with evidence
     kwargs["evidence"] = weather_evidence
@@ -1176,7 +1176,7 @@ def test_DPGM_weather_constrained(method, options, write_file, example_factory):
     kwargs.update(options)
     results = map_query(example.pgm, **kwargs)
     assert results.solution.states == example.solutions[0].states
-    assert hasattr(results, "solvetime") and type(results.solvetime) is float
+    assert hasattr(results, "solve_time") and type(results.solve_time) is float
 
     # Test with evidence
     kwargs["evidence"] = weather_evidence

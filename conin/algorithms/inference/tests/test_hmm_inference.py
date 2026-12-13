@@ -15,6 +15,7 @@ from conin.constraints.oracle.library import (
     has_minimum_number_of_occurrences_constraint,
 )
 
+from conin.algorithms.inference.results import TerminationCondition
 from conin.algorithms.inference.pyomo import ip_inference
 
 import conin.examples.hidden_markov_model as tc
@@ -522,12 +523,8 @@ class Test_or_topas_map_query:
     @pytest.mark.parametrize("observed", [["a", "b"], ["b", "a", "a"]])
     def test_observations_of_probability_zero(self, ip_formulation, observed):
         # The network-flow formulation returned no solution instead.
-        with pytest.raises(InsufficientSolutionsError, match="No solutions found"):
-            map_query(
-                _deterministic_emission_hmm(),
-                evidence=observed,
-                **self.options(ip_formulation, 2),
-            )
+        results = map_query( _deterministic_emission_hmm(), evidence=observed, **self.options(ip_formulation, 2))
+        assert results.termination_condition == TerminationCondition.infeasible
 
     def test_infeasible_constraint(self, chmm1_pyomo, ip_formulation):
         # At least 10 "h0" in 5 time steps.  or_topas raised a bare Exception.

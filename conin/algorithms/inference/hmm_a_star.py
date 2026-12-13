@@ -31,9 +31,9 @@ import munch
 import numpy as np
 
 from conin.algorithms.inference.results import (
-    INFEASIBLE,
-    map_results,
-    map_solution,
+    TerminationCondition,
+    MapQueryResults,
+    MAPSolution,
 )
 from conin.representations.matvec import MatVecHMMRepresentation
 
@@ -208,8 +208,7 @@ def hmm_a_star(
 
         if t == time_steps:
             if feasible is None or feasible(state, seq):
-                soln = map_solution(seq)
-                soln.log_potential = np.float64(-item.priority)
+                soln = MAPSolution(states=seq, log_potential=np.float64(-item.priority))
                 output.append(soln)
                 if len(output) == num_solutions:
                     termination_condition = "ok"
@@ -266,10 +265,10 @@ def hmm_a_star(
     if termination_condition == "unknown":
         # The search space is exhausted.  (If max_iterations, max_time or
         # max_prefixes stopped the search, termination_condition says so.)
-        termination_condition = "ok" if output else INFEASIBLE
+        termination_condition = TerminationCondition.ok if output else TerminationCondition.infeasible
 
-    return map_results(
-        output,
-        solvetime=time.time() - start_time,
+    return MapQueryResults(
+        solutions=output,
+        solve_time=time.time() - start_time,
         termination_condition=termination_condition,
     )

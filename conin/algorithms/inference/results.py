@@ -16,7 +16,7 @@ functions it dispatches to) returns a ``Munch`` with
     :func:`no_solution_results` then (``solution`` is ``None`` and
     ``solutions`` empty), except the integer program with
     ``solver="or_topas"``, which raises.
-``solvetime``
+``solve_time``
     The time spent in the solver or the search, in seconds.
 
 Some methods add a diagnostic key (``cut_stats`` for the integer program with
@@ -47,6 +47,7 @@ variables) to each solution, and the MVR Viterbi adds ``augmented`` (the
 decoded augmented path).
 """
 
+from enum import StrEnum
 import math
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
@@ -57,40 +58,48 @@ from conin.graphical_models import HiddenMarkovModel
 from conin.graphical_models.assignments import as_sequence
 from conin.algorithms.scoring.assignment import hmm_path_log_potential, log_potential
 
-INFEASIBLE = "infeasible"
-"""The ``termination_condition`` of a query without a solution."""
+
+class TerminationCondition(StrEnum):
+    unknown = "unknown"
+    ok = "ok"
+    infeasible = "infeasible"
+    infinite_loglikelihood = "infinite_loglikelihood"
 
 
-def map_solution(
-    states: Any, *, solver_objective: float | None = None, **extra: Any
-) -> munch.Munch:
-    """One solution of a MAP query (``log_potential`` is set by the scoring)."""
-    return munch.Munch(
-        states=states, log_potential=None, solver_objective=solver_objective, **extra
-    )
-
-
-def map_results(
-    solutions: Iterable[munch.Munch],
+def MAPSolution(
     *,
-    solvetime: float,
-    termination_condition: str = "ok",
+    states=None,
+    evidence=None,
+    log_potential: float | None = None,
+    solver_objective: float | None = None,
     **extra: Any,
-) -> munch.Munch:
-    """The result of a MAP query; ``solution`` is the first of ``solutions``."""
-    solutions = list(solutions)
+):
     return munch.Munch(
-        solution=solutions[0] if solutions else None,
-        solutions=solutions,
-        termination_condition=termination_condition,
-        solvetime=solvetime,
+        states=states,
+        log_potential=log_potential,
+        solver_objective=solver_objective,
         **extra,
     )
 
 
-def no_solution_results(solvetime: float) -> munch.Munch:
-    """The result of a query without a solution (:data:`INFEASIBLE`)."""
-    return map_results([], solvetime=solvetime, termination_condition=INFEASIBLE)
+def MapQueryResults(
+    *,
+    solutions: Iterable[MAPSolution] | None = None,
+    solve_time: float | None = None,
+    termination_condition: TerminationCondition = TerminationCondition.unknown,
+    **extra: Any,
+):
+    if solutions:
+        solutions = list(solutions)
+    else:
+        solutions = []
+    return munch.Munch(
+        solution=solutions[0] if solutions else None,
+        solutions=solutions,
+        termination_condition=termination_condition,
+        solve_time=solve_time,
+        **extra,
+    )
 
 
 def _drop_impossible(results: munch.Munch) -> munch.Munch:
@@ -105,7 +114,7 @@ def _drop_impossible(results: munch.Munch) -> munch.Munch:
     results.solutions = solutions
     results.solution = solutions[0] if solutions else None
     if not solutions:
-        results.termination_condition = INFEASIBLE
+        results.termination_condition = TerminationCondition.infinite_loglikelihood
     return results
 
 

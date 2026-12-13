@@ -7,8 +7,9 @@ from conin.graphical_models import HiddenMarkovModel
 from conin.graphical_models.assignments import TimeSequence, as_sequence
 from conin.algorithms.inference.hmm_a_star import hmm_a_star
 from conin.algorithms.inference.results import (
-    map_results,
-    map_solution,
+    TerminationCondition,
+    MapQueryResults,
+    MAPSolution,
     score_hmm_solutions,
 )
 from conin.representations.matvec import MatVecHMMRepresentation
@@ -40,7 +41,7 @@ def a_star_(
 
     Returns:
         munch.Munch: ``solution`` (``None`` if no solution was found),
-        ``solutions``, ``termination_condition`` and ``solvetime`` (see
+        ``solutions``, ``termination_condition`` and ``solve_time`` (see
         :mod:`conin.algorithms.inference.results`); the ``states`` of the solutions are
         tuples of internal indices and their ``log_potential`` is the search
         score.
@@ -103,7 +104,7 @@ def a_star(
     -------
     munch.Munch
         ``solution``, ``solutions``, ``termination_condition`` and
-        ``solvetime``; each solution has ``states`` (the hidden states),
+        ``solve_time``; each solution has ``states`` (the hidden states),
         ``log_potential`` (``log P(hidden, observed)``) and
         ``solver_objective`` (``None``).  See :mod:`conin.algorithms.inference.results`.
         If no feasible sequence is found (the constraints exclude every
@@ -150,12 +151,12 @@ def _a_star(
 
     # Convert internal indices back to external labels
     solutions = [
-        map_solution([matvec.hidden_states[h] for h in sol.states])
+        MAPSolution(states=[matvec.hidden_states[h] for h in sol.states])
         for sol in ans_.solutions
     ]
-    results = map_results(
-        solutions,
-        solvetime=ans_.solvetime,
+    results = MapQueryResults(
+        solutions=solutions,
+        solve_time=ans_.solve_time,
         termination_condition=ans_.termination_condition,
     )
     return score_hmm_solutions(results, hmm, observed)

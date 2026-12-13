@@ -11,9 +11,9 @@ from pyomo.common.timing import TicTocTimer
 
 from conin.algorithms.inference.query_checks import reject_partial_query
 from conin.algorithms.inference.results import (
-    map_results,
-    map_solution,
-    no_solution_results,
+    TerminationCondition,
+    MapQueryResults,
+    MAPSolution,
 )
 from conin.util import try_import
 
@@ -66,7 +66,7 @@ def _solve_toulbar2(repn: Toulbar2FactorRepresentation, q: munch.Munch) -> munch
     except Contradiction:
         # toulbar2 found while the model was built (a constraint that the
         # evidence or the other constraints contradict) that it has no solution.
-        return no_solution_results(solver_timer.toc(None))
+        return MapQueryResults(termination_condition=TerminationCondition.infeasible, solve_time=solver_timer.toc(None))
     return solve_toulbar2_map_query_model(model, timing=q.timing, **options)
 
 
@@ -97,7 +97,7 @@ def solve_toulbar2_map_query_model(
         ``solution`` (``states``, ``{node: state}``; ``solver_objective``,
         the CFN's primal bound, an integer cost; ``log_potential`` is
         ``None``), ``solutions`` (``[solution]``), ``termination_condition``
-        (``"ok"``) and ``solvetime``; see :mod:`conin.algorithms.inference.results`.
+        (``"ok"``) and ``solve_time``; see :mod:`conin.algorithms.inference.results`.
         If the CFN has no solution (the constraints or the evidence exclude
         every assignment), ``solution`` is ``None``, ``solutions`` is empty
         and ``termination_condition`` is ``"infeasible"``, as for A*.
@@ -110,22 +110,22 @@ def solve_toulbar2_map_query_model(
     solver_timer = TicTocTimer()
     solver_timer.tic(None)
     res = model.Solve()
-    solvetime = solver_timer.toc(None)
+    solve_time = solver_timer.toc(None)
     if res is None:
         # pytoulbar2 returns None when no solution exists; conin sets no time
         # limit, so this is never a search that stopped early.
         if timing:  # pragma:nocover
             timer.toc("Completed optimization")
-        return no_solution_results(solvetime)
+        return MapQueryResults(termination_condition=TerminationCondition.infeasible, solve_time=solve_time)
     solution, primal_bound, num_solutions = res
     var = {
         name: model.states[i][solution[i]]
         for name, i in model.V.items()
         if solution_with_evidence or name not in model.V_evidence
     }
-    soln = map_solution(var, solver_objective=primal_bound)
+    soln = MAPSolution(states=var, solver_objective=primal_bound)
 
     if timing:  # pragma:nocover
         timer.toc("Completed optimization")
 
-    return map_results([soln], solvetime=solvetime)
+    return MapQueryResults(solutions=[soln], solve_time=solve_time, termination_condition=TerminationCondition.ok)

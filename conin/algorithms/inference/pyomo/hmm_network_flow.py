@@ -25,9 +25,9 @@ from conin.algorithms.inference.pyomo.solve import solve_model, solve_with_or_to
 from conin.representations.methods import reject_options_not_taken
 from conin.representations.pyomo import PyomoNetworkFlowHMMRepresentation
 from conin.algorithms.inference.results import (
-    map_results,
-    map_solution,
-    no_solution_results,
+    TerminationCondition,
+    MapQueryResults,
+    MAPSolution,
     score_hmm_solutions,
 )
 
@@ -109,7 +109,7 @@ def lp_inference(
     -------
     munch.Munch
         ``solution``, ``solutions``, ``termination_condition`` and
-        ``solvetime``; the solution has ``states`` (the hidden states),
+        ``solve_time``; the solution has ``states`` (the hidden states),
         ``log_potential`` (``log P(hidden, observed)``) and
         ``solver_objective`` (the LP objective).  See
         :mod:`conin.algorithms.inference.results`.  If the observations have
@@ -153,7 +153,7 @@ def _lp_inference(
         M, data = repn.create_model(observed=observed)
     except InfeasibleQueryError:
         # The observations have probability zero: there is no hidden path.
-        return no_solution_results(timer.toc(None))
+        return MapQueryResults(solve_time=timer.toc(None), termination_condition=TerminationCondition.infinite_loglikelihood)
     if debug:
         toc("Generating Model - STOP")
     if debug:
@@ -162,10 +162,10 @@ def _lp_inference(
 
     timer.tic(None)
     res, infeasible = solve_model(opt, M, tee=not quiet)
-    solvetime = timer.toc(None)
+    solve_time = timer.toc(None)
 
     if infeasible:
-        return no_solution_results(solvetime)
+        return MapQueryResults(solve_time=timer.toc(None), termination_condition=TerminationCondition.infinite_loglikelihood)
     if debug:
         toc("Optimizing Model - STOP")
 
@@ -181,8 +181,10 @@ def _lp_inference(
             hidden[t] != "__UNKNOWN__"
         ), f"ERROR: Unexpected missing hidden state at time step {t}"
 
-    ans = map_results(
-        [map_solution(hidden, solver_objective=objective)], solvetime=solvetime
+    ans = MapQueryResults(
+        solutions=[MAPSolution(states=hidden, solver_objective=objective)],
+        solve_time=solve_time,
+        termination_condition=TerminationCondition.ok
     )
     score_hmm_solutions(ans, hmm, observed)
     if debug:
@@ -226,7 +228,7 @@ def ip_inference(
     -------
     munch.Munch
         ``solution``, ``solutions``, ``termination_condition`` and
-        ``solvetime``; each solution has ``states`` (the hidden states),
+        ``solve_time``; each solution has ``states`` (the hidden states),
         ``log_potential`` (``log P(hidden, observed)``),
         ``solver_objective`` (the IP objective) and ``variables`` (the
         nonzero model variables).  See :mod:`conin.algorithms.inference.results`.
@@ -263,12 +265,7 @@ def _ip_inference(
         M, data = repn.create_model(observed=observed)
     except InfeasibleQueryError as e:
         # The observations have probability zero: there is no hidden path.
-        if solver == "or_topas":
-            raise InsufficientSolutionsError(
-                "No solutions found by the 'or_topas' solver: the observations "
-                "have probability zero"
-            ) from e
-        return no_solution_results(build_timer.toc(None))
+        return MapQueryResults(solve_time=build_timer.toc(None), termination_condition=TerminationCondition.infinite_loglikelihood)
     T = len(observed)
     if debug:
         toc("Generating Model - STOP")
@@ -276,7 +273,7 @@ def _ip_inference(
         if debug:
             tic("Optimizing Model with OR_TOPAS - START")
 
-        aos_solutions, solvetime = solve_with_or_topas(M, solver_options, tee=not quiet)
+        aos_solutions, solve_time = solve_with_or_topas(M, solver_options, tee=not quiet)
 
         if debug:
             toc("Optimizing Model with OR_TOPAS - STOP")
@@ -296,10 +293,10 @@ def _ip_inference(
         timer = TicTocTimer()
         timer.tic(None)
         res, infeasible = solve_model(opt, M, tee=not quiet)
-        solvetime = timer.toc(None)
+        solve_time = timer.toc(None)
 
         if infeasible:
-            return no_solution_results(solvetime)
+            return MapQueryResults(solve_time=timer.toc(None), termination_condition=TerminationCondition.infinite_loglikelihood)
         if debug:
             toc("Optimizing Model - STOP")
 
@@ -323,7 +320,7 @@ def _ip_inference(
         print(f"T: {len(data.T)}")
         print(f"A: {len(data.hmm.A)}")
 
-    results = map_results(solutions, solvetime=solvetime)
+    results = MapQueryResults(solutions=solutions, solve_time=solve_time, termination_condition=TerminationCondition.ok)
     return score_hmm_solutions(results, hmm, observed)
 
 
@@ -344,7 +341,7 @@ def parse_model_solution_pyomo_ip_inference(
         str(v): pyo.value(v) for v in model_variables if math.fabs(pyo.value(v)) > 1e-3
     }
 
-    return map_solution(hidden, solver_objective=objective, variables=variables)
+    return MAPSolution(states=hidden, solver_objective=objective, variables=variables)
 
 
 def parse_aos_solution_pyomo_ip_inference(
@@ -371,4 +368,4 @@ def parse_aos_solution_pyomo_ip_inference(
         if math.fabs(aos_var.value) > 1e-3
     }
 
-    return map_solution(hidden, solver_objective=objective, variables=variables)
+    return MAPSolution(states=hidden, solver_objective=objective, variables=variables)

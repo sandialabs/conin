@@ -117,7 +117,7 @@ def test_no_solution_within_max_iterations_is_reported():
     assert results.solution is None
     assert results.solutions == []
     assert results.termination_condition == "max_iterations: 505"
-    assert results.solvetime >= 0
+    assert results.solve_time >= 0
 
 
 def test_max_time_stops_the_search():

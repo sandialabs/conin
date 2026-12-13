@@ -9,9 +9,9 @@ import munch
 from pyomo.common.timing import TicTocTimer
 
 from conin.algorithms.inference.results import (
-    map_results,
-    map_solution,
-    no_solution_results,
+    TerminationCondition,
+    MapQueryResults,
+    MAPSolution,
 )
 from conin.algorithms.util.variable_elimination import max_product
 from conin.io import save_model
@@ -48,10 +48,9 @@ def solve_variable_elimination_map_query_model(
     munch.Munch
         ``solution`` (``states``, a dict; ``log_potential`` and
         ``solver_objective`` are ``None``), ``solutions`` (``[solution]``),
-        ``termination_condition`` (``"ok"``) and ``solvetime``; see
+        ``termination_condition`` (``"ok"``) and ``solve_time``; see
         :mod:`conin.algorithms.inference.results`.  If the evidence (with the
-        constraint factors) has probability zero, there is no solution
-        (:func:`~conin.algorithms.inference.results.no_solution_results`).
+        constraint factors) has probability zero, there is no solution.
 
     Raises
     ------
@@ -64,10 +63,10 @@ def solve_variable_elimination_map_query_model(
     value, states = max_product(
         model.factors, model.states, variables=variables, evidence=evidence
     )
-    solvetime = solver_timer.toc(None)
+    solve_time = solver_timer.toc(None)
     if value == -math.inf:
-        return no_solution_results(solvetime)
-    return map_results([map_solution(states)], solvetime=solvetime)
+        return MapQueryResults(solve_time=solve_time, termination_condition=TerminationCondition.infinite_loglikelihood)
+    return MapQueryResults(solutions=[MAPSolution(states=states)], solve_time=solve_time, termination_condition=TerminationCondition.ok)
 
 
 def _with_timing(timing: bool, func: Callable[[], R]) -> R:

@@ -9,9 +9,9 @@ from conin.constrained_models import ConstrainedGraphicalModel
 from conin.graphical_models import HiddenMarkovModel
 from conin.graphical_models.assignments import TimeSequence, as_sequence
 from conin.algorithms.inference.results import (
-    map_results,
-    map_solution,
-    no_solution_results,
+    TerminationCondition,
+    MapQueryResults,
+    MAPSolution,
     score_hmm_solutions,
 )
 from conin.representations.matvec import MatVecHMMRepresentation
@@ -32,8 +32,7 @@ def viterbi_(*, observed: Sequence[int], hmm: MatVecHMMRepresentation) -> munch.
         munch.Munch: The result (see :mod:`conin.algorithms.inference.results`); the
         ``states`` of the solution are internal indices and its
         ``log_potential`` is the Viterbi score.  If every hidden sequence has
-        probability zero with the observations, there is no solution
-        (:func:`~conin.algorithms.inference.results.no_solution_results`).
+        probability zero with the observations, there is no solution.
     """
     timer = TicTocTimer()
     timer.tic(None)
@@ -77,7 +76,7 @@ def viterbi_(*, observed: Sequence[int], hmm: MatVecHMMRepresentation) -> munch.
 
     if max_prob == -np.inf:
         # Every path has probability zero; the backpointers are meaningless.
-        return no_solution_results(timer.toc(None))
+        return MapQueryResults(solve_time=timer.toc(None), termination_conditon=TerminationCondition.infinite_loglikelihood)
 
     # Path backtracking
     hidden = [0] * time_steps
@@ -85,9 +84,12 @@ def viterbi_(*, observed: Sequence[int], hmm: MatVecHMMRepresentation) -> munch.
     for t in range(time_steps - 2, -1, -1):
         hidden[t] = backpointer[hidden[t + 1], t + 1]
 
-    soln = map_solution(hidden)
+    soln = MAPSolution(states=hidden)
     soln.log_potential = max_prob
-    return map_results([soln], solvetime=timer.toc(None))
+    return MapQueryResults(solutions=[soln],
+                solve_time=timer.toc(None),
+                termination_condition=TerminationCondition.ok,
+                )
 
 
 def viterbi(
@@ -108,7 +110,7 @@ def viterbi(
 
     Returns:
         munch.Munch: ``solution``, ``solutions``, ``termination_condition``
-        and ``solvetime``; the solution has ``states`` (the hidden states),
+        and ``solve_time``; the solution has ``states`` (the hidden states),
         ``log_potential`` (``log P(hidden, observed)``) and
         ``solver_objective`` (``None``).  See :mod:`conin.algorithms.inference.results`.
         If the observations have probability zero, ``solution`` is ``None``,
@@ -131,12 +133,12 @@ def _viterbi(repn: MatVecHMMRepresentation, *, observed: list[Any]) -> munch.Mun
 
     # Convert internal indices back to external labels
     solutions = [
-        map_solution([repn.hidden_states[h] for h in sol.states])
+        MAPSolution(states=[repn.hidden_states[h] for h in sol.states])
         for sol in ans_.solutions
     ]
-    results = map_results(
-        solutions,
-        solvetime=ans_.solvetime,
-        termination_condition=ans_.termination_condition,
+    results = MapQueryResults(
+        solutions=solutions,
+        solve_time=ans_.solve_time,
+        termination_condition=TerminationCondition.ok,
     )
     return score_hmm_solutions(results, hmm, observed)

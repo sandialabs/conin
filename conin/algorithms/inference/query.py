@@ -55,9 +55,9 @@ from conin.representations.variable_elimination import (
 
 from .hmm_results import key_solutions_by_time, solve_unrolled_hmm
 from .results import (
-    map_results,
-    map_solution,
-    no_solution_results,
+    TerminationCondition,
+    MapQueryResults,
+    MAPSolution,
     score_hmm_solutions,
     score_solutions,
 )
@@ -276,7 +276,7 @@ def map_query(
         The same keys for every method (see :mod:`conin.algorithms.inference.results`):
         ``solution`` (the best solution), ``solutions`` (best first),
         ``termination_condition`` (``"ok"`` or why the search stopped) and
-        ``solvetime``.  If the evidence or the constraints exclude every
+        ``solve_time``.  If the evidence or the constraints exclude every
         assignment, ``solution`` is ``None``, ``solutions`` is empty and
         ``termination_condition`` is ``"infeasible"``, for every method
         (``integer_program`` with ``solver="or_topas"`` raises instead).
@@ -485,11 +485,12 @@ def _solve_map_query(repn: MVRHMMRepresentation, q):
             **q.options,
         )
     except InfeasibleQueryError:
-        return no_solution_results(timer.toc(None))
-    solvetime = timer.toc(None)
+        return MapQueryResults(solve_time=timer.toc(None), termination_condition=TerminationCondition.infeasible)
+    solve_time = timer.toc(None)
     states = dict(enumerate(hidden)) if isinstance(evidence, dict) else hidden
-    results = map_results(
-        [map_solution(states, augmented=augmented)], solvetime=solvetime
+    results = MapQueryResults(
+        solutions=[MAPSolution(states=states, augmented=augmented)], solve_time=solve_time,
+        termination_condition=TerminationCondition.ok,
     )
     # The observations may be sparse ({time: label}); an unobserved time
     # contributes its transition only, as in the MVR Viterbi's own score.

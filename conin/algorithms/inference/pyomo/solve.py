@@ -15,9 +15,9 @@ from conin.config import mip_solver
 from conin.exceptions import InsufficientSolutionsError, InvalidInputError
 from conin.algorithms.inference.query_checks import reject_partial_query
 from conin.algorithms.inference.results import (
-    map_results,
-    map_solution,
-    no_solution_results,
+    TerminationCondition,
+    MapQueryResults,
+    MAPSolution,
 )
 from conin.representations.methods import reject_options_not_taken
 from conin.representations.pyomo.common import (
@@ -88,7 +88,7 @@ def solve_with_or_topas(
     Returns
     -------
     tuple
-        ``(solutions, solvetime)``: the or_topas solutions (not empty) and
+        ``(solutions, solve_time)``: the or_topas solutions (not empty) and
         the time spent in or_topas.
 
     Raises
@@ -128,10 +128,10 @@ def solve_with_or_topas(
                 "No solutions found by the 'or_topas' solver: the model is infeasible"
             ) from e
         raise RuntimeError(f"The 'or_topas' solver failed: {e}") from e
-    solvetime = solver_timer.toc(None)
+    solve_time = solver_timer.toc(None)
     if not aos_pm.solutions:
         raise InsufficientSolutionsError("No solutions found by the 'or_topas' solver")
-    return aos_pm.solutions, solvetime
+    return aos_pm.solutions, solve_time
 
 
 def _solve_pyomo(repn: PyomoFactorRepresentation, q: munch.Munch) -> munch.Munch:
@@ -188,9 +188,8 @@ def solve_pyomo_map_query_model(
     other solvers, the c5 constraints are added to the model before solving.
 
     If the solver proves the model infeasible (the evidence or the
-    constraints exclude every assignment), the result has no solution
-    (:func:`~conin.algorithms.inference.results.no_solution_results`); other solver
-    failures raise ``RuntimeError``.  ``solver="or_topas"`` raises for an
+    constraints exclude every assignment), the result has no solution;
+    other solver failures raise ``RuntimeError``.  ``solver="or_topas"`` raises for an
     infeasible model too.
     """
     solver = mip_solver(solver)
@@ -211,7 +210,7 @@ def solve_pyomo_map_query_model(
         if timing:  # pragma:nocover
             timer.toc("Initialize solver")
 
-        aos_solutions, solvetime = solve_with_or_topas(model, solver_options, tee=tee)
+        aos_solutions, solve_time = solve_with_or_topas(model, solver_options, tee=tee)
 
         if timing:  # pragma:nocover
             timer.toc("Completed optimization")
@@ -255,13 +254,14 @@ def solve_pyomo_map_query_model(
         solver_timer = TicTocTimer()
         solver_timer.tic(None)
         res = opt.solve(tee=tee, save_results=False)
-        solvetime = solver_timer.toc(None)
+        solve_time = solver_timer.toc(None)
 
         if timing:  # pragma:nocover
             timer.toc("Completed optimization")
 
         if is_infeasible(res):
-            return no_solution_results(solvetime)
+            return MapQueryResults(solve_time=solve_time, termination_condition=TerminationCondition.infeasible)
+
         solutions = [parse_model_solution_pyomo_map_query(model, solution_with_fixed)]
         if cut_generator is not None:
             cut_stats = munch.Munch(
@@ -286,13 +286,14 @@ def solve_pyomo_map_query_model(
         solver_timer = TicTocTimer()
         solver_timer.tic(None)
         res, infeasible = solve_model(opt, model, tee=tee)
-        solvetime = solver_timer.toc(None)
+        solve_time = solver_timer.toc(None)
 
         if timing:  # pragma:nocover
             timer.toc("Completed optimization")
 
         if infeasible:
-            return no_solution_results(solvetime)
+            return MapQueryResults(solve_time=solve_time, termination_condition=TerminationCondition.infeasible)
+
         solutions = [parse_model_solution_pyomo_map_query(model, solution_with_fixed)]
 
     #
@@ -306,7 +307,8 @@ def solve_pyomo_map_query_model(
     if timing:  # pragma:nocover
         timer.toc("optimize_map_query_model - STOP")
 
-    results = map_results(solutions, solvetime=solvetime)
+    results = MapQueryResults(solutions=solutions, solve_time=solve_time, termination_condition=TerminationCondition.ok)
+
     if cut_stats is not None:
         results.cut_stats = cut_stats
         if timing:  # pragma:nocover
@@ -333,7 +335,7 @@ def parse_model_solution_pyomo_map_query(
         fixed_variables
     ), "Some variables do not have values."
 
-    return map_solution(var, solver_objective=pe.value(model.o))
+    return MAPSolution(states=var, solver_objective=pe.value(model.o))
 
 
 def parse_aos_solution_pyomo_map_query(
@@ -361,4 +363,4 @@ def parse_aos_solution_pyomo_map_query(
 
     obj_list = aos_solution._objectives
     assert len(obj_list) > 0, "Solution in parse_aos_solution has empty objective list"
-    return map_solution(var, solver_objective=obj_list[0].value)
+    return MAPSolution(states=var, solver_objective=obj_list[0].value)

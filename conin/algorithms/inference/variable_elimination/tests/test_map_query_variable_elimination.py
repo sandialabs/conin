@@ -30,7 +30,7 @@ def test_mn_solution():
     example = mex.ABC()
     results = _ve(example.pgm)
     assert _states(results) == example.solutions[0].states
-    assert "solvetime" in results
+    assert "solve_time" in results
     assert isinstance(results, munch.Munch)
 
 

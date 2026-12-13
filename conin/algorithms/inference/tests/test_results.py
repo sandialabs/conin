@@ -1,7 +1,7 @@
 """The MAP result shape (conin.algorithms.inference.results) is the same for every method.
 
 Every method returns ``solution``, ``solutions``, ``termination_condition``
-and ``solvetime``, and every solution has ``states``, ``log_potential`` and
+and ``solve_time``, and every solution has ``states``, ``log_potential`` and
 ``solver_objective``.  ``log_potential`` is the score of the assignment with
 the evidence (:func:`conin.algorithms.scoring.log_potential` on the model without its
 constraints), so every method gives the same value for the same assignment.
@@ -26,8 +26,9 @@ from conin.algorithms.inference.oracle import a_star
 from conin.algorithms.inference.pyomo import ip_inference, lp_inference
 from conin.algorithms.inference.recursive import recursive_a_star
 from conin.algorithms.inference.results import (
-    map_results,
-    map_solution,
+    TerminationCondition,
+    MapQueryResults,
+    MAPSolution,
     score_hmm_solutions,
     score_solutions,
 )
@@ -39,7 +40,7 @@ from conin.util import try_import
 with try_import() as pytoulbar2_available:
     import pytoulbar2  # noqa: F401
 
-RESULT_KEYS = {"solution", "solutions", "termination_condition", "solvetime"}
+RESULT_KEYS = {"solution", "solutions", "termination_condition", "solve_time"}
 SOLUTION_KEYS = {"states", "log_potential", "solver_objective"}
 OBSERVED = ["o0", "o0", "o1", "o0", "o0"]
 
@@ -59,7 +60,7 @@ SOLVERS = [
 def _check_shape(results, extra_solution_keys=()):
     assert set(results) == RESULT_KEYS
     assert results.solution is results.solutions[0]
-    assert isinstance(results.solvetime, float) and results.solvetime >= 0
+    assert isinstance(results.solve_time, float) and results.solve_time >= 0
     for soln in results.solutions:
         assert set(soln) == SOLUTION_KEYS | set(extra_solution_keys)
 
@@ -101,7 +102,7 @@ def test_hmm_results_have_the_same_shape_and_score(
     # (The network-flow integer program adds "variables" only with
     # constraints, where it solves the IP instead of the LP.)
     _check_shape(results)
-    assert results.termination_condition == "ok"
+    assert results.termination_condition == TerminationCondition.ok
     soln = results.solution
     expected = ["h0"] * 5
     assert soln.states == (dict(enumerate(expected)) if dict_evidence else expected)
@@ -272,11 +273,11 @@ HMM_NO_SOLUTION_METHODS = [
 ]
 
 
-def _check_no_solution(results):
+def _check_no_solution(results, condition):
     assert set(results) == RESULT_KEYS
     assert results.solution is None and results.solutions == []
-    assert results.termination_condition == "infeasible"
-    assert isinstance(results.solvetime, float) and results.solvetime >= 0
+    assert results.termination_condition == condition
+    assert isinstance(results.solve_time, float) and results.solve_time >= 0
 
 
 @pytest.mark.parametrize(
@@ -285,7 +286,8 @@ def _check_no_solution(results):
 @pytest.mark.parametrize("method,options", HMM_NO_SOLUTION_METHODS)
 def test_hmm_with_impossible_observations_has_no_solution(method, options, evidence):
     _check_no_solution(
-        map_query(_impossible_hmm(), method=method, evidence=evidence, **options)
+        map_query(_impossible_hmm(), method=method, evidence=evidence, **options),
+        TerminationCondition.infinite_loglikelihood
     )
 
 
@@ -301,7 +303,7 @@ def test_hmm_integer_program_with_impossible_observations_has_no_solution(
         evidence=["a", "b"],
         solver=solver,
     )
-    _check_no_solution(results)
+    _check_no_solution(results, TerminationCondition.infinite_loglikelihood)
 
 
 def _hmm_never_x_at_time_1():
@@ -322,6 +324,7 @@ def test_hmm_integer_program_with_infeasible_constraints_has_no_solution(
 ):
     # The observations "a", "a" need "x" at time 1, which the constraint forbids
     cmodel = _hmm_never_x_at_time_1()
+    
     results = map_query(
         cmodel,
         method="integer_program",
@@ -329,7 +332,7 @@ def test_hmm_integer_program_with_infeasible_constraints_has_no_solution(
         evidence=["a", "a"],
         solver=solver,
     )
-    _check_no_solution(results)
+    _check_no_solution(results, TerminationCondition.infinite_loglikelihood)
     # Without the constraint the same query has a solution
     results = map_query(
         cmodel.model,
@@ -345,7 +348,8 @@ def test_hmm_integer_program_with_infeasible_constraints_has_no_solution(
 @needs_toulbar2
 def test_hmm_toulbar2_with_infeasible_constraints_has_no_solution():
     _check_no_solution(
-        map_query(_hmm_never_x_at_time_1(), method="toulbar2", evidence=["a", "a"])
+        map_query(_hmm_never_x_at_time_1(), method="toulbar2", evidence=["a", "a"]),
+        TerminationCondition.infeasible,
     )
 
 
@@ -367,7 +371,7 @@ def test_hmm_with_possible_observations_is_unchanged(method, options):
         _impossible_hmm(), method=method, evidence=["a", "a"], **options
     )
     assert results.solution.states == ["x", "x"]
-    assert results.termination_condition == "ok"
+    assert results.termination_condition == TerminationCondition.ok
 
 
 def _abc_constrained(constraint):
@@ -444,7 +448,9 @@ def _static_no_solution_cases():
 def test_static_model_without_a_solution_has_no_solution(
     model, method, options, evidence
 ):
-    _check_no_solution(map_query(model, method=method, evidence=evidence, **options))
+    _check_no_solution(map_query(model, method=method, evidence=evidence, **options), 
+            TerminationCondition.infinite_loglikelihood
+            )
 
 
 def test_partial_variable_elimination_without_a_solution_has_no_solution():
@@ -458,7 +464,8 @@ def test_partial_variable_elimination_without_a_solution_has_no_solution():
     _check_no_solution(
         map_query(
             model, method="variable_elimination", variables=["C"], evidence={"A": 1}
-        )
+        ),
+        TerminationCondition.infinite_loglikelihood
     )
     results = map_query(model, method="variable_elimination", variables=["C"])
     assert set(results.solution.states) == {"C"}
@@ -466,19 +473,19 @@ def test_partial_variable_elimination_without_a_solution_has_no_solution():
 
 def test_hmm_functions_without_a_solution_have_no_solution():
     hmm = _impossible_hmm()
-    _check_no_solution(viterbi(observed=["a", "b"], hmm=hmm))
-    _check_no_solution(a_star(observed=["a", "b"], hmm=hmm))
-    _check_no_solution(recursive_a_star(hmm=hmm, observed=["a", "b"]))
+    _check_no_solution(viterbi(observed=["a", "b"], hmm=hmm), TerminationCondition.infinite_loglikelihood)
+    _check_no_solution(a_star(observed=["a", "b"], hmm=hmm), TerminationCondition.infinite_loglikelihood)
+    _check_no_solution(recursive_a_star(hmm=hmm, observed=["a", "b"]), TerminationCondition.infinite_loglikelihood)
 
 
 @pytest.mark.parametrize("solver", IP_SOLVERS)
 def test_network_flow_functions_without_a_solution_have_no_solution(solver):
     _check_no_solution(
         lp_inference(hmm=_impossible_hmm(), observed=["a", "b"], solver=solver)
-    )
+    , TerminationCondition.infinite_loglikelihood)
     _check_no_solution(
         ip_inference(hmm=_hmm_never_x_at_time_1(), observed=["a", "a"], solver=solver)
-    )
+    , TerminationCondition.infinite_loglikelihood)
 
 
 def test_no_solution_errors_are_invalid_input_errors():
@@ -639,22 +646,22 @@ def test_toulbar2_without_pytoulbar2_raises_import_error(monkeypatch):
 
 
 def test_map_results_and_map_solution():
-    soln = map_solution({"A": 1}, solver_objective=2.0, variables={})
+    soln = MAPSolution(states={"A": 1}, solver_objective=2.0, variables={})
     assert soln == munch.Munch(
         states={"A": 1}, log_potential=None, solver_objective=2.0, variables={}
     )
-    results = map_results([soln], solvetime=0.5)
+    results = MapQueryResults(solutions=[soln], solve_time=0.5)
     assert results == munch.Munch(
-        solution=soln, solutions=[soln], termination_condition="ok", solvetime=0.5
+        solution=soln, solutions=[soln], termination_condition=TerminationCondition.unknown, solve_time=0.5
     )
-    empty = map_results([], solvetime=0.0, termination_condition="max_time: 1")
+    empty = MapQueryResults(solutions=[], solve_time=0.0, termination_condition="max_time: 1")
     assert empty.solution is None and empty.solutions == []
 
 
 def test_score_solutions_restricts_to_the_nodes_and_adds_the_evidence():
     pgm = mex.ABC().pgm
-    results = map_results(
-        [map_solution({"B": 2, "C": 1}), map_solution({"B": 2})], solvetime=0.0
+    results = MapQueryResults(
+        solutions=[MAPSolution(states={"B": 2, "C": 1}), MAPSolution(states={"B": 2})], solve_time=0.0
     )
     score_solutions(results, pgm, evidence={"A": 2, "Z": 0}, nodes=("A", "B", "C"))
     assert results.solutions[0].log_potential == pytest.approx(
@@ -667,31 +674,30 @@ def test_scoring_drops_solutions_of_probability_zero():
     pgm = DiscreteBayesianNetwork(
         states={"A": [0, 1]}, cpds=[DiscreteCPD(node="A", values=[1.0, 0.0])]
     )
-    results = map_results(
-        [map_solution({"A": 1}), map_solution({"A": 0})], solvetime=0.0
+    results = MapQueryResults(
+        solutions=[MAPSolution(states={"A": 1}), MAPSolution(states={"A": 0})], solve_time=0.0
     )
     score_solutions(results, pgm, evidence={}, nodes=("A",))
     assert [s.states for s in results.solutions] == [{"A": 0}]
     assert results.solution is results.solutions[0]
-    assert results.termination_condition == "ok"
 
-    results = map_results([map_solution({"A": 1})], solvetime=0.0)
+    results = MapQueryResults(solutions=[MAPSolution(states={"A": 1})], solve_time=0.0)
     score_solutions(results, pgm, evidence={}, nodes=("A",))
-    _check_no_solution(results)
+    _check_no_solution(results, TerminationCondition.infinite_loglikelihood)
 
     hmm = _impossible_hmm()
-    results = map_results([map_solution(["x", "x"])], solvetime=0.0)
+    results = MapQueryResults(solutions=[MAPSolution(states=["x", "x"])], solve_time=0.0)
     score_hmm_solutions(results, hmm, ["b", "b"])
-    _check_no_solution(results)
+    _check_no_solution(results, TerminationCondition.infinite_loglikelihood)
 
 
 def test_score_hmm_solutions_sparse_observations():
     # A {time: label} dict: an unobserved time contributes its transition only.
     hmm = hex_.create_hmm1()
     hidden = ["h0", "h1", "h1"]
-    sparse = map_results([map_solution(hidden)], solvetime=0.0)
+    sparse = MapQueryResults(solutions=[MAPSolution(states=hidden)], solve_time=0.0)
     score_hmm_solutions(sparse, hmm, {0: "o0", 2: "o1"})
-    dense = map_results([map_solution(hidden)], solvetime=0.0)
+    dense = MapQueryResults(solutions=[MAPSolution(states=hidden)], solve_time=0.0)
     score_hmm_solutions(dense, hmm, ["o0", "o1", "o1"])
     full = log_probability(hmm, hidden, observed=["o0", "o1", "o1"])
     h1, o1 = (

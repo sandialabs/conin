@@ -7,8 +7,8 @@ from conin.graphical_models import HiddenMarkovModel
 from conin.graphical_models.assignments import TimeSequence, as_sequence
 from conin.algorithms.inference.hmm_a_star import hmm_a_star
 from conin.algorithms.inference.results import (
-    map_results,
-    map_solution,
+    MapQueryResults,
+    MAPSolution,
     score_hmm_solutions,
 )
 from conin.representations.matvec import MatVecHMMRepresentation
@@ -56,7 +56,7 @@ def recursive_a_star(
     -------
     munch.Munch
         ``solution`` (``None`` if no solution was found), ``solutions``,
-        ``termination_condition`` and ``solvetime``; each solution has
+        ``termination_condition`` and ``solve_time``; each solution has
         ``states`` (the hidden states), ``log_potential``
         (``log P(hidden, observed)``) and ``solver_objective`` (``None``).
         See :mod:`conin.algorithms.inference.results`.
@@ -106,10 +106,10 @@ def _recursive_a_star(
     )
 
     # Convert internal indices back to external labels
-    solutions = [map_solution([h2e[h] for h in sol.states]) for sol in ans_.solutions]
-    results = map_results(
-        solutions,
-        solvetime=ans_.solvetime,
+    solutions = [MAPSolution(states=[h2e[h] for h in sol.states]) for sol in ans_.solutions]
+    results = MapQueryResults(
+        solutions=solutions,
+        solve_time=ans_.solve_time,
         termination_condition=ans_.termination_condition,
     )
     return score_hmm_solutions(results, hmm, observed)
