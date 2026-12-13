@@ -262,7 +262,10 @@ def solve_pyomo_map_query_model(
             timer.toc("Completed optimization")
 
         if is_infeasible(res):
-            return MapQueryResults(solve_time=solve_time, termination_condition=TerminationCondition.infeasible)
+            return MapQueryResults(
+                solve_time=solve_time,
+                termination_condition=TerminationCondition.infeasible,
+            )
 
         solutions = [parse_model_solution_pyomo_map_query(model)]
         if cut_generator is not None:
@@ -294,7 +297,10 @@ def solve_pyomo_map_query_model(
             timer.toc("Completed optimization")
 
         if infeasible:
-            return MapQueryResults(solve_time=solve_time, termination_condition=TerminationCondition.infeasible)
+            return MapQueryResults(
+                solve_time=solve_time,
+                termination_condition=TerminationCondition.infeasible,
+            )
 
         solutions = [parse_model_solution_pyomo_map_query(model)]
 
@@ -309,7 +315,11 @@ def solve_pyomo_map_query_model(
     if timing:  # pragma:nocover
         timer.toc("optimize_map_query_model - STOP")
 
-    results = MapQueryResults(solutions=solutions, solve_time=solve_time, termination_condition=TerminationCondition.ok)
+    results = MapQueryResults(
+        solutions=solutions,
+        solve_time=solve_time,
+        termination_condition=TerminationCondition.ok,
+    )
 
     if cut_stats is not None:
         results.cut_stats = cut_stats

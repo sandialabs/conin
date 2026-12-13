@@ -106,7 +106,9 @@ def _recursive_a_star(
     )
 
     # Convert internal indices back to external labels
-    solutions = [MAPSolution(states=[h2e[h] for h in sol.states]) for sol in ans_.solutions]
+    solutions = [
+        MAPSolution(states=[h2e[h] for h in sol.states]) for sol in ans_.solutions
+    ]
     results = MapQueryResults(
         solutions=solutions,
         solve_time=ans_.solve_time,

@@ -456,7 +456,7 @@ def _create_pyomo_map_query_model_strictly_feasible(
     RS = [(r, s) for r, values in S.items() for s in values]
 
     J_keys = list(J.keys())
-    IJ = sorted( (i,j) for i in J for j in J[i] )
+    IJ = sorted((i, j) for i in J for j in J[i])
 
     # IRS[i, r, s]: the rows j of factor i in which variable r has value s
     IRS: defaultdict[tuple[Any, Any, Any], set[int]] = defaultdict(set)
@@ -514,7 +514,9 @@ def _create_pyomo_map_query_model_strictly_feasible(
         timer.toc("c2")
 
     def c3_(M: Any) -> Any:
-        return M.infinite_loglikelihood <= sum(M.y[i,j] for (i,j) in IJ if not (i,j) in w)
+        return M.infinite_loglikelihood <= sum(
+            M.y[i, j] for (i, j) in IJ if not (i, j) in w
+        )
 
     model.c3 = pe.Constraint(rule=c3_)
 
@@ -535,7 +537,9 @@ def _create_pyomo_map_query_model_strictly_feasible(
 
     # Maximize the sum of log-values of all posible factors and configurations
     model.o = pe.Objective(
-        expr=model.infinite_loglikelihood + sum( (w[i, j] if (i,j) in w else MIN_W) * model.y[i, j] for i, j in IJ), sense=pe.maximize
+        expr=model.infinite_loglikelihood
+        + sum((w[i, j] if (i, j) in w else MIN_W) * model.y[i, j] for i, j in IJ),
+        sense=pe.maximize,
     )
 
     if timing:  # pragma:nocover
@@ -649,7 +653,11 @@ class PyomoFactorRepresentation(Representation):
         -------
         pyomo.environ.ConcreteModel
         """
-        fn = _create_pyomo_map_query_model_strictly_feasible if strictly_feasible else _create_pyomo_map_query_model
+        fn = (
+            _create_pyomo_map_query_model_strictly_feasible
+            if strictly_feasible
+            else _create_pyomo_map_query_model
+        )
         model = fn(
             S=self.S,
             J=self.J,

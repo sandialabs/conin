@@ -66,7 +66,10 @@ def _solve_toulbar2(repn: Toulbar2FactorRepresentation, q: munch.Munch) -> munch
     except Contradiction:
         # toulbar2 found while the model was built (a constraint that the
         # evidence or the other constraints contradict) that it has no solution.
-        return MapQueryResults(termination_condition=TerminationCondition.infeasible, solve_time=solver_timer.toc(None))
+        return MapQueryResults(
+            termination_condition=TerminationCondition.infeasible,
+            solve_time=solver_timer.toc(None),
+        )
     return solve_toulbar2_map_query_model(model, timing=q.timing, **options)
 
 
@@ -113,7 +116,9 @@ def solve_toulbar2_map_query_model(
         # limit, so this is never a search that stopped early.
         if timing:  # pragma:nocover
             timer.toc("Completed optimization")
-        return MapQueryResults(termination_condition=TerminationCondition.infeasible, solve_time=solve_time)
+        return MapQueryResults(
+            termination_condition=TerminationCondition.infeasible, solve_time=solve_time
+        )
     solution, primal_bound, num_solutions = res
     var = {
         name: model.states[i][solution[i]]
@@ -125,4 +130,8 @@ def solve_toulbar2_map_query_model(
     if timing:  # pragma:nocover
         timer.toc("Completed optimization")
 
-    return MapQueryResults(solutions=[soln], solve_time=solve_time, termination_condition=TerminationCondition.ok)
+    return MapQueryResults(
+        solutions=[soln],
+        solve_time=solve_time,
+        termination_condition=TerminationCondition.ok,
+    )

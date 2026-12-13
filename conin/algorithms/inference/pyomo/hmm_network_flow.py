@@ -153,7 +153,10 @@ def _lp_inference(
         M, data = repn.create_model(observed=observed)
     except InfeasibleQueryError:
         # The observations have probability zero: there is no hidden path.
-        return MapQueryResults(solve_time=timer.toc(None), termination_condition=TerminationCondition.infinite_loglikelihood)
+        return MapQueryResults(
+            solve_time=timer.toc(None),
+            termination_condition=TerminationCondition.infinite_loglikelihood,
+        )
     if debug:
         toc("Generating Model - STOP")
     if debug:
@@ -165,7 +168,10 @@ def _lp_inference(
     solve_time = timer.toc(None)
 
     if infeasible:
-        return MapQueryResults(solve_time=timer.toc(None), termination_condition=TerminationCondition.infinite_loglikelihood)
+        return MapQueryResults(
+            solve_time=timer.toc(None),
+            termination_condition=TerminationCondition.infinite_loglikelihood,
+        )
     if debug:
         toc("Optimizing Model - STOP")
 
@@ -184,7 +190,7 @@ def _lp_inference(
     ans = MapQueryResults(
         solutions=[MAPSolution(states=hidden, solver_objective=objective)],
         solve_time=solve_time,
-        termination_condition=TerminationCondition.ok
+        termination_condition=TerminationCondition.ok,
     )
     score_hmm_solutions(ans, hmm, observed)
     if debug:
@@ -265,7 +271,10 @@ def _ip_inference(
         M, data = repn.create_model(observed=observed)
     except InfeasibleQueryError as e:
         # The observations have probability zero: there is no hidden path.
-        return MapQueryResults(solve_time=build_timer.toc(None), termination_condition=TerminationCondition.infinite_loglikelihood)
+        return MapQueryResults(
+            solve_time=build_timer.toc(None),
+            termination_condition=TerminationCondition.infinite_loglikelihood,
+        )
     T = len(observed)
     if debug:
         toc("Generating Model - STOP")
@@ -273,7 +282,9 @@ def _ip_inference(
         if debug:
             tic("Optimizing Model with OR_TOPAS - START")
 
-        aos_solutions, solve_time = solve_with_or_topas(M, solver_options, tee=not quiet)
+        aos_solutions, solve_time = solve_with_or_topas(
+            M, solver_options, tee=not quiet
+        )
 
         if debug:
             toc("Optimizing Model with OR_TOPAS - STOP")
@@ -296,7 +307,10 @@ def _ip_inference(
         solve_time = timer.toc(None)
 
         if infeasible:
-            return MapQueryResults(solve_time=timer.toc(None), termination_condition=TerminationCondition.infinite_loglikelihood)
+            return MapQueryResults(
+                solve_time=timer.toc(None),
+                termination_condition=TerminationCondition.infinite_loglikelihood,
+            )
         if debug:
             toc("Optimizing Model - STOP")
 
@@ -320,7 +334,11 @@ def _ip_inference(
         print(f"T: {len(data.T)}")
         print(f"A: {len(data.hmm.A)}")
 
-    results = MapQueryResults(solutions=solutions, solve_time=solve_time, termination_condition=TerminationCondition.ok)
+    results = MapQueryResults(
+        solutions=solutions,
+        solve_time=solve_time,
+        termination_condition=TerminationCondition.ok,
+    )
     return score_hmm_solutions(results, hmm, observed)
 
 

@@ -287,7 +287,7 @@ def _check_no_solution(results, condition):
 def test_hmm_with_impossible_observations_has_no_solution(method, options, evidence):
     _check_no_solution(
         map_query(_impossible_hmm(), method=method, evidence=evidence, **options),
-        TerminationCondition.infinite_loglikelihood
+        TerminationCondition.infinite_loglikelihood,
     )
 
 
@@ -324,7 +324,7 @@ def test_hmm_integer_program_with_infeasible_constraints_has_no_solution(
 ):
     # The observations "a", "a" need "x" at time 1, which the constraint forbids
     cmodel = _hmm_never_x_at_time_1()
-    
+
     results = map_query(
         cmodel,
         method="integer_program",
@@ -448,9 +448,10 @@ def _static_no_solution_cases():
 def test_static_model_without_a_solution_has_no_solution(
     model, method, options, evidence
 ):
-    _check_no_solution(map_query(model, method=method, evidence=evidence, **options), 
-            TerminationCondition.infinite_loglikelihood
-            )
+    _check_no_solution(
+        map_query(model, method=method, evidence=evidence, **options),
+        TerminationCondition.infinite_loglikelihood,
+    )
 
 
 def test_partial_variable_elimination_without_a_solution_has_no_solution():
@@ -465,7 +466,7 @@ def test_partial_variable_elimination_without_a_solution_has_no_solution():
         map_query(
             model, method="variable_elimination", variables=["C"], evidence={"A": 1}
         ),
-        TerminationCondition.infinite_loglikelihood
+        TerminationCondition.infinite_loglikelihood,
     )
     results = map_query(model, method="variable_elimination", variables=["C"])
     assert set(results.solution.states) == {"C"}
@@ -473,19 +474,30 @@ def test_partial_variable_elimination_without_a_solution_has_no_solution():
 
 def test_hmm_functions_without_a_solution_have_no_solution():
     hmm = _impossible_hmm()
-    _check_no_solution(viterbi(observed=["a", "b"], hmm=hmm), TerminationCondition.infinite_loglikelihood)
-    _check_no_solution(a_star(observed=["a", "b"], hmm=hmm), TerminationCondition.infinite_loglikelihood)
-    _check_no_solution(recursive_a_star(hmm=hmm, observed=["a", "b"]), TerminationCondition.infinite_loglikelihood)
+    _check_no_solution(
+        viterbi(observed=["a", "b"], hmm=hmm),
+        TerminationCondition.infinite_loglikelihood,
+    )
+    _check_no_solution(
+        a_star(observed=["a", "b"], hmm=hmm),
+        TerminationCondition.infinite_loglikelihood,
+    )
+    _check_no_solution(
+        recursive_a_star(hmm=hmm, observed=["a", "b"]),
+        TerminationCondition.infinite_loglikelihood,
+    )
 
 
 @pytest.mark.parametrize("solver", IP_SOLVERS)
 def test_network_flow_functions_without_a_solution_have_no_solution(solver):
     _check_no_solution(
-        lp_inference(hmm=_impossible_hmm(), observed=["a", "b"], solver=solver)
-    , TerminationCondition.infinite_loglikelihood)
+        lp_inference(hmm=_impossible_hmm(), observed=["a", "b"], solver=solver),
+        TerminationCondition.infinite_loglikelihood,
+    )
     _check_no_solution(
-        ip_inference(hmm=_hmm_never_x_at_time_1(), observed=["a", "a"], solver=solver)
-    , TerminationCondition.infinite_loglikelihood)
+        ip_inference(hmm=_hmm_never_x_at_time_1(), observed=["a", "a"], solver=solver),
+        TerminationCondition.infinite_loglikelihood,
+    )
 
 
 def test_no_solution_errors_are_invalid_input_errors():
@@ -652,16 +664,22 @@ def test_map_results_and_map_solution():
     )
     results = MapQueryResults(solutions=[soln], solve_time=0.5)
     assert results == munch.Munch(
-        solution=soln, solutions=[soln], termination_condition=TerminationCondition.unknown, solve_time=0.5
+        solution=soln,
+        solutions=[soln],
+        termination_condition=TerminationCondition.unknown,
+        solve_time=0.5,
     )
-    empty = MapQueryResults(solutions=[], solve_time=0.0, termination_condition="max_time: 1")
+    empty = MapQueryResults(
+        solutions=[], solve_time=0.0, termination_condition="max_time: 1"
+    )
     assert empty.solution is None and empty.solutions == []
 
 
 def test_score_solutions_restricts_to_the_nodes_and_adds_the_evidence():
     pgm = mex.ABC().pgm
     results = MapQueryResults(
-        solutions=[MAPSolution(states={"B": 2, "C": 1}), MAPSolution(states={"B": 2})], solve_time=0.0
+        solutions=[MAPSolution(states={"B": 2, "C": 1}), MAPSolution(states={"B": 2})],
+        solve_time=0.0,
     )
     score_solutions(results, pgm, evidence={"A": 2, "Z": 0}, nodes=("A", "B", "C"))
     assert results.solutions[0].log_potential == pytest.approx(
@@ -675,7 +693,8 @@ def test_scoring_drops_solutions_of_probability_zero():
         states={"A": [0, 1]}, cpds=[DiscreteCPD(node="A", values=[1.0, 0.0])]
     )
     results = MapQueryResults(
-        solutions=[MAPSolution(states={"A": 1}), MAPSolution(states={"A": 0})], solve_time=0.0
+        solutions=[MAPSolution(states={"A": 1}), MAPSolution(states={"A": 0})],
+        solve_time=0.0,
     )
     score_solutions(results, pgm, evidence={}, nodes=("A",))
     assert [s.states for s in results.solutions] == [{"A": 0}]
@@ -686,7 +705,9 @@ def test_scoring_drops_solutions_of_probability_zero():
     _check_no_solution(results, TerminationCondition.infinite_loglikelihood)
 
     hmm = _impossible_hmm()
-    results = MapQueryResults(solutions=[MAPSolution(states=["x", "x"])], solve_time=0.0)
+    results = MapQueryResults(
+        solutions=[MAPSolution(states=["x", "x"])], solve_time=0.0
+    )
     score_hmm_solutions(results, hmm, ["b", "b"])
     _check_no_solution(results, TerminationCondition.infinite_loglikelihood)
 

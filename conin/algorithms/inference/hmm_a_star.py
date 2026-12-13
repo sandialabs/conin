@@ -265,7 +265,9 @@ def hmm_a_star(
     if termination_condition == "unknown":
         # The search space is exhausted.  (If max_iterations, max_time or
         # max_prefixes stopped the search, termination_condition says so.)
-        termination_condition = TerminationCondition.ok if output else TerminationCondition.infeasible
+        termination_condition = (
+            TerminationCondition.ok if output else TerminationCondition.infeasible
+        )
 
     return MapQueryResults(
         solutions=output,

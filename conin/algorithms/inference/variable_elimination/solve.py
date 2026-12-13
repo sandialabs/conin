@@ -65,8 +65,15 @@ def solve_variable_elimination_map_query_model(
     )
     solve_time = solver_timer.toc(None)
     if value == -math.inf:
-        return MapQueryResults(solve_time=solve_time, termination_condition=TerminationCondition.infinite_loglikelihood)
-    return MapQueryResults(solutions=[MAPSolution(states=states)], solve_time=solve_time, termination_condition=TerminationCondition.ok)
+        return MapQueryResults(
+            solve_time=solve_time,
+            termination_condition=TerminationCondition.infinite_loglikelihood,
+        )
+    return MapQueryResults(
+        solutions=[MAPSolution(states=states)],
+        solve_time=solve_time,
+        termination_condition=TerminationCondition.ok,
+    )
 
 
 def _with_timing(timing: bool, func: Callable[[], R]) -> R:

@@ -76,7 +76,10 @@ def viterbi_(*, observed: Sequence[int], hmm: MatVecHMMRepresentation) -> munch.
 
     if max_prob == -np.inf:
         # Every path has probability zero; the backpointers are meaningless.
-        return MapQueryResults(solve_time=timer.toc(None), termination_conditon=TerminationCondition.infinite_loglikelihood)
+        return MapQueryResults(
+            solve_time=timer.toc(None),
+            termination_conditon=TerminationCondition.infinite_loglikelihood,
+        )
 
     # Path backtracking
     hidden = [0] * time_steps
@@ -86,10 +89,11 @@ def viterbi_(*, observed: Sequence[int], hmm: MatVecHMMRepresentation) -> munch.
 
     soln = MAPSolution(states=hidden)
     soln.log_potential = max_prob
-    return MapQueryResults(solutions=[soln],
-                solve_time=timer.toc(None),
-                termination_condition=TerminationCondition.ok,
-                )
+    return MapQueryResults(
+        solutions=[soln],
+        solve_time=timer.toc(None),
+        termination_condition=TerminationCondition.ok,
+    )
 
 
 def viterbi(

@@ -523,7 +523,11 @@ class Test_or_topas_map_query:
     @pytest.mark.parametrize("observed", [["a", "b"], ["b", "a", "a"]])
     def test_observations_of_probability_zero(self, ip_formulation, observed):
         # The network-flow formulation returned no solution instead.
-        results = map_query( _deterministic_emission_hmm(), evidence=observed, **self.options(ip_formulation, 2))
+        results = map_query(
+            _deterministic_emission_hmm(),
+            evidence=observed,
+            **self.options(ip_formulation, 2),
+        )
         assert results.termination_condition == TerminationCondition.infeasible
 
     def test_infeasible_constraint(self, chmm1_pyomo, ip_formulation):

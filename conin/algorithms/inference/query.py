@@ -503,11 +503,15 @@ def _solve_map_query(repn: MVRHMMRepresentation, q):
             **q.options,
         )
     except InfeasibleQueryError:
-        return MapQueryResults(solve_time=timer.toc(None), termination_condition=TerminationCondition.infeasible)
+        return MapQueryResults(
+            solve_time=timer.toc(None),
+            termination_condition=TerminationCondition.infeasible,
+        )
     solve_time = timer.toc(None)
     states = dict(enumerate(hidden)) if isinstance(evidence, dict) else hidden
     results = MapQueryResults(
-        solutions=[MAPSolution(states=states, augmented=augmented)], solve_time=solve_time,
+        solutions=[MAPSolution(states=states, augmented=augmented)],
+        solve_time=solve_time,
         termination_condition=TerminationCondition.ok,
     )
     # The observations may be sparse ({time: label}); an unobserved time
