@@ -2,7 +2,6 @@
 
 import pytest
 
-from conin import map_query
 from conin.exceptions import InvalidInputError
 from conin.graphical_models import DiscreteFactor, DiscreteMarkovNetwork
 
@@ -286,7 +285,8 @@ def test_every_node_needs_a_factor():
 
 def test_states_are_inferred_from_dict_factors():
     # A node without given states takes the values it has in the factors
-    # (before, its states were missing and inference raised KeyError).
+    # (before, its states were missing and inference raised KeyError; see
+    # test_map_query_infers_states_from_dict_factors).
     mn = DiscreteMarkovNetwork(
         factors=[
             DiscreteFactor(nodes=["A"], values={1: 2.0, 0: 1.0}),
@@ -294,8 +294,6 @@ def test_states_are_inferred_from_dict_factors():
         ]
     )
     assert mn.states == {"A": [0, 1], "B": ["x", "y"]}
-    results = map_query(mn, method="variable_elimination")
-    assert results.solution.states == {"A": 1, "B": "y"}
 
 
 def test_states_cannot_be_inferred_from_list_factors():

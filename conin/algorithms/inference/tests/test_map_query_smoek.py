@@ -10,6 +10,7 @@ import itertools
 from types import SimpleNamespace
 
 import pytest
+
 from conin.util import try_import
 
 with try_import() as smoek_available:
@@ -30,7 +31,6 @@ from conin.algorithms.feasibility import is_feasible
 from conin.algorithms.scoring import log_potential
 from conin.exceptions import InvalidInputError
 from conin import pyomo_constraint_fn, smoek_constraint_fn
-from conin.util import try_import
 
 with try_import() as pytoulbar2_available:
     import pytoulbar2  # noqa: F401

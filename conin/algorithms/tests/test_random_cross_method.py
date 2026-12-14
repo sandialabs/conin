@@ -2,7 +2,9 @@
 
 Each case is a small random model (MN, BN, DBN or HMM, sometimes with zero
 probabilities), random evidence and a random count constraint
-(``random_models.py``).  The ``tiny-*`` kinds are degenerate models: 1-2
+(``random_models.py``, with the models of
+``conin/graphical_models/tests/random_cases.py``).  The ``tiny-*`` kinds
+are degenerate models: 1-2
 nodes, nodes with a single state, HMMs with a single hidden or observable
 state, and HMM horizons from 1.  ``map_query`` solves it with every method and
 constraint family that applies, and each result is compared with

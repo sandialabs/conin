@@ -4,6 +4,7 @@ same query checks."""
 
 import munch
 import pytest
+import pyomo.environ as pyo
 
 import conin.examples.bayesian_network as bex
 import conin.examples.dynamic_bayesian_network as dex
@@ -20,9 +21,6 @@ from conin.constraints import (
 )
 from conin.algorithms.inference import map_query
 from conin.algorithms.inference.oracle import a_star
-import pyomo.environ as pyo
-
-from conin.algorithms.sampling.oracle import rejection_sample_hidden
 from conin.util import try_import
 
 with try_import() as pytoulbar2_available:
@@ -182,7 +180,6 @@ def test_oracle_predicates_see_the_application_data():
     assert a_star(observed=observed, hmm=cmodel.model).solution.states.count("h0") > 2
     assert is_feasible(cmodel, results.solution.states)
     assert not is_feasible(cmodel, ["h0"] * 6)
-    assert rejection_sample_hidden(cmodel, 6, rng=1).count("h0") <= 2
     assert cmodel.data == munch.Munch(k=2)
 
 

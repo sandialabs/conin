@@ -1,11 +1,9 @@
 """Tests for conin.graphical_models.random_models."""
 
-import itertools
 import math
 
 import pytest
 
-from conin.algorithms.inference import map_query
 from conin.exceptions import InvalidInputError
 from conin.graphical_models import (
     DiscreteBayesianNetwork,
@@ -30,21 +28,6 @@ def _scopes(pgm):
 
 def _factors_as_tuples(pgm):
     return [(tuple(f.nodes), dict(f.values)) for f in pgm.factors]
-
-
-def _brute_force_map(pgm):
-    """The largest product of the factor values, over all assignments."""
-    nodes = list(pgm.nodes)
-    best = 0.0
-    for assignment in itertools.product(*[pgm.states_of(n) for n in nodes]):
-        x = dict(zip(nodes, assignment))
-        value = 1.0
-        for f in pgm.factors:
-            key = tuple(x[n] for n in f.nodes)
-            key = key[0] if len(key) == 1 else key
-            value *= f.values.get(key, f.default_value)
-        best = max(best, value)
-    return best
 
 
 @pytest.mark.parametrize("seed", range(5))
@@ -128,26 +111,6 @@ def test_density(density):
 
 
 @pytest.mark.parametrize("seed", range(5))
-@pytest.mark.parametrize("density", [1.0, 0.7])
-def test_map_query_matches_brute_force(seed, density):
-    pgm = random_mn(
-        rng=seed, num_nodes=4, num_factors=4, num_states=2, max_vars=3, density=density
-    )
-    best = _brute_force_map(pgm)
-    if best == 0:
-        pytest.skip("every assignment has weight 0")
-    results = map_query(pgm, method="variable_elimination")
-    x = results.solution.states
-
-    value = 1.0
-    for f in pgm.factors:
-        key = tuple(x[n] for n in f.nodes)
-        key = key[0] if len(key) == 1 else key
-        value *= f.values.get(key, f.default_value)
-    assert value == pytest.approx(best)
-
-
-@pytest.mark.parametrize("seed", range(5))
 @pytest.mark.parametrize("num_nodes,num_states,max_parents", [(1, 2, 2), (5, 3, 2)])
 def test_bn_structure(seed, num_nodes, num_states, max_parents):
     pgm = random_bn(
@@ -210,12 +173,3 @@ def _values(pgm):
 def test_invalid_counts(make, kwargs):
     with pytest.raises(InvalidInputError, match="must be at least"):
         make(**kwargs)
-
-
-@pytest.mark.parametrize("seed", range(5))
-def test_bn_and_dbn_map_query_run(seed):
-    results = map_query(random_bn(num_nodes=5, rng=seed), method="variable_elimination")
-    assert results.termination_condition == "ok"
-    dbn = random_dbn(rng=seed)
-    results = map_query(dbn, method="variable_elimination", start=0, stop=2)
-    assert results.termination_condition == "ok"

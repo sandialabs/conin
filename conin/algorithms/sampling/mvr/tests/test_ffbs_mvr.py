@@ -5,6 +5,14 @@ import math
 import numpy as np
 import pytest
 
+from conin.constraints.mvr.tests.mvr_builders import (
+    as_obs_map,
+    make_end_state_inhom_mvr,
+    make_forbid_mvr,
+    make_parity_mvr,
+    mvr_accepts,
+    score_path,
+)
 from conin.graphical_models import random_hmm
 from conin.exceptions import InvalidInputError
 from conin.constrained_models import ConstrainedGraphicalModel
@@ -17,15 +25,6 @@ except (ImportError, OSError) as exc:
 
 from conin.algorithms.sampling.mvr.ffbs import (  # noqa: E402
     mvr_sample,
-)
-
-from conin.algorithms.inference.mvr.tests.test_viterbi_mvr import (  # noqa: E402
-    as_obs_map,
-    make_end_state_inhom_mvr,
-    make_forbid_mvr,
-    make_parity_mvr,
-    mvr_accepts,
-    score_path,
 )
 
 # Draws per sweep case.

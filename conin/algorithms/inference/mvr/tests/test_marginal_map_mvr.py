@@ -5,6 +5,16 @@ import math
 import numpy as np
 import pytest
 
+from conin.constraints.mvr.tests.mvr_builders import (
+    as_obs_map,
+    make_end_state_inhom_mvr,
+    make_forbid_mvr,
+    make_parity_mvr,
+    make_reach_mvr,
+    mvr_accepts,
+    mvr_window,
+    score_path,
+)
 from conin.graphical_models import random_hmm
 from conin.exceptions import InvalidInputError
 from conin.constrained_models import ConstrainedGraphicalModel
@@ -21,19 +31,6 @@ from conin.algorithms.inference.mvr.marginal_map import (  # noqa: E402
 )
 from conin.algorithms.inference.mvr.viterbi import (  # noqa: E402
     mvr_viterbi,
-)
-
-from conin.algorithms.other_queries.mvr.tests.test_sat_time_mvr import (
-    make_reach_mvr,
-    mvr_window,
-)  # noqa: E402
-from conin.algorithms.inference.mvr.tests.test_viterbi_mvr import (  # noqa: E402
-    as_obs_map,
-    make_end_state_inhom_mvr,
-    make_forbid_mvr,
-    make_parity_mvr,
-    mvr_accepts,
-    score_path,
 )
 
 # ===========================

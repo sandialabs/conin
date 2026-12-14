@@ -5,13 +5,14 @@ and test_save_model.py test; these tests check the command line: arguments,
 output file names, messages and exit codes.
 """
 
-import pytest
 import os
 import shutil
 import sys
 from io import StringIO
 
-from conin.algorithms.inference import map_query
+import pytest
+
+from conin.io.tests.renaming import renamed
 from conin.io import load_model
 from conin.io.convert_pgm import main
 
@@ -148,21 +149,6 @@ def test_compressed_uai_auto_filename(tmp_path, assert_same_model):
     assert_same_model(load_model(expected_output), load_model(temp_input))
 
 
-def test_bif_auto_filename(tmp_path):
-    temp_input = copy_input("cancer_bn.uai", tmp_path)
-    exit_code, stdout, stderr = run_convert_pgm([temp_input, "--bif", "--quiet"])
-    assert exit_code == 0, f"Unexpected failure {stdout=} {stderr=}"
-    output = load_model(str(tmp_path / "test_cancer_bn.bif"))
-    original = load_model(temp_input)
-    # BIF state names are strings, so compare the MAP log-probability.
-    assert output.nodes == original.nodes
-    assert map_query(
-        output, method="variable_elimination"
-    ).solution.log_potential == pytest.approx(
-        map_query(original, method="variable_elimination").solution.log_potential
-    )
-
-
 def test_both_formats_auto_filename(tmp_path):
     temp_input = copy_input("asia.bif", tmp_path)
     exit_code, stdout, stderr = run_convert_pgm(
@@ -175,3 +161,14 @@ def test_both_formats_auto_filename(tmp_path):
     assert sorted(load_model(temp_input).nodes) == sorted(
         load_model(os.path.join(cwd, "asia.bif")).nodes
     )
+
+
+def test_bif_auto_filename(tmp_path, assert_same_model):
+    temp_input = copy_input("cancer_bn.uai", tmp_path)
+    exit_code, stdout, stderr = run_convert_pgm([temp_input, "--bif", "--quiet"])
+    assert exit_code == 0, f"Unexpected failure {stdout=} {stderr=}"
+    output = load_model(str(tmp_path / "test_cancer_bn.bif"))
+    original = load_model(temp_input)
+    # BIF writes the states as strings
+    nodes = {n: n for n in original.nodes}
+    assert_same_model(output, renamed(original, nodes, lambda n, s: str(s)))
