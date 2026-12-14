@@ -10,7 +10,7 @@ import pyomo.environ as pyo
 import pyomo.opt
 
 from conin.examples import markov_network as examples
-from conin.examples.markov_network import random_markov_network
+from conin.graphical_models import random_mn
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.algorithms.inference.pyomo import solve_pyomo_map_query_model
 from conin.representations.pyomo import common
@@ -109,7 +109,7 @@ def test_ABC_evidence_gurobi_cut_generation():
 @pytest.mark.parametrize("user_cuts", [False, True])
 def test_random_gurobi_cut_generation(density, user_cuts):
     for seed in range(10):
-        pgm = random_markov_network(seed, density=density)
+        pgm = random_mn(rng=seed, density=density)
         repn = ConstrainedGraphicalModel(pgm).representation("pyomo")
         ref = solve_pyomo_map_query_model(repn.create_model(), solver=other_mip_solver)
 
@@ -317,7 +317,7 @@ def test_c5_lazy_cut_loop_reaches_the_full_model_optimum(seed, density):
     # Emulate Gurobi's lazy constraints: solve the model without c5, let the
     # MIPSOL callback add the violated rows, and solve again until the
     # solution violates none.
-    full = random_markov_network(seed, N=6, M=8, density=density)
+    full = random_mn(num_nodes=6, num_factors=8, density=density, rng=seed)
     repn = build_pyomo_mn_representation(full)
     ref = solve_pyomo_map_query_model(repn.create_model(), solver=other_mip_solver)
 

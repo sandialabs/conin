@@ -30,7 +30,9 @@ SEEDS = [
 ]
 
 
-@pytest.mark.parametrize("make", [rm.random_mn, rm.random_bn], ids=["mn", "bn"])
+@pytest.mark.parametrize(
+    "make", [rm.random_mn_case, rm.random_bn_case], ids=["mn", "bn"]
+)
 @pytest.mark.parametrize("i, tiny, zeros", SEEDS)
 def test_uai_round_trip(make, i, tiny, zeros, tmp_path):
     model = make(np.random.default_rng(i), zeros=zeros, tiny=tiny)

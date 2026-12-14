@@ -47,7 +47,8 @@ Exceptions
    :exc:`~conin.exceptions.ModelFileError`
 
 Everything else is in the subpackages, which ``import conin`` also loads:
-:mod:`conin.graphical_models` (e.g. ``random_hmm``, the model conversions),
+:mod:`conin.graphical_models` (e.g. the model conversions and the random
+models ``random_mn``, ``random_bn``, ``random_dbn`` and ``random_hmm``),
 :mod:`conin.constrained_models`, :mod:`conin.constraints` (the constraint
 classes and constraint libraries), :mod:`conin.algorithms` (the HMM-specific
 inference functions, ``partial_is_feasible``, sampling and learning),

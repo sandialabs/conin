@@ -70,7 +70,7 @@ def _states(rng, nodes, tiny=False):
     return {n: list(range(int(rng.integers(low, high)))) for n in nodes}
 
 
-def random_mn(rng, *, zeros=False, tiny=False):
+def random_mn_case(rng, *, zeros=False, tiny=False):
     """A Markov network over 3-4 nodes: unary factors and random pair factors.
 
     With ``tiny``, 1-2 nodes with 1-2 states each.
@@ -91,7 +91,7 @@ def random_mn(rng, *, zeros=False, tiny=False):
     return DiscreteMarkovNetwork(states=states, factors=factors)
 
 
-def random_bn(rng, *, zeros=False, tiny=False):
+def random_bn_case(rng, *, zeros=False, tiny=False):
     """A Bayesian network over 3-5 nodes; each node has up to 2 earlier parents.
 
     With ``tiny``, 1-2 nodes with 1-2 states each.
@@ -120,7 +120,7 @@ def _cpd(rng, node, parents, states, zeros, key=lambda n: n):
     return DiscreteCPD(node=node, parents=parents, values=values)
 
 
-def random_dbn(rng, *, zeros=False, tiny=False):
+def random_dbn_case(rng, *, zeros=False, tiny=False):
     """A DBN with dynamic nodes A and B: A_t | A_{t-1} and B_t | A_t (, B_{t-1}).
 
     With ``tiny``, A and B have 1-2 states each.

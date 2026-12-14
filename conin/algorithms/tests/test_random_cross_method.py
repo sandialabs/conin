@@ -119,7 +119,11 @@ def case(kind, i):
             score=lambda x: rm.score(pgm, x, observed),
         )
 
-    make = {"mn": rm.random_mn, "bn": rm.random_bn, "dbn": rm.random_dbn}[base]
+    make = {
+        "mn": rm.random_mn_case,
+        "bn": rm.random_bn_case,
+        "dbn": rm.random_dbn_case,
+    }[base]
     pgm = make(rng, zeros=zeros, tiny=tiny)
     stop = int(rng.integers(1, 3)) if base == "dbn" else None
     domains = rm.variables(pgm, stop=stop)

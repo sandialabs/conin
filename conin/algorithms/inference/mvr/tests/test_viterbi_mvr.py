@@ -6,7 +6,7 @@ import pytest
 
 from conin.exceptions import InvalidInputError
 from conin.constrained_models import ConstrainedGraphicalModel
-from conin.graphical_models import HiddenMarkovModel
+from conin.graphical_models import HiddenMarkovModel, random_hmm
 from conin.constraints.mvr import HomMVR, InhomMVR
 from conin.algorithms.scoring import log_probability
 
@@ -26,38 +26,6 @@ from conin.algorithms.inference.mvr.viterbi import (  # noqa: E402
 # ===========================
 # Helpers
 # ===========================
-
-
-def make_random_hmm(*, hidden_states, observable_states, seed=0):
-    rng = np.random.default_rng(seed)
-
-    num_hidden = len(hidden_states)
-    num_observed = len(observable_states)
-
-    start_vec = rng.random(num_hidden)
-    start_vec = start_vec / start_vec.sum()
-
-    transition_mat = rng.random((num_hidden, num_hidden))
-    transition_mat = transition_mat / transition_mat.sum(axis=1, keepdims=True)
-
-    emission_mat = rng.random((num_hidden, num_observed))
-    emission_mat = emission_mat / emission_mat.sum(axis=1, keepdims=True)
-
-    hmm = HiddenMarkovModel(
-        start_probs={h: start_vec[i] for i, h in enumerate(hidden_states)},
-        transition_probs={
-            (h1, h2): transition_mat[i, j]
-            for i, h1 in enumerate(hidden_states)
-            for j, h2 in enumerate(hidden_states)
-        },
-        emission_probs={
-            (h, o): emission_mat[i, j]
-            for i, h in enumerate(hidden_states)
-            for j, o in enumerate(observable_states)
-        },
-    )
-
-    return hmm
 
 
 def make_forbid_mvr(*, hidden_states, forbidden_state, time_range=None):
@@ -157,10 +125,10 @@ def brute_force(hmm, mvrs, observed):
 
 @pytest.fixture
 def hmm():
-    return make_random_hmm(
+    return random_hmm(
         hidden_states=["A", "B", "C"],
         observable_states=["o0", "o1"],
-        seed=7,
+        rng=7,
     )
 
 
@@ -221,10 +189,10 @@ def test_viterbi_random_instances_match_brute_force(seed):
     hidden_states = [f"h{i}" for i in range(int(rng.integers(2, 4)))]
     observable_states = ["o0", "o1"]
 
-    hmm = make_random_hmm(
+    hmm = random_hmm(
         hidden_states=hidden_states,
         observable_states=observable_states,
-        seed=seed,
+        rng=seed,
     )
 
     T = int(rng.integers(1, 6))
@@ -423,10 +391,10 @@ def brute_force_general(hmm, mvrs, observed, T):
 def test_viterbi_random_sparse_instances_match_brute_force(seed):
     rng = np.random.default_rng(1000 + seed)
 
-    hmm = make_random_hmm(
+    hmm = random_hmm(
         hidden_states=["A", "B", "C"],
         observable_states=["o0", "o1"],
-        seed=seed,
+        rng=seed,
     )
 
     T = int(rng.integers(2, 6))
@@ -662,8 +630,8 @@ def test_reachable_viterbi_matches_the_torch_kernel(seed):
     rng = np.random.default_rng(seed)
     hidden_states = [f"h{i}" for i in range(int(rng.integers(2, 5)))]
     # Equal probabilities tie many paths, so the tie-breaking is compared too.
-    hmm = make_random_hmm(
-        hidden_states=hidden_states, observable_states=["o0", "o1"], seed=seed
+    hmm = random_hmm(
+        hidden_states=hidden_states, observable_states=["o0", "o1"], rng=seed
     )
     if seed % 2:
         hmm = HiddenMarkovModel(

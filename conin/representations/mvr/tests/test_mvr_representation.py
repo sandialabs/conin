@@ -6,59 +6,13 @@ import pytest
 from conin import mvr_constraint_fn
 from conin.exceptions import InvalidInputError
 from conin.constrained_models import ConstrainedGraphicalModel
-from conin.graphical_models import HiddenMarkovModel
+from conin.graphical_models import random_hmm
 from conin.constraints.mvr import HomMVR, InhomMVR, MVRConstraint, MVR_MatVecRepn
 from conin.representations.mvr import MVRHMMRepresentation
 
 # ===========================
 # Heplers
 # ===========================
-
-
-def normalize_vec(vec: np.ndarray) -> np.ndarray:
-    return vec / vec.sum()
-
-
-def normalize_rows(mat: np.ndarray) -> np.ndarray:
-    return mat / mat.sum(axis=1, keepdims=True)
-
-
-def make_random_hmm(
-    *,
-    hidden_states: list[str],
-    observable_states: list[str],
-    seed: int = 123,
-):
-    rng = np.random.default_rng(seed)
-
-    num_hidden = len(hidden_states)
-    num_observed = len(observable_states)
-
-    start_vec = normalize_vec(rng.random(num_hidden))
-    transition_mat = normalize_rows(rng.random((num_hidden, num_hidden)))
-    emission_mat = normalize_rows(rng.random((num_hidden, num_observed)))
-
-    start_probs = {h: start_vec[i] for i, h in enumerate(hidden_states)}
-
-    transition_probs = {
-        (h1, h2): transition_mat[i, j]
-        for i, h1 in enumerate(hidden_states)
-        for j, h2 in enumerate(hidden_states)
-    }
-
-    emission_probs = {
-        (h, o): emission_mat[i, j]
-        for i, h in enumerate(hidden_states)
-        for j, o in enumerate(observable_states)
-    }
-
-    hmm = HiddenMarkovModel(
-        start_probs=start_probs,
-        transition_probs=transition_probs,
-        emission_probs=emission_probs,
-    )
-
-    return hmm
 
 
 def make_forbid_state_mvr(
@@ -360,9 +314,10 @@ def test_direct_mvr_matvec_repn_rejects_invalid_arrays(case, match):
 
 
 def test_mvr_representation_rejects_mismatched_hidden_states():
-    hmm = make_random_hmm(
+    hmm = random_hmm(
         hidden_states=["A", "B", "C"],
         observable_states=["o0", "o1"],
+        rng=123,
     )
 
     mvr = make_forbid_state_mvr(
@@ -378,9 +333,10 @@ def test_mvr_representation_rejects_mismatched_hidden_states():
 
 
 def test_mvr_representation_rejects_a_factory_that_returns_no_mvr():
-    hmm = make_random_hmm(
+    hmm = random_hmm(
         hidden_states=["A", "B", "C"],
         observable_states=["o0", "o1"],
+        rng=123,
     )
     bad = MVRConstraint(func=lambda hidden_markov_model: "not an MVR", name="bad")
 
@@ -393,9 +349,10 @@ def test_constrained_hmm_initializes_mvr_backend_from_functor():
     observable_states = ["o0", "o1"]
     forbidden_state = "B"
 
-    hmm = make_random_hmm(
+    hmm = random_hmm(
         hidden_states=hidden_states,
         observable_states=observable_states,
+        rng=123,
     )
 
     @mvr_constraint_fn(name="forbid_state")

@@ -5,6 +5,7 @@ import math
 import numpy as np
 import pytest
 
+from conin.graphical_models import random_hmm
 from conin.exceptions import InvalidInputError
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints.mvr import InhomMVR
@@ -31,7 +32,6 @@ from conin.algorithms.inference.mvr.tests.test_viterbi_mvr import (  # noqa: E40
     make_end_state_inhom_mvr,
     make_forbid_mvr,
     make_parity_mvr,
-    make_random_hmm,
     mvr_accepts,
     score_path,
 )
@@ -129,10 +129,10 @@ def assert_matches_brute_force(hmm, mvrs, observed, T, query_times):
 
 @pytest.fixture
 def hmm():
-    return make_random_hmm(
+    return random_hmm(
         hidden_states=["A", "B", "C"],
         observable_states=["o0", "o1"],
-        seed=7,
+        rng=7,
     )
 
 
@@ -261,10 +261,10 @@ def test_marginal_map_two_constraints_over_a_gap(hmm, observed):
 def test_marginal_map_random_instances_match_brute_force(seed):
     rng = np.random.default_rng(2000 + seed)
 
-    hmm = make_random_hmm(
+    hmm = random_hmm(
         hidden_states=["A", "B", "C"],
         observable_states=["o0", "o1"],
-        seed=seed,
+        rng=seed,
     )
 
     T = int(rng.integers(2, 6))

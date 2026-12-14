@@ -5,8 +5,7 @@ import numpy as np
 import pprint
 
 from conin.exceptions import InvalidInputError
-from conin.util import Util, as_rng
-from conin.util.misc import RngLike
+from conin.util import Util
 from conin.util.frozen import freeze
 from conin.graphical_models.base import GraphicalModel
 
@@ -272,48 +271,3 @@ class HiddenMarkovModel(GraphicalModel):
             hidden_states=self._hidden_states,
             observable_states=self._observable_states,
         )
-
-
-def random_hmm(
-    *,
-    hidden_states: Iterable[Any],
-    observable_states: Iterable[Any],
-    rng: RngLike = None,
-) -> HiddenMarkovModel:
-    """Generate a random hidden Markov model.
-
-    Parameters
-    ----------
-    hidden_states : iterable
-        Hidden state labels for the generated model, in its state order.
-    observable_states : iterable
-        Observable state labels for the generated model, in its state order.
-    rng : None, int or numpy.random.Generator, optional
-        The random generator, or a seed for a new one (see
-        :func:`conin.util.as_rng`); pass a seed for a reproducible model.
-
-    Returns
-    -------
-    HiddenMarkovModel
-        Hidden Markov model with randomly generated start, transition, and
-        emission probabilities.
-    """
-    rng = as_rng(rng)
-    hidden_states, observable_states = list(hidden_states), list(observable_states)
-
-    S = Util.normalize_dictionary({s: rng.random() for s in hidden_states})
-
-    T = Util.normalize_2d_dictionary(
-        {(a, b): rng.random() for a in hidden_states for b in hidden_states}
-    )
-    E = Util.normalize_2d_dictionary(
-        {(s, o): rng.random() for s in hidden_states for o in observable_states}
-    )
-
-    return HiddenMarkovModel(
-        start_probs=S,
-        transition_probs=T,
-        emission_probs=E,
-        hidden_states=hidden_states,
-        observable_states=observable_states,
-    )

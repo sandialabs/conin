@@ -7,7 +7,7 @@ import pytest
 
 from conin.exceptions import InvalidInputError
 from conin.constrained_models import ConstrainedGraphicalModel
-from conin.graphical_models import HiddenMarkovModel
+from conin.graphical_models import HiddenMarkovModel, random_hmm
 
 # importorskip only catches ImportError; a broken torch install raises OSError.
 try:
@@ -25,7 +25,6 @@ from conin.algorithms.inference.mvr.tests.test_viterbi_mvr import (  # noqa: E40
     make_end_state_inhom_mvr,
     make_forbid_mvr,
     make_parity_mvr,
-    make_random_hmm,
     mvr_accepts,
     score_path,
 )
@@ -115,10 +114,10 @@ def assert_matches_brute_force(hmm, mvrs, observed, T=None):
 
 @pytest.fixture
 def hmm():
-    return make_random_hmm(
+    return random_hmm(
         hidden_states=["A", "B", "C"],
         observable_states=["o0", "o1"],
-        seed=7,
+        rng=7,
     )
 
 
@@ -148,8 +147,8 @@ def test_forward_backward_random_instances(seed):
     hidden_states = ["A", "B", "C"]
     observable_states = ["o0", "o1"]
 
-    model_hmm = make_random_hmm(
-        hidden_states=hidden_states, observable_states=observable_states, seed=seed
+    model_hmm = random_hmm(
+        hidden_states=hidden_states, observable_states=observable_states, rng=seed
     )
     T = int(rng.integers(2, 7))
     observed = [observable_states[i] for i in rng.integers(0, 2, size=T)]
@@ -300,8 +299,8 @@ def test_em_log_likelihood_is_monotone(seed):
     hidden_states = ["A", "B", "C"]
     observable_states = ["o0", "o1"]
 
-    start_hmm = make_random_hmm(
-        hidden_states=hidden_states, observable_states=observable_states, seed=seed
+    start_hmm = random_hmm(
+        hidden_states=hidden_states, observable_states=observable_states, rng=seed
     )
     mvrs = [
         make_forbid_mvr(
@@ -324,8 +323,8 @@ def test_em_handles_mixed_lengths_and_observation_forms():
     hidden_states = ["A", "B", "C"]
     observable_states = ["o0", "o1"]
 
-    start_hmm = make_random_hmm(
-        hidden_states=hidden_states, observable_states=observable_states, seed=5
+    start_hmm = random_hmm(
+        hidden_states=hidden_states, observable_states=observable_states, rng=5
     )
     mvr = make_forbid_mvr(
         hidden_states=hidden_states, forbidden_state="A", time_range=[0, 2]
