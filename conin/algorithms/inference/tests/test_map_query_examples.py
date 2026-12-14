@@ -15,6 +15,11 @@ with try_import() as smoek_available:
 
 import pytest
 
+from conin.examples.tests.builders import (
+    model_builders,
+    skip_unless_available,
+)
+
 # Check for available MIP solver
 mip_solver = pyomo.opt.check_available_solvers("gurobi", "highs", "glpk")
 mip_solver = mip_solver[0] if mip_solver else None
@@ -1194,3 +1199,50 @@ def test_DPGM_weather_constrained(method, options, write_file, example_factory):
     results = map_query(example.pgm, **kwargs)
     assert os.path.exists(write_file)
     os.remove(write_file)
+
+
+#
+# Every model example solves to its documented solution
+#
+
+#: The method that solves each constraint family of the examples.
+METHOD = {
+    None: "integer_program",
+    "pyomo": "integer_program",
+    "smoek": "integer_program",
+    "toulbar2": "toulbar2",
+    "factor_oracle": "variable_elimination",
+}
+
+
+def _documented_cases():
+    """(builder, map_query kwargs) for the examples with a documented solution."""
+    cases = []
+    for param in model_builders():
+        name = param.id
+        if name == "example6":
+            continue  # no documented solution
+        builder = param.values[0]
+        kwargs = {}
+        if "weather" in name:
+            kwargs = dict(stop=4)  # the weather DBNs are documented for stop=4
+        elif builder.__module__.endswith("dynamic_bayesian_network"):
+            kwargs = dict(stop=1)
+        cases.append(pytest.param(builder, kwargs, id=name))
+    return cases
+
+
+@pytest.mark.parametrize("builder,kwargs", _documented_cases())
+def test_example_documented_solution(builder, kwargs):
+    skip_unless_available(builder.__name__)
+    example = builder()
+    family = getattr(example.pgm, "constraint_family", None)
+    method = METHOD[family]
+    if method == "integer_program" and not mip_solver:
+        pytest.skip("No mip solver installed")
+    if method == "toulbar2" and not pytoulbar2_available:
+        pytest.skip("pytoulbar2 not installed")
+    if method == "integer_program":
+        kwargs["solver"] = mip_solver
+    results = map_query(example.pgm, method=method, **kwargs)
+    assert results.solution.states == example.solutions[0].states

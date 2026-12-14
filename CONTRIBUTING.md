@@ -163,7 +163,10 @@ conventions, immutability and the design decisions behind them.
 entry in its ``LAYERS`` table.
 
 - Public examples live in ``conin/examples/``; tests live next to the code
-  they test (``<package>/tests/``).
+  they test (``<package>/tests/``). So ``conin/examples/tests`` checks only
+  that the examples build valid models; that an algorithm solves an example
+  (e.g. to its documented solution) is tested with that algorithm
+  (``conin/algorithms/inference/tests/test_map_query_examples.py``).
 - ``conin.__all__`` is the top-level public API, and
   ``conin/tests/test_public_api.py`` pins it. Adding or removing a name there
   also means updating ``doc/sphinx/api_conin.rst``.
