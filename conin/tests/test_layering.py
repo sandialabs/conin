@@ -33,7 +33,7 @@ LAYERS = [
     {"algorithms.learning"},
     # The pgmpy converters: nothing in CONIN uses them (see
     # test_nothing_imports_the_pgmpy_converters).
-    {"examples", "algorithms", "algorithms.mvr", "util.pgmpy"},
+    {"examples", "algorithms", "util.pgmpy"},
     # The top-level package re-exports the public API (conin.__all__).
     {"conin"},
 ]
@@ -83,9 +83,6 @@ TEST_MODULES = _test_modules()
 # Besides their own layer and the ones below, tests may import these to
 # build their inputs: the models, the example models and model files.
 TEST_FIXTURE_UNITS = {"examples", "graphical_models", "constrained_models", "io"}
-# conin/algorithms/tests checks the conin.algorithms.mvr namespace module,
-# which has no tests folder of its own.
-TEST_OF_MODULE = {"conin.algorithms.tests.test_mvr_namespace": "algorithms.mvr"}
 TEST_ANYWHERE = ("conin.tests.optional",)
 
 
@@ -206,7 +203,7 @@ def test_tests_follow_the_layers():
     # tests of that layer, so that each package's tests check that package.
     violations = []
     for name in sorted(TEST_MODULES):
-        importer = TEST_OF_MODULE.get(name) or _tested_unit(name)
+        importer = _tested_unit(name)
         for target, lineno in _test_imports(name):
             if target.startswith(TEST_ANYWHERE):
                 continue

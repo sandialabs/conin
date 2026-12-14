@@ -38,8 +38,6 @@ Package layout
    ``variable_elimination``, ``oracle``, ``recursive``, ``mvr``);
    ``conin.algorithms.other_queries.mvr`` has the MVR satisfaction
    probability and first satisfaction time queries;
-   ``conin.algorithms.mvr`` gathers the MVR algorithms of all of these
-   subpackages in one namespace;
    ``conin.algorithms.scoring`` scores assignments (``log_potential``,
    ``log_probability``), and ``conin.algorithms.feasibility`` checks them
    against the constraints (``is_feasible``, dispatched on the wrapped
