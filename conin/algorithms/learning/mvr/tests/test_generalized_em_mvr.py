@@ -6,6 +6,13 @@ import warnings
 import numpy as np
 import pytest
 
+from conin.constraints.mvr.tests.mvr_builders import (
+    as_obs_map,
+    make_end_state_inhom_mvr,
+    mvr_accepts,
+    score_path,
+)
+from conin.graphical_models import random_hmm
 from conin.exceptions import InvalidInputError
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints.mvr import mvr_count, mvr_current_state, mvr_timerange
@@ -27,13 +34,6 @@ from conin.algorithms.learning.mvr.generalized_em import (  # noqa: E402
 from conin.algorithms.util.mvr_kernels import (  # noqa: E402
     _build_sumprod_ctx,
     _hmm_to_torch,
-)
-from conin.algorithms.inference.mvr.tests.test_viterbi_mvr import (  # noqa: E402
-    as_obs_map,
-    make_end_state_inhom_mvr,
-    make_random_hmm,
-    mvr_accepts,
-    score_path,
 )
 
 
@@ -82,8 +82,8 @@ def enumerate_objectives(hmm, constraints, observations, horizons, posterior=Non
 
 
 def make_case(seed):
-    hmm = make_random_hmm(
-        hidden_states=["C", "A", "B"], observable_states=["y", "x"], seed=seed
+    hmm = random_hmm(
+        hidden_states=["C", "A", "B"], observable_states=["y", "x"], rng=seed
     )
     if seed == 4:
         start = np.asarray(hmm.representation("matvec").start_vec.tolist())
@@ -221,9 +221,7 @@ def test_chain_gradient_matches_finite_differences(seed):
 
 
 def test_pseudocount_keeps_unobserved_emissions_positive():
-    hmm = make_random_hmm(
-        hidden_states=["A", "B"], observable_states=["x", "y", "z"], seed=3
-    )
+    hmm = random_hmm(hidden_states=["A", "B"], observable_states=["x", "y", "z"], rng=3)
     emission = hmm.representation("matvec").emission_mat.tolist()
     emission[0] = [0.5, 0.5, 0.0]
     hmm = _rebuild_hmm(
@@ -243,9 +241,7 @@ def test_pseudocount_keeps_unobserved_emissions_positive():
 
 def test_gem_history():
     # Deliberate executable spec: history follows Baum–Welch.
-    hmm = make_random_hmm(
-        hidden_states=["A", "B"], observable_states=["x", "y"], seed=8
-    )
+    hmm = random_hmm(hidden_states=["A", "B"], observable_states=["x", "y"], rng=8)
     model = ConstrainedGraphicalModel(hmm)
     observations = [["x", "x", "y"]]
     fitted, history = mvr_generalized_em(model, observations, max_iter=2, tol=0)
@@ -262,9 +258,7 @@ def test_gem_history():
 
 
 def test_gem_backtracking_failure_retains_parameters():
-    hmm = make_random_hmm(
-        hidden_states=["A", "B"], observable_states=["x", "y"], seed=8
-    )
+    hmm = random_hmm(hidden_states=["A", "B"], observable_states=["x", "y"], rng=8)
     model = ConstrainedGraphicalModel(hmm)
     with pytest.warns(RuntimeWarning, match="backtracking"):
         fitted, history = mvr_generalized_em(
@@ -318,9 +312,7 @@ def test_gem_backtracking_failure_retains_parameters():
     ],
 )
 def test_gem_rejects_invalid_arguments(observations, kwargs):
-    hmm = make_random_hmm(
-        hidden_states=["A", "B"], observable_states=["x", "y"], seed=8
-    )
+    hmm = random_hmm(hidden_states=["A", "B"], observable_states=["x", "y"], rng=8)
     model = ConstrainedGraphicalModel(hmm)
     if not observations:
         match = "at least one sequence"

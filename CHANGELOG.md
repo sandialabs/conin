@@ -48,6 +48,11 @@ Highlights
 - import conin is several times faster: it no longer imports pgmpy (and
   with it torch, scikit-learn and pandas) or looks for a MIP solver. pgmpy
   is imported the first time a pgmpy converter is called.
+- Random models are generated in one place, conin.graphical_models
+  (module random_models): random_mn, random_bn, random_dbn and random_hmm,
+  each with keyword arguments and rng=. The sizes (num_nodes, num_states,
+  num_factors) are required; max_vars and max_parents default to None (no
+  bound).
 - pgmax, pomegranate and pyagrum support is removed.
 - CONIN has type hints, and a py.typed marker, so type checkers and editors
   see its signatures; CI checks them with mypy. TimeExpression is an
@@ -89,6 +94,21 @@ Migration table (old -> new)
   conin.constraints.oracle (library: all_diff, citation, ...)
                                     -> conin.constraints.oracle.library
   OracleConstraint(nodes=...)       -> conin.constraints.FactorOracleConstraint
+  conin.examples.markov_network.random_markov_network(seed, N, M, k, ...)
+                                    -> conin.graphical_models.random_mn(
+                                       num_nodes=, num_factors=,
+                                       num_states=, ..., rng=)
+  conin.algorithms.mvr (namespace of the MVR algorithms)
+                                    -> their packages:
+                                       conin.algorithms.inference.mvr
+                                       (mvr_viterbi, mvr_marginal_map),
+                                       .other_queries.mvr
+                                       (mvr_satisfaction_probability,
+                                       mvr_satisfaction_time),
+                                       .sampling.mvr (mvr_sample,
+                                       mvr_stopped_sample), .learning.mvr
+                                       (mvr_forward_backward,
+                                       mvr_baum_welch, mvr_generalized_em)
   data.hmm.T (time steps in the data of HMM constraint functions)
                                     -> data.T (as for DBNs)
   conin.constraints.factor_oracle   -> conin.constraints.oracle
@@ -604,9 +624,8 @@ Sampling and learning
   mvr_marginal_map, mvr_satisfaction_probability, mvr_satisfaction_time,
   mvr_sample (FFBS), mvr_stopped_sample, mvr_forward_backward,
   mvr_baum_welch and mvr_generalized_em; mvr_constraints(formula) builds the
-  MVR constraints of a formula for ConstrainedGraphicalModel. They can all
-  be imported from conin.algorithms.mvr (which, like their packages, does
-  not import torch until a function is used).
+  MVR constraints of a formula for ConstrainedGraphicalModel. Their
+  packages do not import torch until a function is used.
 - mvr_satisfaction_probability and mvr_satisfaction_time may omit target=
   when the model has a single constraint.
 

@@ -10,8 +10,6 @@ import pyomo.environ as pyo
 import pytest
 
 import conin.examples.hidden_markov_model as tc
-from conin.algorithms.feasibility import is_feasible
-from conin.config import default_mip_solver
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints import (
     OracleConstraint,
@@ -28,10 +26,6 @@ from conin.representations.matvec import MatVecHMMRepresentation
 from conin.representations.mvr import MVRHMMRepresentation
 from conin.representations.oracle import OracleHMMRepresentation
 from conin.representations.recursive import RecursiveHMMRepresentation
-from conin.algorithms.sampling.oracle import rejection_sample_hidden
-from conin.algorithms.sampling.unconstrained import generate_hidden
-from conin.algorithms.inference.pyomo import ip_inference
-from conin.algorithms.feasibility import partial_is_feasible
 from conin.util import try_import
 
 with try_import() as smoek_available:
@@ -82,39 +76,6 @@ def test_oracle_matches_the_reference_checks():
         )
 
 
-def test_oracle_agrees_with_is_feasible_on_external_labels():
-    cmodel = tc.create_chmm1_oracle()
-    repn = cmodel.representation("oracle")
-    h2e = cmodel.model.hidden_states
-    for seq in ([0] * 9, [0] * 11, [0] * 10 + [1] * 5, [1] * 12):
-        assert repn.is_feasible(seq) == is_feasible(cmodel, [h2e[h] for h in seq])
-
-
-def test_oracle_two_argument_predicates_get_the_constraint_data():
-    seen = []
-
-    def at_most_half_h0(states, data):
-        seen.append(data)
-        return sum(1 for v in states.values() if v == "h0") <= len(data.T) // 2
-
-    hmm = tc.create_hmm1()
-    cmodel = ConstrainedGraphicalModel(hmm, OracleConstraint(func=at_most_half_h0))
-    repn = cmodel.representation("oracle")
-    assert repn.is_feasible([0, 0, 1, 1])
-    assert not repn.is_feasible([0, 0, 0, 1])
-    assert seen[0] == munch.Munch(
-        start=0,
-        stop=3,
-        T=[0, 1, 2, 3],
-        hmm=munch.Munch(
-            hidden_to_internal=hmm.representation("matvec").hidden_to_internal,
-        ),
-    )
-    # The same answer as is_feasible.
-    assert is_feasible(cmodel, ["h0", "h0", "h1", "h1"])
-    assert not is_feasible(cmodel, ["h0", "h0", "h0", "h1"])
-
-
 def test_oracle_without_constraints_accepts_everything():
     repn = ConstrainedGraphicalModel(tc.create_hmm1()).representation("oracle")
     assert repn.constraints == ()
@@ -143,22 +104,6 @@ def _two_h1():
         return sum(model.V("H", t, "h1") for t in data.T) >= 2
 
     return two_h1
-
-
-@needs_smoek
-def test_oracle_checks_smoek_constraints_on_complete_sequences():
-    cmodel = ConstrainedGraphicalModel(tc.create_hmm1(), _two_h1())
-    repn = cmodel.representation("oracle")
-    h2i = repn.hmm.hidden_to_internal
-    # Several lengths: the constraint is compiled for each one.
-    for T in (1, 3, 4):
-        for seq in itertools.product(["h0", "h1"], repeat=T):
-            expected = seq.count("h1") >= 2
-            assert repn.is_feasible([h2i[h] for h in seq]) == expected
-            assert is_feasible(cmodel, list(seq)) == expected
-    # No partial check: every prefix may still be completed.
-    assert repn.partial_is_feasible(T=4, seq=[h2i["h0"]] * 3)
-    assert partial_is_feasible(cmodel, T=4, seq=["h0"] * 4)
 
 
 @needs_smoek
@@ -191,65 +136,9 @@ def test_oracle_rejects_smoek_constraints_on_the_observations():
         repn.is_feasible([0, 1])
 
 
-@needs_smoek
-def test_rejection_sampling_with_smoek_constraints():
-    cmodel = ConstrainedGraphicalModel(tc.create_hmm1(), _two_h1())
-    for seed in range(5):
-        assert rejection_sample_hidden(cmodel, 6, rng=seed).count("h1") >= 2
-
-
 # ---------------------------------------------------------------------
 # Rejection sampling
 # ---------------------------------------------------------------------
-
-
-def _reference_generate_hidden(cmodel, time_steps, rng, max_failures=1000):
-    """Reference rejection sampler: resample until every constraint holds."""
-    hmm = cmodel.model
-    h2i = hmm.representation("matvec").hidden_to_internal
-    hidden = [h2i[h] for h in generate_hidden(hmm, time_steps, rng=rng)]
-    ctr = 0
-    while not _reference_is_feasible(cmodel, hidden):
-        hidden = [h2i[h] for h in generate_hidden(hmm, time_steps, rng=rng)]
-        ctr += 1
-        if ctr > max_failures:
-            raise RuntimeError("failed")
-    return [cmodel.model.hidden_states[h] for h in hidden]
-
-
-@pytest.mark.parametrize("seed", [0, 3, 11])
-def test_rejection_sampling_matches_the_reference(seed):
-    cmodel = tc.create_chmm1_oracle()
-    rng = np.random.default_rng(seed)
-    expected = [_reference_generate_hidden(cmodel, 20, rng) for _ in range(3)]
-    rng = np.random.default_rng(seed)
-    new = [rejection_sample_hidden(cmodel, 20, rng=rng) for _ in range(3)]
-    assert new == expected
-
-
-def test_rejection_sampling_bare_hmm_is_unconstrained_sampling():
-    hmm = tc.create_hmm1()
-    expected = generate_hidden(hmm, 12, rng=5)
-    assert rejection_sample_hidden(hmm, 12, rng=5) == expected
-    assert (
-        rejection_sample_hidden(ConstrainedGraphicalModel(hmm), 12, rng=5) == expected
-    )
-
-
-def test_rejection_sampling_gives_up_after_max_failures():
-    never = OracleConstraint(func=lambda states: False)
-    cmodel = ConstrainedGraphicalModel(tc.create_hmm1(), never)
-    with pytest.raises(RuntimeError, match="4 samples were rejected"):
-        rejection_sample_hidden(cmodel, 5, max_failures=3)
-
-
-def test_rejection_sampling_rejects_other_families():
-    with pytest.raises(InvalidInputError):
-        rejection_sample_hidden(tc.create_chmm1_pyomo(), 5)
-    with pytest.raises(InvalidInputError):
-        rejection_sample_hidden(tc.create_chmm1_recursive(), 5)
-    with pytest.raises(TypeError):
-        rejection_sample_hidden("not a model", 5)
 
 
 # ---------------------------------------------------------------------
@@ -369,16 +258,6 @@ def test_pyomo_network_flow_one_repn_serves_several_queries():
     M2, d2 = first.create_model(observed=["o0"] * 7)
     assert M1 is not M2 and d1 is not d2
     assert d1.hmm.Tmax == 5 and d2.hmm.Tmax == 7
-
-
-@pytest.mark.skipif(not default_mip_solver, reason="No mip solver installed")
-def test_ip_inference_uses_the_pyomo_network_flow_representation():
-    results = ip_inference(
-        hmm=tc.create_chmm1_pyomo(),
-        observed=["o0"] * 15,
-        solver=default_mip_solver,
-    )
-    assert results.solution.states == ["h1"] * 3 + ["h0"] * 12
 
 
 # ---------------------------------------------------------------------
@@ -612,3 +491,39 @@ def test_network_flow_with_impossible_observations_raises():
     repn = ConstrainedGraphicalModel(hmm).representation("pyomo_network_flow")
     with pytest.raises(InvalidInputError, match="No feasible transitions"):
         repn.create_model(observed=["o0", "o1"])
+
+
+def test_oracle_two_argument_predicates_get_the_constraint_data():
+    seen = []
+
+    def at_most_half_h0(states, data):
+        seen.append(data)
+        return sum(1 for v in states.values() if v == "h0") <= len(data.T) // 2
+
+    hmm = tc.create_hmm1()
+    cmodel = ConstrainedGraphicalModel(hmm, OracleConstraint(func=at_most_half_h0))
+    repn = cmodel.representation("oracle")
+    assert repn.is_feasible([0, 0, 1, 1])
+    assert not repn.is_feasible([0, 0, 0, 1])
+    assert seen[0] == munch.Munch(
+        start=0,
+        stop=3,
+        T=[0, 1, 2, 3],
+        hmm=munch.Munch(
+            hidden_to_internal=hmm.representation("matvec").hidden_to_internal,
+        ),
+    )
+
+
+@needs_smoek
+def test_oracle_checks_smoek_constraints_on_complete_sequences():
+    cmodel = ConstrainedGraphicalModel(tc.create_hmm1(), _two_h1())
+    repn = cmodel.representation("oracle")
+    h2i = repn.hmm.hidden_to_internal
+    # Several lengths: the constraint is compiled for each one.
+    for T in (1, 3, 4):
+        for seq in itertools.product(["h0", "h1"], repeat=T):
+            expected = seq.count("h1") >= 2
+            assert repn.is_feasible([h2i[h] for h in seq]) == expected
+    # No partial check: every prefix may still be completed.
+    assert repn.partial_is_feasible(T=4, seq=[h2i["h0"]] * 3)

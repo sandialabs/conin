@@ -7,7 +7,6 @@ import conin.algorithms.feasibility
 import conin.algorithms.inference
 import conin.algorithms.inference.mvr
 import conin.algorithms.learning.mvr
-import conin.algorithms.mvr
 import conin.algorithms.other_queries.mvr
 import conin.algorithms.sampling.mvr
 import conin.algorithms.scoring
@@ -115,7 +114,6 @@ def test_exception_hierarchy():
 # The torch MVR modules import their names on first access (see
 # test_layering.test_import_conin_does_not_import_torch).
 LAZY_MODULES = [
-    conin.algorithms.mvr,
     conin.algorithms.inference.mvr,
     conin.algorithms.learning.mvr,
     conin.algorithms.other_queries.mvr,

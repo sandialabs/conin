@@ -5,6 +5,15 @@ import math
 import numpy as np
 import pytest
 
+from conin.constraints.mvr.tests.mvr_builders import (
+    as_obs_map,
+    make_end_state_inhom_mvr,
+    make_forbid_mvr,
+    make_parity_mvr,
+    mvr_accepts,
+    score_path,
+)
+from conin.graphical_models import random_hmm
 from conin.exceptions import InvalidInputError
 from conin.constrained_models import ConstrainedGraphicalModel
 
@@ -16,16 +25,6 @@ except (ImportError, OSError) as exc:
 
 from conin.algorithms.sampling.mvr.ffbs import (  # noqa: E402
     mvr_sample,
-)
-
-from conin.algorithms.inference.mvr.tests.test_viterbi_mvr import (  # noqa: E402
-    as_obs_map,
-    make_end_state_inhom_mvr,
-    make_forbid_mvr,
-    make_parity_mvr,
-    make_random_hmm,
-    mvr_accepts,
-    score_path,
 )
 
 # Draws per sweep case.
@@ -97,10 +96,10 @@ def assert_matches_brute_force(hmm, mvrs, observed, T=None, seed=0):
 
 @pytest.fixture
 def hmm():
-    return make_random_hmm(
+    return random_hmm(
         hidden_states=["A", "B", "C"],
         observable_states=["o0", "o1"],
-        seed=7,
+        rng=7,
     )
 
 
@@ -121,10 +120,10 @@ def test_ffbs_random_instances_match_brute_force(seed):
     hidden_states = [f"h{i}" for i in range(int(rng.integers(2, 4)))]
     observable_states = ["o0", "o1"]
 
-    hmm = make_random_hmm(
+    hmm = random_hmm(
         hidden_states=hidden_states,
         observable_states=observable_states,
-        seed=seed,
+        rng=seed,
     )
 
     T = int(rng.integers(1, 6))

@@ -2,22 +2,20 @@
 
 The fixed sample files miss cases such as single-state nodes, zero
 probabilities and unusual labels.  The models come from the random cases of
-the cross-method tests (``conin/algorithms/tests/random_models.py``),
+the cross-method tests (``conin/graphical_models/tests/random_cases.py``),
 including their degenerate ``tiny`` variants.  ``CONIN_RANDOM_CASES`` sets
 the number of seeds (default 10).
 """
 
-import itertools
-import math
 import os
 
 import numpy as np
 import pytest
 
-from conin.algorithms.scoring import log_potential
-from conin.algorithms.tests import random_models as rm
 from conin.graphical_models import HiddenMarkovModel
+from conin.graphical_models.tests import random_cases as rm
 from conin.io import load_json, load_model, save_json, save_model
+from conin.io.tests.renaming import uai_renamed
 
 NUM_CASES = int(os.environ.get("CONIN_RANDOM_CASES", "10"))
 SEEDS = [
@@ -30,32 +28,17 @@ SEEDS = [
 ]
 
 
-@pytest.mark.parametrize("make", [rm.random_mn, rm.random_bn], ids=["mn", "bn"])
+@pytest.mark.parametrize(
+    "make", [rm.random_mn_case, rm.random_bn_case], ids=["mn", "bn"]
+)
 @pytest.mark.parametrize("i, tiny, zeros", SEEDS)
-def test_uai_round_trip(make, i, tiny, zeros, tmp_path):
+def test_uai_round_trip(make, i, tiny, zeros, tmp_path, assert_same_model):
     model = make(np.random.default_rng(i), zeros=zeros, tiny=tiny)
     filename = str(tmp_path / "model.uai")
     save_model(model, filename)
-    loaded = load_model(filename)
-    assert type(loaded) is type(model)
-    # UAI keeps the order of the variables and of their states, not their
-    # names: var<k> is model.nodes[k], and states are numbered.
-    names = dict(zip(model.nodes, loaded.nodes))
-    assert [len(loaded.states[names[n]]) for n in model.nodes] == [
-        len(model.states[n]) for n in model.nodes
-    ]
-    for values in itertools.product(*(model.states[n] for n in model.nodes)):
-        x = dict(zip(model.nodes, values))
-        renamed = {
-            names[n]: loaded.states[names[n]][model.states[n].index(v)]
-            for n, v in x.items()
-        }
-        expected = log_potential(model, x)
-        got = log_potential(loaded, renamed)
-        if expected == -math.inf:
-            assert got == -math.inf, x
-        else:
-            assert got == pytest.approx(expected, rel=1e-9, abs=1e-9), x
+    # UAI keeps the tables and the order of the variables and of their
+    # states, not their names
+    assert_same_model(load_model(filename), uai_renamed(model))
 
 
 # Labels that the JSON format must keep, with their types.  A model's

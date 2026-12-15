@@ -4,9 +4,20 @@ import math
 import numpy as np
 import pytest
 
+from conin.constraints.mvr.tests.mvr_builders import (
+    as_obs_map,
+    make_end_state_inhom_mvr,
+    make_forbid_mvr,
+    make_parity_mvr,
+    make_reach_mvr,
+    mvr_accepts,
+    mvr_window,
+    score_path,
+)
+from conin.graphical_models import random_hmm
 from conin.exceptions import InvalidInputError
 from conin.constrained_models import ConstrainedGraphicalModel
-from conin.constraints.mvr import HomMVR, InhomMVR
+from conin.constraints.mvr import InhomMVR
 
 # importorskip only catches ImportError; a broken torch install raises OSError.
 try:
@@ -18,45 +29,9 @@ from conin.algorithms.other_queries.mvr.sat_time import (  # noqa: E402
     mvr_satisfaction_time,
 )
 
-from conin.algorithms.inference.mvr.tests.test_viterbi_mvr import (  # noqa: E402
-    as_obs_map,
-    make_end_state_inhom_mvr,
-    make_forbid_mvr,
-    make_parity_mvr,
-    make_random_hmm,
-    mvr_accepts,
-    score_path,
-)
-
 # ===========================
 # Helpers
 # ===========================
-
-
-def make_reach_mvr(*, hidden_states, target_state, time_range=None, name=None):
-    """Homogeneous MVR accepting once ``target_state`` has been seen; absorbing."""
-    mediation_states = ["no", "yes"]
-
-    return HomMVR(
-        hidden_states=hidden_states,
-        mediation_states=mediation_states,
-        ini={h: ("yes" if h == target_state else "no") for h in hidden_states},
-        upd={
-            (m, h): ("yes" if m == "yes" or h == target_state else "no")
-            for m in mediation_states
-            for h in hidden_states
-        },
-        evl={"no": False, "yes": True},
-        time_range=time_range,
-        name=name,
-    )
-
-
-def mvr_window(mvr, T):
-    """The window an MVR is enforced over, defaulting to the whole horizon."""
-    time_range = getattr(mvr, "_time_range", None)
-
-    return (0, T - 1) if time_range is None else tuple(time_range)
 
 
 def mvr_first_sat_time(mvr, hidden, T):
@@ -133,10 +108,10 @@ def assert_matches_brute_force(hmm, mvrs, target, observed, T=None):
 
 @pytest.fixture
 def hmm():
-    return make_random_hmm(
+    return random_hmm(
         hidden_states=["A", "B", "C"],
         observable_states=["o0", "o1"],
-        seed=7,
+        rng=7,
     )
 
 
@@ -157,10 +132,10 @@ def test_sat_time_random_instances_match_brute_force(seed):
     hidden_states = [f"h{i}" for i in range(int(rng.integers(2, 4)))]
     observable_states = ["o0", "o1"]
 
-    hmm = make_random_hmm(
+    hmm = random_hmm(
         hidden_states=hidden_states,
         observable_states=observable_states,
-        seed=seed,
+        rng=seed,
     )
 
     T = int(rng.integers(1, 7))

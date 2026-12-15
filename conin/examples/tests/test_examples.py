@@ -1,114 +1,54 @@
-"""Every example in conin.examples builds, and solves to its documented solution.
+"""Every example in conin.examples builds a valid model.
 
-Some example builders were never called by a test or a doc page.  The model
-examples return ``Munch(pgm=..., solutions=[MPESolution, ...])``; their first
-solution is checked with the method that matches the constraint family (the
-weather DBNs are documented for ``stop=4``).
+The model examples return ``Munch(pgm=..., solutions=[MPESolution, ...])``;
+their documented solutions are checked here to be assignments of the model's
+nodes.  That the solutions are optimal is checked by the MAP query tests
+(``conin/algorithms/inference/tests/test_map_query_examples.py``).
 """
-
-import importlib
-import inspect
 
 import pytest
 
-from conin.config import default_mip_solver
 from conin.constrained_models import ConstrainedGraphicalModel
-from conin.graphical_models import GraphicalModel
-from conin.algorithms.inference import map_query
-from conin.util import try_import
+from conin.graphical_models import (
+    DynamicDiscreteBayesianNetwork,
+    GraphicalModel,
+    HiddenMarkovModel,
+)
 
-with try_import() as pytoulbar2_available:
-    import pytoulbar2  # noqa: F401
-
-with try_import() as smoek_available:
-    import smoek  # noqa: F401
-
-MODULES = ["markov_network", "bayesian_network", "dynamic_bayesian_network"]
-HMM_MODULE = "hidden_markov_model"
+from .builders import HMM_MODULE, builders, model_builders, skip_unless_available
 
 
-def _builders(module_name):
-    module = importlib.import_module(f"conin.examples.{module_name}")
-    return [
-        pytest.param(f, id=name)
-        for name, f in inspect.getmembers(module, inspect.isfunction)
-        if f.__module__ == module.__name__ and not name.startswith("_")
-    ]
+def _base(pgm):
+    return pgm.model if isinstance(pgm, ConstrainedGraphicalModel) else pgm
 
 
-def _needs(name):
-    """The optional packages an example needs, from its name."""
-    needs = []
-    if "smoek" in name:
-        needs.append(("smoek", smoek_available))
-    return needs
-
-
-def _skip_unless_available(name):
-    for package, available in _needs(name):
-        if not available:
-            pytest.skip(f"{name} needs {package}")
-
-
-METHOD = {
-    None: "integer_program",
-    "pyomo": "integer_program",
-    "smoek": "integer_program",
-    "toulbar2": "toulbar2",
-    "factor_oracle": "variable_elimination",
-}
-
-
-@pytest.mark.parametrize("builder", [p for m in MODULES for p in _builders(m)])
+@pytest.mark.parametrize("builder", model_builders())
 def test_model_example_builds(builder):
-    _skip_unless_available(builder.__name__)
+    skip_unless_available(builder.__name__)
     example = builder()
-    pgm = getattr(example, "pgm", example)
-    assert isinstance(pgm, (GraphicalModel, ConstrainedGraphicalModel))
-    if hasattr(example, "solutions"):
-        assert example.solutions
+    assert isinstance(example.pgm, (GraphicalModel, ConstrainedGraphicalModel))
+    assert example.solutions
 
 
-def _solvable():
-    """(builder, method, structure kwargs) for the examples with a solution."""
-    cases = []
-    for module in MODULES:
-        for param in _builders(module):
-            name = param.id
-            if name in ("example6", "random_markov_network"):
-                continue  # no documented solution
-            kwargs = {}
-            if "weather" in name:
-                kwargs = dict(stop=4)
-            elif module == "dynamic_bayesian_network":
-                kwargs = dict(stop=1)
-            cases.append(pytest.param(param.values[0], kwargs, id=name))
-    return cases
-
-
-@pytest.mark.parametrize("builder,kwargs", _solvable())
-def test_model_example_solution(builder, kwargs):
-    _skip_unless_available(builder.__name__)
+@pytest.mark.parametrize("builder", model_builders())
+def test_model_example_solutions_are_assignments(builder):
+    skip_unless_available(builder.__name__)
     example = builder()
-    family = getattr(example.pgm, "constraint_family", None)
-    method = METHOD[family]
-    if method == "integer_program" and not default_mip_solver:
-        pytest.skip("No mip solver installed")
-    if method == "toulbar2" and not pytoulbar2_available:
-        pytest.skip("pytoulbar2 not installed")
-    results = map_query(example.pgm, method=method, **kwargs)
-    assert results.solution.states == example.solutions[0].states
+    model = _base(example.pgm)
+    for solution in example.solutions:
+        if solution.states is None:
+            continue  # example6 documents no states
+        for node, state in solution.states.items():
+            assert state in model.states_of(node), (node, state)
+        if not isinstance(model, DynamicDiscreteBayesianNetwork):
+            # A DBN solution is over the unrolled nodes, so only a static
+            # model's solutions name every node
+            assert set(solution.states) == set(model.nodes)
 
 
-@pytest.mark.parametrize("builder", _builders(HMM_MODULE))
+@pytest.mark.parametrize("builder", builders(HMM_MODULE))
 def test_hmm_example_builds(builder):
-    _skip_unless_available(builder.__name__)
-    from conin.constrained_models import ConstrainedGraphicalModel
-    from conin.graphical_models import HiddenMarkovModel
-
-    model = builder()
-    if isinstance(model, ConstrainedGraphicalModel):
-        model = model.model
-    assert isinstance(model, HiddenMarkovModel)
-    hmm = model
+    skip_unless_available(builder.__name__)
+    hmm = _base(builder())
+    assert isinstance(hmm, HiddenMarkovModel)
     assert hmm.hidden_states and hmm.observable_states

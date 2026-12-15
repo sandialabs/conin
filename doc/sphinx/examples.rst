@@ -44,8 +44,6 @@ Selected Markov network examples live in ``conin.examples.markov_network``.
      - Adds an all-different oracle constraint to ``ABC``.
    * - ``ABC2_constrained_oracle``
      - Adds an all-different oracle constraint to ``ABC2``.
-   * - ``random_markov_network``
-     - A random Markov network (with a seed and options for the numbers of nodes, factors and states, and the factor sizes and density).
 
 Example usage:
 

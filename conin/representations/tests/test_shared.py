@@ -15,7 +15,6 @@ import pytest
 
 import conin.examples.dynamic_bayesian_network as dex
 import conin.examples.hidden_markov_model as hex_
-from conin.algorithms.feasibility import is_feasible
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints import (
     FactorOracleConstraint,
@@ -273,36 +272,6 @@ def test_hmm_representations_share_the_time_fields(kind):
     assert _structure_fields_of(repn) == _hmm_fields(hmm, 2)
 
 
-def test_hmm_is_feasible_and_oracle_see_the_same_time_fields():
-    seen = []
-
-    def record(states, data):
-        seen.append(_time_fields(data))
-        return True
-
-    hmm = hex_.create_hmm1()
-    cmodel = ConstrainedGraphicalModel(hmm, OracleConstraint(func=record))
-    is_feasible(cmodel, ["h0", "h1", "h0"])
-    cmodel.representation("oracle").is_feasible([0, 1, 0])
-    assert seen == [_hmm_fields(hmm, 2)] * 2
-
-
-def test_dbn_is_feasible_sees_the_dbn_time_fields():
-    seen = []
-
-    def scope(data):
-        seen.append(_time_fields(data))
-        return [("A", 0)]
-
-    dbn = dex.simple1_DDBN().pgm
-    cmodel = ConstrainedGraphicalModel(
-        dbn, FactorOracleConstraint(func=lambda s: True, nodes=scope)
-    )
-    assignment = {(n, t): 0 for n in ("A", "B") for t in range(3)}
-    assert is_feasible(cmodel, assignment)
-    assert seen == [_dbn_fields(2)]
-
-
 def test_network_flow_data_has_the_hmm_time_fields_and_keeps_app_data():
     hmm = hex_.create_hmm1()
     app = munch.Munch(limit=3, hmm="replaced")
@@ -328,3 +297,16 @@ def test_network_flow_data_accepts_non_dict_app_data():
         observed=["o0", "o1"]
     )
     assert data.limit == 3 and data.T == [0, 1] and data.stop == 1
+
+
+def test_hmm_oracle_sees_the_hmm_time_fields():
+    seen = []
+
+    def record(states, data):
+        seen.append(_time_fields(data))
+        return True
+
+    hmm = hex_.create_hmm1()
+    cmodel = ConstrainedGraphicalModel(hmm, OracleConstraint(func=record))
+    cmodel.representation("oracle").is_feasible([0, 1, 0])
+    assert seen == [_hmm_fields(hmm, 2)]

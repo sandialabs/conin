@@ -189,7 +189,6 @@ the unrolled model; no constraints, Toulbar2 or smoek constraints) and
 HMM, are ``chmm.representation("mvr").mvrs``). The torch MVR algorithms in
 ``conin.algorithms.inference.mvr``, ``conin.algorithms.other_queries.mvr``,
 ``conin.algorithms.learning.mvr`` and ``conin.algorithms.sampling.mvr``
-(all of them can also be imported from ``conin.algorithms.mvr``)
 take a ``ConstrainedGraphicalModel`` with MVR
 constraints; see the notebooks in ``doc/notebooks/MVR``.
 ``map_query(chmm, method="mvr_viterbi", evidence=observed)`` runs the MVR

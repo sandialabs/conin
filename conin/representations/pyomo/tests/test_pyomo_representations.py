@@ -8,7 +8,6 @@ import conin.examples.bayesian_network as bex
 import conin.examples.dynamic_bayesian_network as dex
 import conin.examples.hidden_markov_model as hex_
 import conin.examples.markov_network as mex
-from conin.config import default_mip_solver
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints import pyomo_constraint_fn, toulbar2_constraint_fn
 from conin.exceptions import InvalidInputError
@@ -27,11 +26,6 @@ from conin.representations.pyomo import (
     PyomoVarWrapper,
 )
 from conin.util import State
-from conin.algorithms.inference import map_query
-
-skipif_no_mip_solver = pytest.mark.skipif(
-    not default_mip_solver, reason="No mip solver installed"
-)
 
 # ---------------------------------------------------------------------
 # Registry
@@ -236,27 +230,6 @@ def test_constraint_data_hmm():
 # ---------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("evidence", [None, "o0o1", {0: "o0", 2: "o1"}])
-def test_network_flow_rejects_unsupported_evidence(evidence):
-    with pytest.raises(InvalidInputError, match="evidence .* on an HMM"):
-        map_query(
-            hex_.create_hmm1(),
-            method="integer_program",
-            evidence=evidence,
-            ip_formulation="network_flow",
-        )
-
-
-def test_network_flow_rejects_unsupported_model():
-    with pytest.raises(InvalidInputError, match="network_flow"):
-        map_query(
-            mex.ABC().pgm,
-            method="integer_program",
-            evidence=["o0", "o1"],
-            ip_formulation="network_flow",
-        )
-
-
 # ---------------------------------------------------------------------
 # Regression: V lookups returned (rather than raised) KeyError
 # ---------------------------------------------------------------------
@@ -309,65 +282,9 @@ def test_network_flow_V_missing_key_raises():
 # ---------------------------------------------------------------------
 
 
-@skipif_no_mip_solver
-def test_network_flow_smoek_constraints():
-    pytest.importorskip("smoek")
-    results = map_query(
-        hex_.create_chmm1_smoek(),
-        method="integer_program",
-        evidence=["o0"] * 15,
-        ip_formulation="network_flow",
-        solver=default_mip_solver,
-    )
-    assert results.solution.states == ["h1"] * 3 + ["h0"] * 12
-
-
 # ---------------------------------------------------------------------
 # map_query(method="integer_program") on an HMM: the ip_formulation branches
 # ---------------------------------------------------------------------
-
-
-def test_hmm_unknown_ip_formulation_raises():
-    with pytest.raises(
-        InvalidInputError, match="Unexpected ip_formulation value: 'bogus'"
-    ):
-        map_query(
-            hex_.create_hmm1(),
-            method="integer_program",
-            evidence=["o0", "o1"],
-            ip_formulation="bogus",
-        )
-
-
-@pytest.mark.skipif(not default_mip_solver, reason="No mip solver installed")
-@pytest.mark.parametrize("ip_formulation", [None, "markov_network", "network_flow"])
-@pytest.mark.parametrize("evidence", [["o0", "o1", "o1"], {0: "o0", 1: "o1", 2: "o1"}])
-def test_hmm_ip_formulations_agree(ip_formulation, evidence):
-    results = map_query(
-        hex_.create_hmm1(),
-        method="integer_program",
-        evidence=evidence,
-        ip_formulation=ip_formulation,
-        solver=default_mip_solver,
-    )
-    expected = ["h1", "h1", "h1"]
-    if isinstance(evidence, dict):
-        expected = dict(enumerate(expected))
-    assert results.solution.states == expected
-
-
-@pytest.mark.skipif(not default_mip_solver, reason="No mip solver installed")
-def test_network_flow_warns_about_cut_generation(caplog):
-    with caplog.at_level("WARNING", logger="conin"):
-        map_query(
-            hex_.create_hmm1(),
-            method="integer_program",
-            evidence=["o0", "o1"],
-            ip_formulation="network_flow",
-            use_cut_generation=True,
-            solver=default_mip_solver,
-        )
-    assert "Cut generation is not supported" in caplog.text
 
 
 # ---------------------------------------------------------------------
@@ -431,15 +348,3 @@ def test_pyomo_constraint_cannot_take_the_smoek_block_name():
         InvalidInputError, match="already has a component smoek_constraints"
     ):
         _create_pyomo_model(cmodel, "pyomo")
-
-
-@skipif_no_mip_solver
-def test_pyomo_constraints_with_distinct_names_all_apply():
-    cmodel = ConstrainedGraphicalModel(
-        hex_.create_hmm1(),
-        constraints=[_count_constraint("cnt0", "h0"), _count_constraint("cnt1", "h1")],
-    )
-    results = map_query(
-        cmodel, method="integer_program", evidence=["o0"] * 3, solver=default_mip_solver
-    )
-    assert {"h0", "h1"} <= set(results.solution.states)

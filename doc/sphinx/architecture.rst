@@ -38,8 +38,6 @@ Package layout
    ``variable_elimination``, ``oracle``, ``recursive``, ``mvr``);
    ``conin.algorithms.other_queries.mvr`` has the MVR satisfaction
    probability and first satisfaction time queries;
-   ``conin.algorithms.mvr`` gathers the MVR algorithms of all of these
-   subpackages in one namespace;
    ``conin.algorithms.scoring`` scores assignments (``log_potential``,
    ``log_probability``), and ``conin.algorithms.feasibility`` checks them
    against the constraints (``is_feasible``, dispatched on the wrapped
@@ -86,9 +84,20 @@ Layering
   imports pgmpy inside the converters.
 - ``conin/tests/test_layering.py`` checks these rules; its ``LAYERS`` table
   is the authoritative layer order, and a new package must be added to it.
-- Optional dependencies are imported with ``conin.util.try_import``, which
-  catches only ``ImportError``; code that probes a dependency which can fail
-  with ``OSError`` (a broken torch install) catches both.
+- Tests follow the same layers, so that each package's tests check that
+  package: the tests in ``<package>/tests`` import what their package may
+  import, plus the packages that build their inputs (``graphical_models``,
+  ``constrained_models``, ``io`` and ``conin.examples``) and
+  ``conin.tests.optional``. A test that needs an algorithm from a higher
+  layer is usually checking two things: check what the package itself
+  produces instead (compare a loaded file's tables with the original, or a
+  representation's factors or model, rather than their MAP solutions). A
+  test that is about an algorithm lives with that algorithm, and the few
+  tests that check packages together on purpose live in ``conin/tests``.
+  Test helpers shared across layers live in the tests of the lowest layer
+  that uses them (``conin/graphical_models/tests/random_cases.py``,
+  ``conin/constraints/mvr/tests/mvr_builders.py``,
+  ``conin/io/tests/renaming.py``, ``conin/examples/tests/builders.py``).
 
 Representations and dispatch
 ----------------------------
@@ -244,8 +253,8 @@ Testing across methods
 ----------------------
 
 ``conin/algorithms/tests/test_random_cross_method.py`` builds small random
-models (``random_models.py``: MNs, BNs, DBNs and HMMs, some with zero
-probabilities), random evidence and a random count constraint written in
+models (``conin/graphical_models/tests/random_cases.py``: MNs, BNs, DBNs
+and HMMs, some with zero probabilities), random evidence and a random count constraint written in
 every constraint family, and checks every MAP method, A* top-k, partial MAP
 and ``log_probability_query`` against brute force. The cases are seeded and
 reproducible (case ``hmm-17`` is always the same). ``CONIN_RANDOM_CASES``

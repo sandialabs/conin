@@ -8,6 +8,7 @@ from .dynamic_bayesian_network import (
     create_bn_from_dbn,
 )
 from .time_index import TimeExpression, TimeIndex
-from .hidden_markov_model import HiddenMarkovModel, random_hmm
+from .hidden_markov_model import HiddenMarkovModel
 from .conversions import create_mn_from_bn, create_dbn_from_hmm
 from .polytree import is_polytree
+from .random_models import random_bn, random_dbn, random_hmm, random_mn

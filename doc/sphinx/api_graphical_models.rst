@@ -60,8 +60,6 @@ Time indices and conversions
 
 .. autoclass:: conin.graphical_models.TimeExpression
 
-.. autofunction:: conin.graphical_models.random_hmm
-
 .. autofunction:: conin.graphical_models.create_mn_from_bn
 
 .. autofunction:: conin.graphical_models.create_bn_from_dbn
@@ -69,3 +67,18 @@ Time indices and conversions
 .. autofunction:: conin.graphical_models.create_dbn_from_hmm
 
 .. autofunction:: conin.graphical_models.is_polytree
+
+Random models
+-------------
+
+The generators in :mod:`conin.graphical_models.random_models` take ``rng``
+(None, a seed or a ``numpy.random.Generator``); pass a seed for a
+reproducible model.
+
+.. autofunction:: conin.graphical_models.random_mn
+
+.. autofunction:: conin.graphical_models.random_bn
+
+.. autofunction:: conin.graphical_models.random_dbn
+
+.. autofunction:: conin.graphical_models.random_hmm

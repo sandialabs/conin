@@ -5,6 +5,17 @@ import math
 import numpy as np
 import pytest
 
+from conin.constraints.mvr.tests.mvr_builders import (
+    as_obs_map,
+    make_end_state_inhom_mvr,
+    make_forbid_mvr,
+    make_parity_mvr,
+    make_reach_mvr,
+    mvr_accepts,
+    mvr_window,
+    score_path,
+)
+from conin.graphical_models import random_hmm
 from conin.exceptions import InvalidInputError
 from conin.constrained_models import ConstrainedGraphicalModel
 
@@ -25,18 +36,7 @@ from conin.algorithms.sampling.mvr.tests.test_ffbs_mvr import (
 )  # noqa: E402
 from conin.algorithms.other_queries.mvr.tests.test_sat_time_mvr import (  # noqa: E402
     brute_force_sat_time,
-    make_reach_mvr,
     mvr_first_sat_time,
-    mvr_window,
-)
-from conin.algorithms.inference.mvr.tests.test_viterbi_mvr import (  # noqa: E402
-    as_obs_map,
-    make_end_state_inhom_mvr,
-    make_forbid_mvr,
-    make_parity_mvr,
-    make_random_hmm,
-    mvr_accepts,
-    score_path,
 )
 
 # ===========================
@@ -110,10 +110,10 @@ def assert_matches_brute_force(hmm, mvrs, target, observed, T=None, seed=0):
 
 @pytest.fixture
 def hmm():
-    return make_random_hmm(
+    return random_hmm(
         hidden_states=["A", "B", "C"],
         observable_states=["o0", "o1"],
-        seed=7,
+        rng=7,
     )
 
 
@@ -139,10 +139,10 @@ def test_stopped_sampling_random_instances_match_brute_force(seed):
     hidden_states = [f"h{i}" for i in range(int(rng.integers(2, 4)))]
     observable_states = ["o0", "o1"]
 
-    hmm = make_random_hmm(
+    hmm = random_hmm(
         hidden_states=hidden_states,
         observable_states=observable_states,
-        seed=seed,
+        rng=seed,
     )
 
     T = int(rng.integers(1, 6))

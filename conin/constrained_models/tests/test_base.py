@@ -5,7 +5,6 @@ import pickle
 
 import pytest
 
-from conin.algorithms.feasibility import is_feasible
 from conin import pyomo_constraint_fn, toulbar2_constraint_fn
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints import OracleConstraint
@@ -24,9 +23,7 @@ from conin.representations import (
     unregister_representation,
     supported_representations,
 )
-from conin.algorithms.sampling.oracle import rejection_sample_hidden
 import conin.examples.bayesian_network
-import conin.examples.dynamic_bayesian_network
 import conin.examples.hidden_markov_model as tc
 
 
@@ -482,14 +479,6 @@ def test_copy_and_deepcopy(copier, counting_kind):
     assert _Counting.builds == 2
 
 
-def test_deepcopy_constrained_hmm_keeps_behaviour():
-    chmm = tc.create_chmm1_oracle()
-    c2 = copy.deepcopy(chmm)
-    seq = ["h0"] * 11
-    assert is_feasible(c2, seq) and is_feasible(chmm, seq)
-    assert c2.model is not chmm.model
-
-
 def test_pickle_roundtrip():
     c = ConstrainedGraphicalModel(_mn(), data={"x": 1})
     c2 = pickle.loads(pickle.dumps(c))
@@ -500,13 +489,8 @@ def test_pickle_roundtrip():
 # --- HMM rejection sampling uses the "oracle" representation --------------------
 
 
-def test_hmm_rejection_sampling_requires_oracle_family():
-    hmm = tc.create_hmm1()
-    oc = OracleConstraint(func=lambda s: True)
-    assert rejection_sample_hidden(ConstrainedGraphicalModel(hmm, oc), 3)
-    with pytest.raises(InvalidInputError):
-        rejection_sample_hidden(ConstrainedGraphicalModel(hmm, pyomo_c), 3)
-    # The sampling methods moved to conin.algorithms.sampling.
+def test_the_sampling_methods_are_not_on_the_model():
+    # They moved to conin.algorithms.sampling.
     for name in (
         "generate_hidden",
         "generate_observed",
