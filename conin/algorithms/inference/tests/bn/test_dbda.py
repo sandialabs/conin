@@ -1,6 +1,7 @@
 import pytest
 import pyomo.opt
 
+from conin.examples.tests.expected import expected_states
 from conin.util import try_import
 
 from conin.examples import bayesian_network as examples
@@ -22,9 +23,9 @@ mip_solver = mip_solver[0] if mip_solver else None
 
 @pytest.mark.skipif(not mip_solver, reason="No mip solver installed")
 def test_DBDA_51_pyomo():
-    example = examples.DBDA_5_1()
-    results = map_query(example.pgm, method="integer_program", solver=mip_solver)
-    assert results.solution.states == example.solutions[0].states
+    example = examples.dbda_5_1_bn()
+    results = map_query(example, method="integer_program", solver=mip_solver)
+    assert results.solution.states == expected_states("dbda_5_1_bn")
 
 
 # ===============================================================================
@@ -36,9 +37,9 @@ def test_DBDA_51_pyomo():
 
 @pytest.mark.skipif(not pytoulbar2_available, reason="pytoulbar2 not installed")
 def test_DBDA_51_toulbar2():
-    example = examples.DBDA_5_1()
-    results = map_query(example.pgm, method="toulbar2")
-    assert results.solution.states == example.solutions[0].states
+    example = examples.dbda_5_1_bn()
+    results = map_query(example, method="toulbar2")
+    assert results.solution.states == expected_states("dbda_5_1_bn")
 
 
 # ===============================================================================
@@ -59,7 +60,7 @@ def test_DBDA_51_toulbar2():
 )
 def test_DBDA_51_variable_elimination(evidence):
     results = map_query(
-        examples.DBDA_5_1().pgm,
+        examples.dbda_5_1_bn(),
         method="variable_elimination",
         variables=["disease-state"],
         evidence=evidence,

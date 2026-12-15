@@ -32,7 +32,7 @@ def test_direct_loaders_read_gzipped_files(loader, name, tmp_path, assert_same_m
 
 
 def test_load_json_reads_gzipped_files(tmp_path):
-    hmm = hex_.create_hmm2()
+    hmm = hex_.three_state_hmm()
     compressed = tmp_path / "hmm.json.gz"
     save_json(hmm, compressed)
     with gzip.open(compressed, "rt", encoding="utf-8") as f:

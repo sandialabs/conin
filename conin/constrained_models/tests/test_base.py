@@ -111,11 +111,11 @@ def test_non_model_rejected():
 
 
 def _bn():
-    return conin.examples.bayesian_network.simple1_BN().pgm
+    return conin.examples.bayesian_network.simple1_bn()
 
 
 def _dbn():
-    return conin.examples.dynamic_bayesian_network.simple1_DDBN().pgm
+    return conin.examples.dynamic_bayesian_network.simple1_dbn()
 
 
 MODELS = [
@@ -151,7 +151,7 @@ def test_string_constraints_rejected():
 
 
 def test_hmm_matvec_repn_rejected():
-    hmm = tc.create_hmm1()
+    hmm = tc.sticky_hmm()
     repn = ConstrainedGraphicalModel(hmm).representation("matvec")
     with pytest.raises(TypeError):
         ConstrainedGraphicalModel(repn)
@@ -202,7 +202,7 @@ def test_families_with_a_common_representation_can_be_combined():
         (_bn, ["factor_oracle", "pyomo", "smoek", "toulbar2"]),
         (_dbn, ["factor_oracle", "pyomo", "smoek", "toulbar2"]),
         (
-            tc.create_hmm1,
+            tc.sticky_hmm,
             [
                 "factor_oracle",
                 "mvr",
@@ -304,7 +304,7 @@ def test_ensure():
     with pytest.raises(TypeError, match="expects a conin graphical model"):
         ConstrainedGraphicalModel.ensure(object())
     # model_type restricts the wrapped model
-    hmm = tc.create_hmm1()
+    hmm = tc.sticky_hmm()
     assert ConstrainedGraphicalModel.ensure(hmm, HiddenMarkovModel).model is hmm
     assert ConstrainedGraphicalModel.ensure(c, DiscreteMarkovNetwork) is c
     with pytest.raises(TypeError, match="Expected a HiddenMarkovModel .* got Disc"):
@@ -362,7 +362,7 @@ def test_bare_model_representation_wraps_without_constraints(counting_kind):
 
 
 def test_bare_hmm_matvec_matches_the_constrained_one():
-    hmm = tc.create_hmm1()
+    hmm = tc.sticky_hmm()
     bare = hmm.representation("matvec")
     wrapped = ConstrainedGraphicalModel(hmm).representation("matvec")
     assert bare.model is hmm
@@ -380,7 +380,7 @@ class _SubHMM(HiddenMarkovModel):
 
 
 def test_model_subclass_uses_the_builders_of_its_base():
-    hmm = tc.create_hmm1()
+    hmm = tc.sticky_hmm()
     sub = _SubHMM(
         start_probs=hmm.start_probs,
         transition_probs=hmm.transition_probs,

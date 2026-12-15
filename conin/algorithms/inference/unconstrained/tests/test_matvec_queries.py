@@ -37,7 +37,7 @@ def _sparse_hmm():
 
 
 def test_one_representation_serves_several_queries():
-    hmm = tc.create_hmm2()
+    hmm = tc.three_state_hmm()
     repn = ConstrainedGraphicalModel(hmm).representation("matvec")
     before = {name: getattr(repn, name).copy() for name in ARRAYS}
     # h2 only emits o2 and never leaves, so o2 can only come last.
@@ -66,6 +66,6 @@ def test_viterbi_and_a_star_accept_an_unconstrained_constrained_model():
 
 
 def test_viterbi_rejects_constraints():
-    cmodel = tc.create_chmm1_oracle()
+    cmodel = tc.sticky_h0_count_hmm(family="oracle")
     with pytest.raises(InvalidInputError, match="matvec"):
         viterbi(observed=["o0"] * 3, hmm=cmodel)

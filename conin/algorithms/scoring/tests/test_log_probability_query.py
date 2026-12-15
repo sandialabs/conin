@@ -5,6 +5,7 @@ The values are checked against brute-force enumeration: the sum of
 assignment and the evidence (the feasible ones, for constrained models).
 """
 
+import functools
 import importlib
 import itertools
 import math
@@ -103,7 +104,7 @@ def _brute_force(model, assignment, evidence=None, stop=None):
 
 
 def _mn():
-    return mex.ABC().pgm
+    return mex.abc_mn()
 
 
 def _mn_sparse():
@@ -119,15 +120,15 @@ def _mn_sparse():
 
 
 def _bn():
-    return bex.cancer1_BN().pgm
+    return bex.cancer_bn()
 
 
 def _dbn():
-    return dex.simple1_DDBN().pgm
+    return dex.simple1_dbn()
 
 
 def _hmm():
-    return hex_.create_hmm1()
+    return hex_.sticky_hmm()
 
 
 def _hmm_constraint():
@@ -153,11 +154,11 @@ def _cmn():
 
 
 def _cbn():
-    return bex.cancer1_BN_constrained_oracle().pgm
+    return bex.cancer_dyspnoea_xray_differ_bn(family="factor_oracle")
 
 
 def _cdbn():
-    return dex.simple1_DDBN_constrained_oracle().pgm
+    return dex.simple1_steady_dbn(family="factor_oracle")
 
 
 def _chmm():
@@ -253,14 +254,29 @@ def test_constrained_matches_brute_force(model, assignment, evidence, stop):
 @pytest.mark.parametrize(
     "example,assignment,evidence,stop",
     [
-        (bex.cancer1_BN_constrained_smoek, {"Xray": 1}, None, None),
-        (bex.cancer1_BN_constrained_smoek, {"Cancer": 1}, {"Xray": 0}, None),
-        (dex.simple1_DDBN_constrained_smoek, {("A", 1): 1}, None, 1),
+        (
+            functools.partial(bex.cancer_dyspnoea_xray_differ_bn, family="smoek"),
+            {"Xray": 1},
+            None,
+            None,
+        ),
+        (
+            functools.partial(bex.cancer_dyspnoea_xray_differ_bn, family="smoek"),
+            {"Cancer": 1},
+            {"Xray": 0},
+            None,
+        ),
+        (
+            functools.partial(dex.simple1_steady_dbn, family="smoek"),
+            {("A", 1): 1},
+            None,
+            1,
+        ),
     ],
     ids=["bn", "bn-evidence", "dbn"],
 )
 def test_smoek_constraints_match_brute_force(example, assignment, evidence, stop):
-    cmodel = example().pgm
+    cmodel = example()
     value = log_probability_query(cmodel, assignment, evidence=evidence, stop=stop)
     assert value == pytest.approx(
         _brute_force(cmodel, assignment, evidence, stop), abs=TOL
@@ -331,7 +347,7 @@ def test_conditional_is_joint_minus_marginal(model, assignment, evidence):
 def test_under_constraints_is_joint_minus_constraint_probability():
     """``log P(x | C) = log P(x, C) - log P(C)``, from queries on the unconstrained model.
 
-    The constraint of ``cancer1_BN_constrained_oracle`` is ``Dyspnoea != Xray``.
+    The constraint of ``functools.partial(cancer_dyspnoea_xray_differ_bn, family="factor_oracle")`` is ``Dyspnoea != Xray``.
     """
     cmodel = _cbn()
     bn = cmodel.model
@@ -384,7 +400,7 @@ def test_bare_and_unconstrained_models_agree():
 
 
 def test_zero_probability_assignment_is_minus_inf():
-    hmm0 = hex_.create_hmm0()  # h0 then h1 forever; h0 emits o0, h1 emits o1
+    hmm0 = hex_.deterministic_hmm()  # h0 then h1 forever; h0 emits o0, h1 emits o1
     assert log_probability_query(hmm0, {("H", 1): "h0"}) == -math.inf
     assert (
         log_probability_query(hmm0, {("H", 0): "h1"}, evidence={("E", 1): "o1"})
@@ -424,14 +440,14 @@ def test_the_horizon_matters_under_constraints():
 
 
 def test_zero_probability_evidence_raises():
-    hmm0 = hex_.create_hmm0()
+    hmm0 = hex_.deterministic_hmm()
     with pytest.raises(InvalidInputError, match="the evidence has probability zero"):
         log_probability_query(hmm0, {("E", 0): "o0"}, evidence={("H", 0): "h1"})
 
 
 def test_zero_probability_constraints_raise():
     """P(C) = 0: the example's constraints need ten or more h0 over the time steps."""
-    cmodel = hex_.create_chmm1_oracle_ve()
+    cmodel = hex_.sticky_h0_count_hmm(family="factor_oracle")
     with pytest.raises(
         InvalidInputError, match="the constraints have probability zero"
     ):
@@ -461,12 +477,12 @@ def test_unsupported_model_type_raises_type_error(model):
 @pytest.mark.parametrize(
     "example",
     [
-        lambda: bex.cancer1_BN_constrained_pyomo().pgm,
-        lambda: bex.cancer1_BN_constrained_toulbar2().pgm,
-        lambda: dex.simple1_DDBN_constrained_pyomo().pgm,
-        hex_.create_chmm1_oracle,
-        hex_.create_chmm1_pyomo,
-        lambda: hex_.create_chmm1_recursive(),
+        lambda: bex.cancer_dyspnoea_xray_differ_bn(family="pyomo"),
+        lambda: bex.cancer_dyspnoea_xray_differ_bn(family="toulbar2"),
+        lambda: dex.simple1_steady_dbn(family="pyomo"),
+        functools.partial(hex_.sticky_h0_count_hmm, family="oracle"),
+        functools.partial(hex_.sticky_h0_count_hmm, family="pyomo"),
+        lambda: hex_.sticky_h0_count_hmm(family="recursive"),
     ],
     ids=[
         "bn-pyomo",

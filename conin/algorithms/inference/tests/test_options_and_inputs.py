@@ -2,6 +2,7 @@
 empty observations, ``start`` and ``stop`` mean the same for every method, and
 every backend reads the ``default_value`` of a sparse factor."""
 
+import functools
 import pytest
 
 import conin.examples.bayesian_network as bex
@@ -40,15 +41,15 @@ MIP = dict(solver=default_mip_solver)
 
 
 def _mn():
-    return mex.ABC().pgm
+    return mex.abc_mn()
 
 
 def _bn():
-    return bex.cancer1_BN().pgm
+    return bex.cancer_bn()
 
 
 def _dbn():
-    return dex.simple1_DDBN().pgm
+    return dex.simple1_dbn()
 
 
 @pytest.mark.parametrize(
@@ -57,14 +58,14 @@ def _dbn():
         pytest.param("integer_program", _mn, MIP, marks=needs_mip_solver, id="ip-mn"),
         pytest.param(
             "integer_program",
-            hex_.create_hmm1,
+            hex_.sticky_hmm,
             dict(ip_formulation="network_flow", evidence=OBSERVED, **MIP),
             marks=needs_mip_solver,
             id="ip-network-flow",
         ),
         pytest.param(
             "integer_program",
-            hex_.create_chmm1_pyomo,
+            functools.partial(hex_.sticky_h0_count_hmm, family="pyomo"),
             dict(ip_formulation="network_flow", evidence=["o0"] * 12, **MIP),
             marks=needs_mip_solver,
             id="ip-network-flow-constrained",
@@ -75,29 +76,27 @@ def _dbn():
         pytest.param("variable_elimination", _dbn, dict(stop=1), id="ve-dbn"),
         pytest.param(
             "variable_elimination",
-            hex_.create_hmm1,
+            hex_.sticky_hmm,
             dict(evidence=OBSERVED),
             id="ve-hmm",
         ),
-        pytest.param("a_star", hex_.create_hmm1, dict(evidence=OBSERVED), id="a-star"),
+        pytest.param("a_star", hex_.sticky_hmm, dict(evidence=OBSERVED), id="a-star"),
         pytest.param(
             "a_star",
-            hex_.create_chmm1_oracle,
+            functools.partial(hex_.sticky_h0_count_hmm, family="oracle"),
             dict(evidence=["o0"] * 12),
             id="a-star-oracle",
         ),
         pytest.param(
             "a_star",
-            hex_.create_chmm1_recursive,
+            functools.partial(hex_.sticky_h0_count_hmm, family="recursive"),
             dict(evidence=["o0"] * 12),
             id="a-star-recursive",
         ),
-        pytest.param(
-            "viterbi", hex_.create_hmm1, dict(evidence=OBSERVED), id="viterbi"
-        ),
+        pytest.param("viterbi", hex_.sticky_hmm, dict(evidence=OBSERVED), id="viterbi"),
         pytest.param(
             "mvr_viterbi",
-            hex_.create_hmm1,
+            hex_.sticky_hmm,
             dict(evidence=OBSERVED),
             marks=needs_torch,
             id="mvr-viterbi",
@@ -120,19 +119,22 @@ def test_unknown_option_raises_type_error(method, make, kwds):
         pytest.param("integer_program", _mn, MIP, "model", marks=needs_mip_solver),
         pytest.param(
             "integer_program",
-            hex_.create_hmm1,
+            hex_.sticky_hmm,
             dict(ip_formulation="network_flow", evidence=OBSERVED, **MIP),
             "repn",
             marks=needs_mip_solver,
         ),
         pytest.param("toulbar2", _mn, {}, "model", marks=needs_toulbar2),
         pytest.param(
-            "a_star", hex_.create_chmm1_oracle, dict(evidence=["o0"] * 12), "oracle"
+            "a_star",
+            functools.partial(hex_.sticky_h0_count_hmm, family="oracle"),
+            dict(evidence=["o0"] * 12),
+            "oracle",
         ),
-        pytest.param("a_star", hex_.create_hmm1, dict(evidence=OBSERVED), "observed"),
+        pytest.param("a_star", hex_.sticky_hmm, dict(evidence=OBSERVED), "observed"),
         pytest.param(
             "mvr_viterbi",
-            hex_.create_hmm1,
+            hex_.sticky_hmm,
             dict(evidence=OBSERVED),
             "observed",
             marks=needs_torch,
@@ -197,11 +199,14 @@ def test_solution_with_fixed_is_removed(method, kwds):
 @pytest.mark.parametrize(
     "search,make",
     [
-        (viterbi, hex_.create_hmm1),
-        (a_star, hex_.create_hmm1),
-        (recursive_a_star, hex_.create_chmm1_recursive),
-        (lp_inference, hex_.create_hmm1),
-        (ip_inference, hex_.create_chmm1_pyomo),
+        (viterbi, hex_.sticky_hmm),
+        (a_star, hex_.sticky_hmm),
+        (
+            recursive_a_star,
+            functools.partial(hex_.sticky_h0_count_hmm, family="recursive"),
+        ),
+        (lp_inference, hex_.sticky_hmm),
+        (ip_inference, functools.partial(hex_.sticky_h0_count_hmm, family="pyomo")),
     ],
     ids=["viterbi", "a_star", "recursive_a_star", "lp_inference", "ip_inference"],
 )
@@ -236,7 +241,7 @@ HMM_METHODS = [
 def test_hmm_stop_drops_the_later_observations(method, kwds, evidence):
     # viterbi, a_star and network flow ignored stop, and for mvr_viterbi it
     # had to cover every observation.
-    hmm = hex_.create_hmm1()
+    hmm = hex_.sticky_hmm()
     if method == "mvr_viterbi" and isinstance(evidence, dict):
         # mvr_viterbi reads a dict as sparse observations; see below.
         evidence = OBSERVED
@@ -256,7 +261,7 @@ def test_hmm_stop_drops_the_later_observations(method, kwds, evidence):
 def test_hmm_stop_past_the_last_observation_raises(method, kwds):
     with pytest.raises(InvalidInputError, match="past the last observation"):
         map_query(
-            hex_.create_hmm1(),
+            hex_.sticky_hmm(),
             method=method,
             evidence=OBSERVED,
             stop=len(OBSERVED),
@@ -267,7 +272,7 @@ def test_hmm_stop_past_the_last_observation_raises(method, kwds):
 @needs_torch
 def test_mvr_viterbi_sparse_observations_may_stop_after_the_last_one():
     results = map_query(
-        hex_.create_hmm1(), method="mvr_viterbi", evidence={0: "o0", 2: "o1"}, stop=4
+        hex_.sticky_hmm(), method="mvr_viterbi", evidence={0: "o0", 2: "o1"}, stop=4
     )
     assert list(results.solution.states) == [0, 1, 2, 3, 4]
 
@@ -276,7 +281,7 @@ def test_mvr_viterbi_sparse_observations_may_stop_after_the_last_one():
 def test_hmm_start_must_be_zero(method, kwds):
     # viterbi, a_star and network flow ignored start.
     with pytest.raises(InvalidInputError, match="only be unrolled from start=0"):
-        map_query(hex_.create_hmm1(), method=method, evidence=OBSERVED, start=1, **kwds)
+        map_query(hex_.sticky_hmm(), method=method, evidence=OBSERVED, start=1, **kwds)
 
 
 @pytest.mark.parametrize(

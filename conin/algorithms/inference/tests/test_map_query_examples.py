@@ -1,3 +1,4 @@
+import functools
 import os
 import pyomo.opt
 from conin.util import try_import
@@ -15,10 +16,8 @@ with try_import() as smoek_available:
 
 import pytest
 
-from conin.examples.tests.builders import (
-    model_builders,
-    skip_unless_available,
-)
+from conin.examples.tests.builders import build, example_cases
+from conin.examples.tests.expected import EXPECTED, expected_states
 
 # Check for available MIP solver
 mip_solver = pyomo.opt.check_available_solvers("gurobi", "highs", "glpk")
@@ -85,13 +84,13 @@ def _in_tmp_path(tmp_path, monkeypatch):
     ],
 )
 def test_ABC(method, write_file, options):
-    example = conin.examples.markov_network.ABC()
+    example = conin.examples.markov_network.abc_mn()
 
     # Test without file writing
     kwargs = {"method": method}
     kwargs.update(options)
-    results = map_query(example.pgm, **kwargs)
-    assert results.solution.states == example.solutions[0].states
+    results = map_query(example, **kwargs)
+    assert results.solution.states == expected_states("abc_mn")
     assert hasattr(results, "solvetime") and type(results.solvetime) is float
 
     # Test with file writing
@@ -99,7 +98,7 @@ def test_ABC(method, write_file, options):
         kwargs["write_lp_file"] = write_file
     else:
         kwargs["write_uai_file"] = write_file
-    results = map_query(example.pgm, **kwargs)
+    results = map_query(example, **kwargs)
     assert os.path.exists(write_file)
     os.remove(write_file)
 
@@ -116,60 +115,76 @@ def test_ABC(method, write_file, options):
             "toulbar2",
             testfile_uai,
             {},
-            conin.examples.markov_network.ABC_constrained_toulbar2,
+            functools.partial(
+                conin.examples.markov_network.abc_all_different_mn, family="toulbar2"
+            ),
             marks=skipif_toulbar2_not_available,
         ),
         pytest.param(
             "toulbar2",
             testfile_uai,
             {},
-            conin.examples.markov_network.ABC_constrained_smoek,
+            functools.partial(
+                conin.examples.markov_network.abc_all_different_mn, family="smoek"
+            ),
             marks=[skipif_toulbar2_not_available, skipif_smoek_not_available],
         ),
         pytest.param(
             "integer_program",
             testfile_lp,
             dict(solver=mip_solver),
-            conin.examples.markov_network.ABC_constrained_pyomo,
+            functools.partial(
+                conin.examples.markov_network.abc_all_different_mn, family="pyomo"
+            ),
             marks=skipif_no_mip_solver,
         ),
         pytest.param(
             "integer_program",
             testfile_lp,
             dict(solver=mip_solver, use_cut_generation=True),
-            conin.examples.markov_network.ABC_constrained_pyomo,
+            functools.partial(
+                conin.examples.markov_network.abc_all_different_mn, family="pyomo"
+            ),
             marks=skipif_gurobi_not_available,
         ),
         pytest.param(
             "integer_program",
             testfile_lp,
             dict(solver=mip_solver),
-            conin.examples.markov_network.ABC_constrained_smoek,
+            functools.partial(
+                conin.examples.markov_network.abc_all_different_mn, family="smoek"
+            ),
             marks=[skipif_no_mip_solver, skipif_smoek_not_available],
         ),
         pytest.param(
             "variable_elimination",
             testfile_uai,
             {},
-            conin.examples.markov_network.ABC_constrained_oracle,
+            functools.partial(
+                conin.examples.markov_network.abc_all_different_mn,
+                family="factor_oracle",
+            ),
         ),
         pytest.param(
             "variable_elimination",
             testfile_uai,
             {},
-            conin.examples.markov_network.ABC_constrained_smoek,
+            functools.partial(
+                conin.examples.markov_network.abc_all_different_mn, family="smoek"
+            ),
             marks=skipif_smoek_not_available,
         ),
     ],
 )
 def test_ABC_constrained(method, write_file, options, example_factory):
     example = example_factory()
+    expected = expected_states(example_factory.func.__name__)
 
     # Test without file writing
     kwargs = {"method": method}
     kwargs.update(options)
-    results = map_query(example.pgm, **kwargs)
-    assert results.solution.states == example.solutions[0].states
+    results = map_query(example, **kwargs)
+    assert results.solution.states == expected
     assert hasattr(results, "solvetime") and type(results.solvetime) is float
 
     # Test with file writing
@@ -177,16 +192,18 @@ def test_ABC_constrained(method, write_file, options, example_factory):
         kwargs["write_lp_file"] = write_file
     else:
         kwargs["write_uai_file"] = write_file
-    results = map_query(example.pgm, **kwargs)
+    results = map_query(example, **kwargs)
     assert os.path.exists(write_file)
     os.remove(write_file)
 
 
 def test_ABC2_constrained_oracle():
     """Additional test case only available for variable elimination."""
-    example = conin.examples.markov_network.ABC2_constrained_oracle()
-    results = map_query(example.pgm, method="variable_elimination")
-    assert results.solution.states == example.solutions[0].states
+    example = conin.examples.markov_network.abc_ranked_all_different_mn(
+        family="factor_oracle"
+    )
+    results = map_query(example, method="variable_elimination")
+    assert results.solution.states == expected_states("abc_ranked_all_different_mn")
     assert hasattr(results, "solvetime") and type(results.solvetime) is float
 
 
@@ -215,13 +232,13 @@ def test_ABC2_constrained_oracle():
     ],
 )
 def test_cancer1_BN(method, write_file, options):
-    example = conin.examples.bayesian_network.cancer1_BN()
+    example = conin.examples.bayesian_network.cancer_bn()
 
     # Test without file writing
     kwargs = {"method": method}
     kwargs.update(options)
-    results = map_query(example.pgm, **kwargs)
-    assert results.solution.states == example.solutions[0].states
+    results = map_query(example, **kwargs)
+    assert results.solution.states == expected_states("cancer_bn")
     assert hasattr(results, "solvetime") and type(results.solvetime) is float
 
     # Test with file writing
@@ -229,7 +246,7 @@ def test_cancer1_BN(method, write_file, options):
         kwargs["write_lp_file"] = write_file
     else:
         kwargs["write_uai_file"] = write_file
-    results = map_query(example.pgm, **kwargs)
+    results = map_query(example, **kwargs)
     assert os.path.exists(write_file)
     os.remove(write_file)
 
@@ -254,13 +271,13 @@ def test_cancer1_BN(method, write_file, options):
     ],
 )
 def test_wide_BN(method, write_file, options):
-    example = conin.examples.bayesian_network.wide_BN()
+    example = conin.examples.bayesian_network.wide_bn()
 
     # Test without file writing
     kwargs = {"method": method}
     kwargs.update(options)
-    results = map_query(example.pgm, **kwargs)
-    assert results.solution.states == example.solutions[0].states
+    results = map_query(example, **kwargs)
+    assert results.solution.states == expected_states("wide_bn")
     assert hasattr(results, "solvetime") and type(results.solvetime) is float
 
     # Test with file writing
@@ -268,7 +285,7 @@ def test_wide_BN(method, write_file, options):
         kwargs["write_lp_file"] = write_file
     else:
         kwargs["write_uai_file"] = write_file
-    results = map_query(example.pgm, **kwargs)
+    results = map_query(example, **kwargs)
     assert os.path.exists(write_file)
     os.remove(write_file)
 
@@ -285,60 +302,82 @@ def test_wide_BN(method, write_file, options):
             "toulbar2",
             testfile_uai,
             {},
-            conin.examples.bayesian_network.cancer1_BN_constrained_toulbar2,
+            functools.partial(
+                conin.examples.bayesian_network.cancer_dyspnoea_xray_differ_bn,
+                family="toulbar2",
+            ),
             marks=skipif_toulbar2_not_available,
         ),
         pytest.param(
             "toulbar2",
             testfile_uai,
             {},
-            conin.examples.bayesian_network.cancer1_BN_constrained_smoek,
+            functools.partial(
+                conin.examples.bayesian_network.cancer_dyspnoea_xray_differ_bn,
+                family="smoek",
+            ),
             marks=[skipif_toulbar2_not_available, skipif_smoek_not_available],
         ),
         pytest.param(
             "integer_program",
             testfile_lp,
             dict(solver=mip_solver),
-            conin.examples.bayesian_network.cancer1_BN_constrained_pyomo,
+            functools.partial(
+                conin.examples.bayesian_network.cancer_dyspnoea_xray_differ_bn,
+                family="pyomo",
+            ),
             marks=skipif_no_mip_solver,
         ),
         pytest.param(
             "integer_program",
             testfile_lp,
             dict(solver=mip_solver, use_cut_generation=True),
-            conin.examples.bayesian_network.cancer1_BN_constrained_pyomo,
+            functools.partial(
+                conin.examples.bayesian_network.cancer_dyspnoea_xray_differ_bn,
+                family="pyomo",
+            ),
             marks=skipif_gurobi_not_available,
         ),
         pytest.param(
             "integer_program",
             testfile_lp,
             dict(solver=mip_solver),
-            conin.examples.bayesian_network.cancer1_BN_constrained_smoek,
+            functools.partial(
+                conin.examples.bayesian_network.cancer_dyspnoea_xray_differ_bn,
+                family="smoek",
+            ),
             marks=[skipif_no_mip_solver, skipif_smoek_not_available],
         ),
         pytest.param(
             "variable_elimination",
             testfile_uai,
             {},
-            conin.examples.bayesian_network.cancer1_BN_constrained_oracle,
+            functools.partial(
+                conin.examples.bayesian_network.cancer_dyspnoea_xray_differ_bn,
+                family="factor_oracle",
+            ),
         ),
         pytest.param(
             "variable_elimination",
             testfile_uai,
             {},
-            conin.examples.bayesian_network.cancer1_BN_constrained_smoek,
+            functools.partial(
+                conin.examples.bayesian_network.cancer_dyspnoea_xray_differ_bn,
+                family="smoek",
+            ),
             marks=skipif_smoek_not_available,
         ),
     ],
 )
 def test_cancer1_BN_constrained(method, write_file, options, example_factory):
     example = example_factory()
+    expected = expected_states(example_factory.func.__name__)
 
     # Test without file writing
     kwargs = {"method": method}
     kwargs.update(options)
-    results = map_query(example.pgm, **kwargs)
-    assert results.solution.states == example.solutions[0].states
+    results = map_query(example, **kwargs)
+    assert results.solution.states == expected
     assert hasattr(results, "solvetime") and type(results.solvetime) is float
 
     # Test with file writing
@@ -346,7 +385,7 @@ def test_cancer1_BN_constrained(method, write_file, options, example_factory):
         kwargs["write_lp_file"] = write_file
     else:
         kwargs["write_uai_file"] = write_file
-    results = map_query(example.pgm, **kwargs)
+    results = map_query(example, **kwargs)
     assert os.path.exists(write_file)
     os.remove(write_file)
 
@@ -358,60 +397,82 @@ def test_cancer1_BN_constrained(method, write_file, options, example_factory):
             "toulbar2",
             testfile_uai,
             {},
-            conin.examples.bayesian_network.wide_BN_constrained1_toulbar2,
+            functools.partial(
+                conin.examples.bayesian_network.wide_last_two_not_both_one_bn,
+                family="toulbar2",
+            ),
             marks=skipif_toulbar2_not_available,
         ),
         pytest.param(
             "toulbar2",
             testfile_uai,
             {},
-            conin.examples.bayesian_network.wide_BN_constrained1_smoek,
+            functools.partial(
+                conin.examples.bayesian_network.wide_last_two_not_both_one_bn,
+                family="smoek",
+            ),
             marks=[skipif_toulbar2_not_available, skipif_smoek_not_available],
         ),
         pytest.param(
             "integer_program",
             testfile_lp,
             dict(solver=mip_solver),
-            conin.examples.bayesian_network.wide_BN_constrained1_pyomo,
+            functools.partial(
+                conin.examples.bayesian_network.wide_last_two_not_both_one_bn,
+                family="pyomo",
+            ),
             marks=skipif_no_mip_solver,
         ),
         pytest.param(
             "integer_program",
             testfile_lp,
             dict(solver=mip_solver, use_cut_generation=True),
-            conin.examples.bayesian_network.wide_BN_constrained1_pyomo,
+            functools.partial(
+                conin.examples.bayesian_network.wide_last_two_not_both_one_bn,
+                family="pyomo",
+            ),
             marks=skipif_gurobi_not_available,
         ),
         pytest.param(
             "integer_program",
             testfile_lp,
             dict(solver=mip_solver),
-            conin.examples.bayesian_network.wide_BN_constrained1_smoek,
+            functools.partial(
+                conin.examples.bayesian_network.wide_last_two_not_both_one_bn,
+                family="smoek",
+            ),
             marks=[skipif_no_mip_solver, skipif_smoek_not_available],
         ),
         pytest.param(
             "variable_elimination",
             testfile_uai,
             {},
-            conin.examples.bayesian_network.wide_BN_constrained1_oracle,
+            functools.partial(
+                conin.examples.bayesian_network.wide_last_two_not_both_one_bn,
+                family="factor_oracle",
+            ),
         ),
         pytest.param(
             "variable_elimination",
             testfile_uai,
             {},
-            conin.examples.bayesian_network.wide_BN_constrained1_smoek,
+            functools.partial(
+                conin.examples.bayesian_network.wide_last_two_not_both_one_bn,
+                family="smoek",
+            ),
             marks=skipif_smoek_not_available,
         ),
     ],
 )
 def test_wide_BN_constrained1(method, write_file, options, example_factory):
     example = example_factory()
+    expected = expected_states(example_factory.func.__name__)
 
     # Test without file writing
     kwargs = {"method": method}
     kwargs.update(options)
-    results = map_query(example.pgm, **kwargs)
-    assert results.solution.states == example.solutions[0].states
+    results = map_query(example, **kwargs)
+    assert results.solution.states == expected
     assert hasattr(results, "solvetime") and type(results.solvetime) is float
 
     # Test with file writing
@@ -419,7 +480,7 @@ def test_wide_BN_constrained1(method, write_file, options, example_factory):
         kwargs["write_lp_file"] = write_file
     else:
         kwargs["write_uai_file"] = write_file
-    results = map_query(example.pgm, **kwargs)
+    results = map_query(example, **kwargs)
     assert os.path.exists(write_file)
     os.remove(write_file)
 
@@ -431,60 +492,77 @@ def test_wide_BN_constrained1(method, write_file, options, example_factory):
             "toulbar2",
             testfile_uai,
             {},
-            conin.examples.bayesian_network.wide_BN_constrained2_toulbar2,
+            functools.partial(
+                conin.examples.bayesian_network.wide_no_adjacent_ones_bn,
+                family="toulbar2",
+            ),
             marks=skipif_toulbar2_not_available,
         ),
         pytest.param(
             "toulbar2",
             testfile_uai,
             {},
-            conin.examples.bayesian_network.wide_BN_constrained2_smoek,
+            functools.partial(
+                conin.examples.bayesian_network.wide_no_adjacent_ones_bn, family="smoek"
+            ),
             marks=[skipif_toulbar2_not_available, skipif_smoek_not_available],
         ),
         pytest.param(
             "integer_program",
             testfile_lp,
             dict(solver=mip_solver),
-            conin.examples.bayesian_network.wide_BN_constrained2_pyomo,
+            functools.partial(
+                conin.examples.bayesian_network.wide_no_adjacent_ones_bn, family="pyomo"
+            ),
             marks=skipif_no_mip_solver,
         ),
         pytest.param(
             "integer_program",
             testfile_lp,
             dict(solver=mip_solver, use_cut_generation=True),
-            conin.examples.bayesian_network.wide_BN_constrained2_pyomo,
+            functools.partial(
+                conin.examples.bayesian_network.wide_no_adjacent_ones_bn, family="pyomo"
+            ),
             marks=skipif_gurobi_not_available,
         ),
         pytest.param(
             "integer_program",
             testfile_lp,
             dict(solver=mip_solver),
-            conin.examples.bayesian_network.wide_BN_constrained2_smoek,
+            functools.partial(
+                conin.examples.bayesian_network.wide_no_adjacent_ones_bn, family="smoek"
+            ),
             marks=[skipif_no_mip_solver, skipif_smoek_not_available],
         ),
         pytest.param(
             "variable_elimination",
             testfile_uai,
             {},
-            conin.examples.bayesian_network.wide_BN_constrained2_oracle,
+            functools.partial(
+                conin.examples.bayesian_network.wide_no_adjacent_ones_bn,
+                family="factor_oracle",
+            ),
         ),
         pytest.param(
             "variable_elimination",
             testfile_uai,
             {},
-            conin.examples.bayesian_network.wide_BN_constrained2_smoek,
+            functools.partial(
+                conin.examples.bayesian_network.wide_no_adjacent_ones_bn, family="smoek"
+            ),
             marks=skipif_smoek_not_available,
         ),
     ],
 )
 def test_wide_BN_constrained2(method, write_file, options, example_factory):
     example = example_factory()
+    expected = expected_states(example_factory.func.__name__)
 
     # Test without file writing
     kwargs = {"method": method}
     kwargs.update(options)
-    results = map_query(example.pgm, **kwargs)
-    assert results.solution.states == example.solutions[0].states
+    results = map_query(example, **kwargs)
+    assert results.solution.states == expected
     assert hasattr(results, "solvetime") and type(results.solvetime) is float
 
     # Test with file writing
@@ -492,7 +570,7 @@ def test_wide_BN_constrained2(method, write_file, options, example_factory):
         kwargs["write_lp_file"] = write_file
     else:
         kwargs["write_uai_file"] = write_file
-    results = map_query(example.pgm, **kwargs)
+    results = map_query(example, **kwargs)
     assert os.path.exists(write_file)
     os.remove(write_file)
 
@@ -540,7 +618,7 @@ def test_wide_BN_constrained2(method, write_file, options, example_factory):
     ],
 )
 def test0_hmm1(method, write_file, options):
-    pgm = conin.examples.hidden_markov_model.create_hmm1()
+    pgm = conin.examples.hidden_markov_model.sticky_hmm()
     observed = ["o0", "o0", "o1", "o0", "o0"]
 
     # Test without file writing
@@ -590,7 +668,7 @@ def test0_hmm1(method, write_file, options):
     ],
 )
 def test1_hmm1(method, options):
-    pgm = conin.examples.hidden_markov_model.create_hmm1()
+    pgm = conin.examples.hidden_markov_model.sticky_hmm()
     observed = ["o0", "o1", "o1", "o1", "o1"]
 
     kwargs = {"method": method, "evidence": observed}
@@ -612,7 +690,7 @@ def test1_hmm1(method, options):
     ],
 )
 def test2_hmm1(method, options):
-    pgm = conin.examples.hidden_markov_model.create_hmm1()
+    pgm = conin.examples.hidden_markov_model.sticky_hmm()
     observed = {0: "o0", 1: "o0", 2: "o1", 3: "o0", 4: "o0"}
 
     kwargs = {"method": method, "evidence": observed}
@@ -640,7 +718,7 @@ def test2_hmm1(method, options):
     ],
 )
 def test3_hmm1(method, options):
-    pgm = conin.examples.hidden_markov_model.create_hmm1()
+    pgm = conin.examples.hidden_markov_model.sticky_hmm()
     observed = {0: "o0", 1: "o1", 2: "o1", 3: "o1", 4: "o1"}
 
     kwargs = {"method": method, "evidence": observed}
@@ -667,69 +745,91 @@ def test3_hmm1(method, options):
             "toulbar2",
             testfile_uai,
             {},
-            conin.examples.hidden_markov_model.create_chmm1_toulbar2,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm,
+                family="toulbar2",
+            ),
             marks=skipif_toulbar2_not_available,
         ),
         pytest.param(
             "toulbar2",
             testfile_uai,
             {},
-            conin.examples.hidden_markov_model.create_chmm1_smoek,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm, family="smoek"
+            ),
             marks=[skipif_toulbar2_not_available, skipif_smoek_not_available],
         ),
         pytest.param(
             "integer_program",
             testfile_lp,
             dict(solver=mip_solver),
-            conin.examples.hidden_markov_model.create_chmm1_pyomo,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm, family="pyomo"
+            ),
             marks=skipif_no_mip_solver,
         ),
         pytest.param(
             "integer_program",
             testfile_lp,
             dict(solver=mip_solver, ip_formulation="markov_network"),
-            conin.examples.hidden_markov_model.create_chmm1_pyomo,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm, family="pyomo"
+            ),
             marks=skipif_no_mip_solver,
         ),
         pytest.param(
             "integer_program",
             testfile_lp,
             dict(solver=mip_solver, ip_formulation="network_flow"),
-            conin.examples.hidden_markov_model.create_chmm1_pyomo,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm, family="pyomo"
+            ),
             marks=skipif_no_mip_solver,
         ),
         pytest.param(
             "integer_program",
             testfile_lp,
             dict(solver=mip_solver, use_cut_generation=True),
-            conin.examples.hidden_markov_model.create_chmm1_pyomo,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm, family="pyomo"
+            ),
             marks=skipif_gurobi_not_available,
         ),
         pytest.param(
             "integer_program",
             testfile_lp,
             dict(solver=mip_solver),
-            conin.examples.hidden_markov_model.create_chmm1_smoek,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm, family="smoek"
+            ),
             marks=[skipif_no_mip_solver, skipif_smoek_not_available],
         ),
         pytest.param(
             "variable_elimination",
             testfile_uai,
             {},
-            conin.examples.hidden_markov_model.create_chmm1_oracle_ve,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm,
+                family="factor_oracle",
+            ),
         ),
         pytest.param(
             "variable_elimination",
             testfile_uai,
             {},
-            conin.examples.hidden_markov_model.create_chmm1_smoek,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm, family="smoek"
+            ),
             marks=skipif_smoek_not_available,
         ),
         pytest.param(
             "a_star",
             None,
             {},
-            conin.examples.hidden_markov_model.create_chmm1_oracle,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm, family="oracle"
+            ),
         ),
     ],
 )
@@ -778,60 +878,82 @@ def test0_chmm1(method, write_file, options, pgm_factory):
         pytest.param(
             "toulbar2",
             {},
-            conin.examples.hidden_markov_model.create_chmm1_toulbar2,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm,
+                family="toulbar2",
+            ),
             marks=skipif_toulbar2_not_available,
         ),
         pytest.param(
             "toulbar2",
             {},
-            conin.examples.hidden_markov_model.create_chmm1_smoek,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm, family="smoek"
+            ),
             marks=[skipif_toulbar2_not_available, skipif_smoek_not_available],
         ),
         pytest.param(
             "integer_program",
             dict(solver=mip_solver),
-            conin.examples.hidden_markov_model.create_chmm1_pyomo,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm, family="pyomo"
+            ),
             marks=skipif_no_mip_solver,
         ),
         pytest.param(
             "integer_program",
             dict(solver=mip_solver, ip_formulation="markov_network"),
-            conin.examples.hidden_markov_model.create_chmm1_pyomo,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm, family="pyomo"
+            ),
             marks=skipif_no_mip_solver,
         ),
         pytest.param(
             "integer_program",
             dict(solver=mip_solver, ip_formulation="network_flow"),
-            conin.examples.hidden_markov_model.create_chmm1_pyomo,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm, family="pyomo"
+            ),
             marks=skipif_no_mip_solver,
         ),
         pytest.param(
             "integer_program",
             dict(solver=mip_solver, use_cut_generation=True),
-            conin.examples.hidden_markov_model.create_chmm1_pyomo,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm, family="pyomo"
+            ),
             marks=skipif_gurobi_not_available,
         ),
         pytest.param(
             "integer_program",
             dict(solver=mip_solver),
-            conin.examples.hidden_markov_model.create_chmm1_smoek,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm, family="smoek"
+            ),
             marks=[skipif_no_mip_solver, skipif_smoek_not_available],
         ),
         pytest.param(
             "variable_elimination",
             {},
-            conin.examples.hidden_markov_model.create_chmm1_oracle_ve,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm,
+                family="factor_oracle",
+            ),
         ),
         pytest.param(
             "variable_elimination",
             {},
-            conin.examples.hidden_markov_model.create_chmm1_smoek,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm, family="smoek"
+            ),
             marks=skipif_smoek_not_available,
         ),
         pytest.param(
             "a_star",
             {},
-            conin.examples.hidden_markov_model.create_chmm1_oracle,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm, family="oracle"
+            ),
         ),
     ],
 )
@@ -867,48 +989,66 @@ def test1_chmm1(method, options, pgm_factory):
         pytest.param(
             "toulbar2",
             {},
-            conin.examples.hidden_markov_model.create_chmm1_toulbar2,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm,
+                family="toulbar2",
+            ),
             marks=skipif_toulbar2_not_available,
         ),
         pytest.param(
             "toulbar2",
             {},
-            conin.examples.hidden_markov_model.create_chmm1_smoek,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm, family="smoek"
+            ),
             marks=[skipif_toulbar2_not_available, skipif_smoek_not_available],
         ),
         pytest.param(
             "integer_program",
             dict(solver=mip_solver),
-            conin.examples.hidden_markov_model.create_chmm1_pyomo,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm, family="pyomo"
+            ),
             marks=skipif_no_mip_solver,
         ),
         pytest.param(
             "integer_program",
             dict(solver=mip_solver, use_cut_generation=True),
-            conin.examples.hidden_markov_model.create_chmm1_pyomo,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm, family="pyomo"
+            ),
             marks=skipif_gurobi_not_available,
         ),
         pytest.param(
             "integer_program",
             dict(solver=mip_solver),
-            conin.examples.hidden_markov_model.create_chmm1_smoek,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm, family="smoek"
+            ),
             marks=[skipif_no_mip_solver, skipif_smoek_not_available],
         ),
         pytest.param(
             "variable_elimination",
             {},
-            conin.examples.hidden_markov_model.create_chmm1_oracle_ve,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm,
+                family="factor_oracle",
+            ),
         ),
         pytest.param(
             "variable_elimination",
             {},
-            conin.examples.hidden_markov_model.create_chmm1_smoek,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm, family="smoek"
+            ),
             marks=skipif_smoek_not_available,
         ),
         pytest.param(
             "a_star",
             {},
-            conin.examples.hidden_markov_model.create_chmm1_oracle,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm, family="oracle"
+            ),
         ),
     ],
 )
@@ -944,42 +1084,58 @@ def test2_chmm1(method, options, pgm_factory):
         pytest.param(
             "toulbar2",
             {},
-            conin.examples.hidden_markov_model.create_chmm1_toulbar2,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm,
+                family="toulbar2",
+            ),
             marks=skipif_toulbar2_not_available,
         ),
         pytest.param(
             "toulbar2",
             {},
-            conin.examples.hidden_markov_model.create_chmm1_smoek,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm, family="smoek"
+            ),
             marks=[skipif_toulbar2_not_available, skipif_smoek_not_available],
         ),
         pytest.param(
             "integer_program",
             dict(solver=mip_solver),
-            conin.examples.hidden_markov_model.create_chmm1_pyomo,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm, family="pyomo"
+            ),
             marks=skipif_no_mip_solver,
         ),
         pytest.param(
             "integer_program",
             dict(solver=mip_solver),
-            conin.examples.hidden_markov_model.create_chmm1_smoek,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm, family="smoek"
+            ),
             marks=[skipif_no_mip_solver, skipif_smoek_not_available],
         ),
         pytest.param(
             "variable_elimination",
             {},
-            conin.examples.hidden_markov_model.create_chmm1_oracle_ve,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm,
+                family="factor_oracle",
+            ),
         ),
         pytest.param(
             "variable_elimination",
             {},
-            conin.examples.hidden_markov_model.create_chmm1_smoek,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm, family="smoek"
+            ),
             marks=skipif_smoek_not_available,
         ),
         pytest.param(
             "a_star",
             {},
-            conin.examples.hidden_markov_model.create_chmm1_oracle,
+            functools.partial(
+                conin.examples.hidden_markov_model.sticky_h0_count_hmm, family="oracle"
+            ),
         ),
     ],
 )
@@ -1095,19 +1251,19 @@ q_constrained = {
     ],
 )
 def test_DPGM_weather(method, options, write_file):
-    example = conin.examples.dynamic_bayesian_network.weather()
+    example = conin.examples.dynamic_bayesian_network.weather_dbn()
 
     # Test without evidence
     kwargs = {"method": method, "stop": 4}
     kwargs.update(options)
-    results = map_query(example.pgm, **kwargs)
-    assert results.solution.states == example.solutions[0].states
+    results = map_query(example, **kwargs)
+    assert results.solution.states == expected_states("weather_dbn")
     assert hasattr(results, "solvetime") and type(results.solvetime) is float
 
     # Test with evidence
     kwargs["evidence"] = weather_evidence
     kwargs["solution_with_evidence"] = True
-    results = map_query(example.pgm, **kwargs)
+    results = map_query(example, **kwargs)
     assert q_unconstrained == results.solution.states
 
     # Test with file writing
@@ -1117,7 +1273,7 @@ def test_DPGM_weather(method, options, write_file):
         kwargs["write_lp_file"] = write_file
     else:
         kwargs["write_uai_file"] = write_file
-    results = map_query(example.pgm, **kwargs)
+    results = map_query(example, **kwargs)
     assert os.path.exists(write_file)
     os.remove(write_file)
 
@@ -1134,59 +1290,78 @@ def test_DPGM_weather(method, options, write_file):
             "toulbar2",
             {},
             testfile_uai,
-            conin.examples.dynamic_bayesian_network.weather_constrained_toulbar2,
+            functools.partial(
+                conin.examples.dynamic_bayesian_network.weather_two_rainy_dbn,
+                family="toulbar2",
+            ),
             marks=skipif_toulbar2_not_available,
         ),
         pytest.param(
             "toulbar2",
             {},
             testfile_uai,
-            conin.examples.dynamic_bayesian_network.weather_constrained_smoek,
+            functools.partial(
+                conin.examples.dynamic_bayesian_network.weather_two_rainy_dbn,
+                family="smoek",
+            ),
             marks=[skipif_toulbar2_not_available, skipif_smoek_not_available],
         ),
         pytest.param(
             "integer_program",
             dict(solver=mip_solver),
             testfile_lp,
-            conin.examples.dynamic_bayesian_network.weather_constrained_pyomo,
+            functools.partial(
+                conin.examples.dynamic_bayesian_network.weather_two_rainy_dbn,
+                family="pyomo",
+            ),
             marks=skipif_no_mip_solver,
         ),
         pytest.param(
             "integer_program",
             dict(solver=mip_solver, use_cut_generation=True),
             testfile_lp,
-            conin.examples.dynamic_bayesian_network.weather_constrained_pyomo,
+            functools.partial(
+                conin.examples.dynamic_bayesian_network.weather_two_rainy_dbn,
+                family="pyomo",
+            ),
             marks=skipif_gurobi_not_available,
         ),
         pytest.param(
             "integer_program",
             dict(solver=mip_solver),
             testfile_lp,
-            conin.examples.dynamic_bayesian_network.weather_constrained_smoek,
+            functools.partial(
+                conin.examples.dynamic_bayesian_network.weather_two_rainy_dbn,
+                family="smoek",
+            ),
             marks=[skipif_no_mip_solver, skipif_smoek_not_available],
         ),
         pytest.param(
             "variable_elimination",
             {},
             testfile_uai,
-            conin.examples.dynamic_bayesian_network.weather_constrained_oracle,
+            functools.partial(
+                conin.examples.dynamic_bayesian_network.weather_two_rainy_dbn,
+                family="factor_oracle",
+            ),
         ),
     ],
 )
 def test_DPGM_weather_constrained(method, options, write_file, example_factory):
     example = example_factory()
+    expected = expected_states(example_factory.func.__name__)
 
     # Test without evidence
     kwargs = {"method": method, "stop": 4}
     kwargs.update(options)
-    results = map_query(example.pgm, **kwargs)
-    assert results.solution.states == example.solutions[0].states
+    results = map_query(example, **kwargs)
+    assert results.solution.states == expected
     assert hasattr(results, "solvetime") and type(results.solvetime) is float
 
     # Test with evidence
     kwargs["evidence"] = weather_evidence
     kwargs["solution_with_evidence"] = True
-    results = map_query(example.pgm, **kwargs)
+    results = map_query(example, **kwargs)
     assert q_constrained == results.solution.states
 
     # Test with file writing
@@ -1196,53 +1371,42 @@ def test_DPGM_weather_constrained(method, options, write_file, example_factory):
         kwargs["write_lp_file"] = write_file
     else:
         kwargs["write_uai_file"] = write_file
-    results = map_query(example.pgm, **kwargs)
+    results = map_query(example, **kwargs)
     assert os.path.exists(write_file)
     os.remove(write_file)
 
 
 #
-# Every model example solves to its documented solution
+# Every example solves to the solution its docstring gives, in every family
 #
 
-#: The method that solves each constraint family of the examples.
+#: The method that solves each constraint family (None: unconstrained).
 METHOD = {
-    None: "integer_program",
+    None: "variable_elimination",
     "pyomo": "integer_program",
     "smoek": "integer_program",
     "toulbar2": "toulbar2",
     "factor_oracle": "variable_elimination",
+    "oracle": "a_star",
+    "recursive": "a_star",
 }
 
 
-def _documented_cases():
-    """(builder, map_query kwargs) for the examples with a documented solution."""
-    cases = []
-    for param in model_builders():
-        name = param.id
-        if name == "example6":
-            continue  # no documented solution
-        builder = param.values[0]
-        kwargs = {}
-        if "weather" in name:
-            kwargs = dict(stop=4)  # the weather DBNs are documented for stop=4
-        elif builder.__module__.endswith("dynamic_bayesian_network"):
-            kwargs = dict(stop=1)
-        cases.append(pytest.param(builder, kwargs, id=name))
-    return cases
+def test_every_example_has_an_expected_solution():
+    names = {p.values[0].__name__ for p in example_cases()}
+    assert names == set(EXPECTED)
 
 
-@pytest.mark.parametrize("builder,kwargs", _documented_cases())
-def test_example_documented_solution(builder, kwargs):
-    skip_unless_available(builder.__name__)
-    example = builder()
-    family = getattr(example.pgm, "constraint_family", None)
+@pytest.mark.parametrize("builder,family", example_cases())
+def test_example_solution(builder, family):
+    model = build(builder, family)
+    kwargs, expected = EXPECTED[builder.__name__]
     method = METHOD[family]
-    if method == "integer_program" and not mip_solver:
-        pytest.skip("No mip solver installed")
+    if method == "integer_program":
+        if not mip_solver:
+            pytest.skip("No mip solver installed")
+        kwargs = dict(kwargs, solver=mip_solver)
     if method == "toulbar2" and not pytoulbar2_available:
         pytest.skip("pytoulbar2 not installed")
-    if method == "integer_program":
-        kwargs["solver"] = mip_solver
-    results = map_query(example.pgm, method=method, **kwargs)
-    assert results.solution.states == example.solutions[0].states
+    results = map_query(model, method=method, **kwargs)
+    assert results.solution.states == expected

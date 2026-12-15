@@ -1,29 +1,39 @@
+"""Example dynamic Bayesian networks.
+
+The builders return networks, or constrained networks (named after the
+constraint). Each constrained example is one builder whose ``family`` argument
+chooses the constraint family the constraints are written in; an unknown family
+raises :class:`~conin.exceptions.InvalidInputError`. The solutions in the
+docstrings are for the stated ``stop``.
+"""
+
 from collections.abc import Iterator
 from typing import Any
 
-from munch import Munch
 import pyomo.environ as pyo
 
-from conin.constraints import (
-    pyomo_constraint_fn,
-    toulbar2_constraint_fn,
-    oracle_constraint_fn,
-    smoek_constraint_fn,
-)
 from conin.constrained_models import ConstrainedGraphicalModel
+from conin.constraints import (
+    oracle_constraint_fn,
+    pyomo_constraint_fn,
+    smoek_constraint_fn,
+    toulbar2_constraint_fn,
+)
 from conin.graphical_models import (
     DiscreteCPD,
     DynamicDiscreteBayesianNetwork,
     TimeIndex,
 )
-from conin.util import MPESolution
-
-#
-# simple0 example
-#
 
 
-def simple0_DDBN(debug: bool = False) -> Munch:
+from ._families import constraints_for
+
+
+def simple0_dbn() -> DynamicDiscreteBayesianNetwork:
+    """One binary dynamic node Z.
+
+    With ``stop=1`` the MAP solution is Z[0]=1, Z[1]=0.
+    """
     t = TimeIndex()
     z_start_cpd = DiscreteCPD(node=("Z", 0), values=[0.5, 0.5])
     z_trans_cpd = DiscreteCPD(
@@ -36,18 +46,14 @@ def simple0_DDBN(debug: bool = False) -> Munch:
         dynamic_states={"Z": [0, 1]}, cpds=[z_start_cpd, z_trans_cpd], t=t
     )
 
-    if debug:  # pragma:nocover
-        for cpd in G.cpds:
-            print(cpd)
-    return Munch(pgm=G, solutions=[MPESolution(states={("Z", 0): 1, ("Z", 1): 0})])
+    return G
 
 
-#
-# simple1
-#
+def simple1_dbn() -> DynamicDiscreteBayesianNetwork:
+    """Two binary dynamic nodes A and B, with A[t] a parent of B[t].
 
-
-def simple1_DDBN(debug: bool = False) -> Munch:
+    With ``stop=1`` the MAP solution is A[0]=0, A[1]=1, B[0]=1, B[1]=0.
+    """
     t = TimeIndex()
 
     cpd_start_A = DiscreteCPD(node=("A", 0), values=[0.9, 0.1])
@@ -67,168 +73,81 @@ def simple1_DDBN(debug: bool = False) -> Munch:
         t=t,
     )
 
-    if debug:  # pragma:nocover
-        for cpd in G.cpds:
-            print(cpd)
-    return Munch(
-        pgm=G,
-        solutions=[
-            MPESolution(
-                states={
-                    ("A", 0): 0,
-                    ("A", 1): 1,
-                    ("B", 0): 1,
-                    ("B", 1): 0,
-                }
-            )
-        ],
-    )
+    return G
 
 
-def simple1_DDBN_constrained_pyomo(debug: bool = False) -> Munch:
-    pgm = simple1_DDBN(debug=debug).pgm
+def simple1_steady_dbn(family: str = "pyomo") -> ConstrainedGraphicalModel:
+    """``simple1_dbn`` where A and B keep their time-0 states at time 1.
 
-    @pyomo_constraint_fn()
-    def constraints(model: Any) -> None:
-        model.c = pyo.ConstraintList()
-        model.c.add(model.V("A", 0, 0) == model.V("A", 1, 0))
-        model.c.add(model.V("B", 0, 0) == model.V("B", 1, 0))
-
-    return Munch(
-        pgm=ConstrainedGraphicalModel(pgm, constraints=constraints),
-        solutions=[
-            MPESolution(
-                states={
-                    ("A", 0): 0,
-                    ("A", 1): 0,
-                    ("B", 0): 1,
-                    ("B", 1): 1,
-                }
-            )
-        ],
-    )
-
-
-def simple1_DDBN_constrained_smoek(debug: bool = False) -> Munch:
-    pgm = simple1_DDBN(debug=debug).pgm
-
-    @smoek_constraint_fn()
-    def constraints(model: Any) -> Any:
-        return [
-            model.V("A", 0, 0) == model.V("A", 1, 0),
-            model.V("B", 0, 0) == model.V("B", 1, 0),
-        ]
-
-    return Munch(
-        pgm=ConstrainedGraphicalModel(pgm, constraints=constraints),
-        solutions=[
-            MPESolution(
-                states={
-                    ("A", 0): 0,
-                    ("A", 1): 0,
-                    ("B", 0): 1,
-                    ("B", 1): 1,
-                }
-            )
-        ],
-    )
-
-
-def simple1_DDBN_constrained_oracle(debug: bool = False) -> Munch:
-    pgm = simple1_DDBN(debug=debug).pgm
-
-    def nodes(data: Any) -> Iterator[Any]:
-        for t in data.T:
-            yield ("A", t)
-            yield ("B", t)
-
-    @oracle_constraint_fn(nodes=nodes)
-    def constraints(states: Any) -> bool:
-        return states["A", 0] == states["A", 1] and states["B", 0] == states["B", 1]
-
-    return Munch(
-        pgm=ConstrainedGraphicalModel(pgm, constraints=constraints),
-        solutions=[
-            MPESolution(
-                states={
-                    ("A", 0): 0,
-                    ("A", 1): 0,
-                    ("B", 0): 1,
-                    ("B", 1): 1,
-                }
-            )
-        ],
-    )
-
-
-def simple1_DDBN_constrained_toulbar2(debug: bool = False) -> Munch:
-    pgm = simple1_DDBN(debug=debug).pgm
-
-    @toulbar2_constraint_fn()
-    def constraints(M: Any) -> None:
-        M.AddGeneralizedLinearConstraint(
-            [M.V("A", 0, 0), M.V("A", 1, 0, coef=-1)], "==", 0
-        )
-        M.AddGeneralizedLinearConstraint(
-            [M.V("B", 0, 0), M.V("B", 1, 0, coef=-1)], "==", 0
-        )
-
-    return Munch(
-        pgm=ConstrainedGraphicalModel(pgm, constraints=constraints),
-        solutions=[
-            MPESolution(
-                states={
-                    ("A", 0): 0,
-                    ("A", 1): 0,
-                    ("B", 0): 1,
-                    ("B", 1): 1,
-                }
-            )
-        ],
-    )
-
-
-#
-# weather
-#
-
-q_weather_A = {
-    ("H", 0): "Low",
-    ("H", 1): "Low",
-    ("H", 2): "Low",
-    ("H", 3): "Low",
-    ("H", 4): "Low",
-    ("O", 0): "Dry",
-    ("O", 1): "Dry",
-    ("O", 2): "Dry",
-    ("O", 3): "Dry",
-    ("O", 4): "Dry",
-    ("T", 0): "Hot",
-    ("T", 1): "Hot",
-    ("T", 2): "Hot",
-    ("T", 3): "Hot",
-    ("T", 4): "Hot",
-    ("W", 0): "Sunny",
-    ("W", 1): "Sunny",
-    ("W", 2): "Sunny",
-    ("W", 3): "Sunny",
-    ("W", 4): "Sunny",
-}
-
-
-def weather(debug: bool = False) -> Munch:
+    ``family`` is the constraint family: ``"pyomo"``, ``"smoek"``,
+    ``"toulbar2"`` or ``"factor_oracle"``. With ``stop=1`` the MAP solution is
+    A[0]=A[1]=0, B[0]=B[1]=1.
     """
-    A DDBN example: a 2-TBN of the weather.
 
-    Using explicit state names.
+    def pyomo() -> Any:
+        @pyomo_constraint_fn()
+        def constraints(model: Any) -> None:
+            model.c = pyo.ConstraintList()
+            model.c.add(model.V("A", 0, 0) == model.V("A", 1, 0))
+            model.c.add(model.V("B", 0, 0) == model.V("B", 1, 0))
+
+        return constraints
+
+    def smoek() -> Any:
+        @smoek_constraint_fn()
+        def constraints(model: Any) -> Any:
+            return [
+                model.V("A", 0, 0) == model.V("A", 1, 0),
+                model.V("B", 0, 0) == model.V("B", 1, 0),
+            ]
+
+        return constraints
+
+    def factor_oracle() -> Any:
+        def nodes(data: Any) -> Iterator[Any]:
+            for t in data.T:
+                yield ("A", t)
+                yield ("B", t)
+
+        @oracle_constraint_fn(nodes=nodes)
+        def constraints(states: Any) -> bool:
+            return states["A", 0] == states["A", 1] and states["B", 0] == states["B", 1]
+
+        return constraints
+
+    def toulbar2() -> Any:
+        @toulbar2_constraint_fn()
+        def constraints(M: Any) -> None:
+            M.AddGeneralizedLinearConstraint(
+                [M.V("A", 0, 0), M.V("A", 1, 0, coef=-1)], "==", 0
+            )
+            M.AddGeneralizedLinearConstraint(
+                [M.V("B", 0, 0), M.V("B", 1, 0, coef=-1)], "==", 0
+            )
+
+        return constraints
+
+    constraints = constraints_for(
+        "simple1_steady_dbn",
+        family,
+        {
+            "pyomo": pyomo,
+            "smoek": smoek,
+            "factor_oracle": factor_oracle,
+            "toulbar2": toulbar2,
+        },
+    )
+    return ConstrainedGraphicalModel(simple1_dbn(), constraints=constraints)
+
+
+def weather_dbn() -> DynamicDiscreteBayesianNetwork:
+    """A two-slice dynamic Bayesian network of the weather.
+
+    The nodes are the weather W (Sunny, Cloudy, Rainy), the ground O (Dry,
+    Wet), the temperature T (Hot, Mild, Cold) and the humidity H (Low, Medium,
+    High). With ``stop=4`` the MAP solution is Sunny, Dry, Hot and Low at
+    every time step.
     """
-    # Initialize a simple DDBN model modeling the Weather (W), Rain (O),
-    # Temperature (T), and Humidity (H).
-
-    # The model is a 2-TBN: the structure of the first time slice and the
-    # edges from one time slice to the next stay the same for every later
-    # time slice.
-
     W_states = ["Sunny", "Cloudy", "Rainy"]
     T_states = ["Hot", "Mild", "Cold"]
     O_states = ["Dry", "Wet"]
@@ -237,22 +156,8 @@ def weather(debug: bool = False) -> Munch:
     t = TimeIndex()
 
     # Add intra-slice edges for both time slices
-    # dbn.add_edges_from(
-    #    [
-    #        (("W", 0), ("O", 0)),  # Weather influences ground observation
-    #        (("T", 0), ("H", 0)),  # Temperature influences humidity
-    #        (("W", 0), ("H", 0)),  # Weather influences humidity
-    #    ]
-    # )
 
     # Add inter-slice edges
-    # dbn.add_edges_from(
-    #    [
-    #        (("W", 0), ("W", 1)),  # Weather transition
-    #        (("T", 0), ("T", 1)),  # Temperature transition
-    #        (("W", 0), ("T", 1)),  # Weather influences future temperature
-    #    ]
-    # )
 
     # Define the parameters of the model. These CPDs are the same for every
     # later time slice.
@@ -324,105 +229,70 @@ def weather(debug: bool = False) -> Munch:
         },
     )
 
-    # Add CPDs to the DDBN
     dbn = DynamicDiscreteBayesianNetwork(
         dynamic_states={"W": W_states, "T": T_states, "O": O_states, "H": H_states},
         cpds=[cpd_w_0, cpd_w_1, cpd_t_0, cpd_t_1, cpd_o, cpd_h],
         t=t,
     )
 
-    if debug:  # pragma:nocover
-        for cpd in dbn.cpds:
-            print(cpd)
-    return Munch(pgm=dbn, solutions=[MPESolution(states=q_weather_A)])
+    return dbn
 
 
-q_weather_A_constrained = {
-    ("W", 0): "Sunny",
-    ("T", 0): "Hot",
-    ("O", 0): "Dry",
-    ("H", 0): "Low",
-    ("W", 1): "Sunny",
-    ("T", 1): "Hot",
-    ("O", 1): "Dry",
-    ("H", 1): "Low",
-    ("W", 2): "Sunny",
-    ("T", 2): "Hot",
-    ("O", 2): "Dry",
-    ("H", 2): "Low",
-    ("W", 3): "Rainy",
-    ("T", 3): "Hot",
-    ("O", 3): "Wet",
-    ("H", 3): "High",
-    ("W", 4): "Rainy",
-    ("T", 4): "Mild",
-    ("O", 4): "Wet",
-    ("H", 4): "High",
-}
+def weather_two_rainy_dbn(family: str = "pyomo") -> ConstrainedGraphicalModel:
+    """``weather_dbn`` with exactly two rainy days (W = "Rainy").
 
+    ``family`` is the constraint family: ``"pyomo"``, ``"smoek"``,
+    ``"toulbar2"`` or ``"factor_oracle"``. With ``stop=4`` the rainy days are 3
+    and 4 in the MAP solution.
+    """
 
-def weather_constrained_pyomo(debug: bool = False) -> Munch:
-    pgm = weather(debug).pgm
+    def pyomo() -> Any:
+        @pyomo_constraint_fn()
+        def constraints(model: Any, data: Any) -> None:
+            model.c = pyo.Constraint(
+                expr=sum(model.V("W", t, "Rainy") for t in data.T) == 2
+            )
 
-    @pyomo_constraint_fn()
-    def constraints(model: Any, data: Any) -> None:
-        """2 rainy days"""
-        model.c = pyo.Constraint(
-            expr=sum(model.V("W", t, "Rainy") for t in data.T) == 2
-        )
+        return constraints
 
-    return Munch(
-        pgm=ConstrainedGraphicalModel(pgm, constraints=constraints),
-        solutions=[MPESolution(states=q_weather_A_constrained)],
+    def smoek() -> Any:
+        @smoek_constraint_fn()
+        def constraints(model: Any, data: Any) -> Any:
+            return sum(model.V("W", t, "Rainy") for t in data.T) == 2
+
+        return constraints
+
+    def factor_oracle() -> Any:
+        def nodes(data: Any) -> Iterator[Any]:
+            for t in data.T:
+                yield ("W", t)
+
+        @oracle_constraint_fn(nodes=nodes)
+        def constraints(states: Any, data: Any) -> bool:
+            num = sum(states["W", t] == "Rainy" for t in data.T)
+            if num == 2:
+                return True
+            return False
+
+        return constraints
+
+    def toulbar2() -> Any:
+        @toulbar2_constraint_fn()
+        def constraints(M: Any, data: Any) -> None:
+            M.AddGeneralizedLinearConstraint(
+                [M.V("W", t, "Rainy") for t in data.T], "==", 2
+            )
+
+        return constraints
+
+    constraints = constraints_for(
+        "weather_two_rainy_dbn",
+        family,
+        {
+            "pyomo": pyomo,
+            "smoek": smoek,
+            "factor_oracle": factor_oracle,
+            "toulbar2": toulbar2,
+        },
     )
-
-
-def weather_constrained_smoek(debug: bool = False) -> Munch:
-    pgm = weather(debug).pgm
-
-    @smoek_constraint_fn()
-    def constraints(model: Any, data: Any) -> Any:
-        """2 rainy days"""
-        return sum(model.V("W", t, "Rainy") for t in data.T) == 2
-
-    return Munch(
-        pgm=ConstrainedGraphicalModel(pgm, constraints=constraints),
-        solutions=[MPESolution(states=q_weather_A_constrained)],
-    )
-
-
-def weather_constrained_oracle(debug: bool = False) -> Munch:
-    pgm = weather(debug).pgm
-
-    def nodes(data: Any) -> Iterator[Any]:
-        for t in data.T:
-            yield ("W", t)
-
-    @oracle_constraint_fn(nodes=nodes)
-    def constraints(states: Any, data: Any) -> bool:
-        """2 rainy days"""
-        num = sum(states["W", t] == "Rainy" for t in data.T)
-        if num == 2:
-            return True
-        return False
-
-    return Munch(
-        pgm=ConstrainedGraphicalModel(pgm, constraints=constraints),
-        solutions=[MPESolution(states=q_weather_A_constrained)],
-    )
-
-
-def weather_constrained_toulbar2(debug: bool = False) -> Munch:
-    pgm = weather(debug).pgm
-
-    @toulbar2_constraint_fn()
-    def constraints(M: Any, data: Any) -> None:
-        """2 rainy days"""
-        M.AddGeneralizedLinearConstraint(
-            [M.V("W", t, "Rainy") for t in data.T], "==", 2
-        )
-
-    return Munch(
-        pgm=ConstrainedGraphicalModel(pgm, constraints=constraints),
-        solutions=[MPESolution(states=q_weather_A_constrained)],
-    )
+    return ConstrainedGraphicalModel(weather_dbn(), constraints=constraints)

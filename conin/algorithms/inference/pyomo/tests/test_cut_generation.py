@@ -44,7 +44,7 @@ GUROBI_QUIET = {"OutputFlag": 0}
 
 
 def test_omit_c5_model():
-    pgm = examples.ABC().pgm
+    pgm = examples.abc_mn()
     repn = ConstrainedGraphicalModel(pgm).representation("pyomo")
     full = repn.create_model()
     small = repn.create_model(omit_c5=True)
@@ -59,12 +59,20 @@ def test_omit_c5_model():
 
 @skipif_gurobi_not_available
 @pytest.mark.parametrize("user_cuts", [False, True])
-@pytest.mark.parametrize("name", ["example6", "ABC", "ABC2", "ABC_constrained_pyomo"])
-def test_examples_gurobi_cut_generation(name, user_cuts):
-    example = getattr(examples, name)()
+@pytest.mark.parametrize(
+    "builder",
+    [
+        examples.two_nodes_mn,
+        examples.abc_mn,
+        examples.abc_ranked_mn,
+        examples.abc_all_different_mn,
+    ],
+)
+def test_examples_gurobi_cut_generation(builder, user_cuts):
+    example = builder()
 
     full = map_query(
-        example.pgm,
+        example,
         method="integer_program",
         solver="gurobi",
         solver_options=dict(GUROBI_QUIET),
@@ -72,7 +80,7 @@ def test_examples_gurobi_cut_generation(name, user_cuts):
     assert "cut_stats" not in full
 
     cuts = map_query(
-        example.pgm,
+        example,
         method="integer_program",
         solver="gurobi",
         use_cut_generation=True,
@@ -90,9 +98,9 @@ def test_examples_gurobi_cut_generation(name, user_cuts):
 
 @skipif_gurobi_not_available
 def test_ABC_evidence_gurobi_cut_generation():
-    example = examples.ABC()
+    example = examples.abc_mn()
     results = map_query(
-        example.pgm,
+        example,
         method="integer_program",
         solver="gurobi",
         evidence={"B": 0},
@@ -138,13 +146,13 @@ def test_omit_c5_fallback():
     The c5 constraints are added to the model for solvers that do not
     support cut generation.
     """
-    example = examples.ABC()
+    example = examples.abc_mn()
     with pytest.raises(
         NotImplementedError,
         match=r"The c5 constraints were omitted, but cut generation is not supported for solver=",
     ):
         map_query(
-            example.pgm,
+            example,
             method="integer_program",
             solver=other_mip_solver,
             use_cut_generation=True,
@@ -196,7 +204,7 @@ def fake_gurobipy(monkeypatch):
 
 
 def _abc_model_without_c5():
-    pgm = examples.ABC().pgm
+    pgm = examples.abc_mn()
     return (
         ConstrainedGraphicalModel(pgm)
         .representation("pyomo")

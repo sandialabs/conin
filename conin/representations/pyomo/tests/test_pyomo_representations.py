@@ -60,7 +60,7 @@ def test_pyomo_rejects_toulbar2_constraints():
     def noop(M, D):
         pass
 
-    cmodel = ConstrainedGraphicalModel(mex.ABC().pgm, noop)
+    cmodel = ConstrainedGraphicalModel(mex.abc_mn(), noop)
     with pytest.raises(InvalidInputError, match="No 'pyomo' representation"):
         cmodel.representation("pyomo")
 
@@ -69,22 +69,22 @@ def test_pyomo_rejects_toulbar2_constraints():
     "cmodel, params, cls",
     [
         (
-            ConstrainedGraphicalModel(mex.ABC().pgm),
+            ConstrainedGraphicalModel(mex.abc_mn()),
             {},
             PyomoMNRepresentation,
         ),
         (
-            ConstrainedGraphicalModel(bex.cancer1_BN().pgm),
+            ConstrainedGraphicalModel(bex.cancer_bn()),
             {},
             PyomoBNRepresentation,
         ),
         (
-            ConstrainedGraphicalModel(dex.weather().pgm),
+            ConstrainedGraphicalModel(dex.weather_dbn()),
             dict(stop=4),
             PyomoDBNRepresentation,
         ),
         (
-            ConstrainedGraphicalModel(hex_.create_hmm1()),
+            ConstrainedGraphicalModel(hex_.sticky_hmm()),
             dict(stop=4),
             PyomoHMMRepresentation,
         ),
@@ -102,7 +102,7 @@ def test_pyomo_representation_classes(cmodel, params, cls):
 
 
 def test_mutating_a_returned_model_does_not_affect_the_next_one():
-    repn = mex.ABC_constrained_pyomo().pgm.representation("pyomo")
+    repn = mex.abc_all_different_mn(family="pyomo").representation("pyomo")
     M1 = repn.create_model()
     n_constraints = M1.nconstraints()
     M1.extra = pyo.Constraint(expr=M1.V("A", 0) == 1)
@@ -117,7 +117,7 @@ def test_mutating_a_returned_model_does_not_affect_the_next_one():
 
 
 def test_evidence_does_not_change_the_representation():
-    cmodel = ConstrainedGraphicalModel(mex.ABC().pgm)
+    cmodel = ConstrainedGraphicalModel(mex.abc_mn())
     repn = cmodel.representation("pyomo")
     S_before = {k: list(v) for k, v in repn.S.items()}
     M1 = repn.create_model(evidence={"B": 0})
@@ -128,13 +128,13 @@ def test_evidence_does_not_change_the_representation():
 
 
 def test_omit_c5_is_a_create_model_option():
-    repn = ConstrainedGraphicalModel(mex.ABC().pgm).representation("pyomo")
+    repn = ConstrainedGraphicalModel(mex.abc_mn()).representation("pyomo")
     assert hasattr(repn.create_model(), "c5")
     assert not hasattr(repn.create_model(omit_c5=True), "c5")
 
 
 def test_dbn_structure_params_start_and_stop():
-    cmodel = ConstrainedGraphicalModel(dex.weather().pgm)
+    cmodel = ConstrainedGraphicalModel(dex.weather_dbn())
     r4 = cmodel.representation("pyomo", stop=4)
     r5 = cmodel.representation("pyomo", stop=5)
     assert (r4.start, r4.stop, r5.stop) == (0, 4, 5)
@@ -142,7 +142,7 @@ def test_dbn_structure_params_start_and_stop():
 
 
 def test_hmm_structure_params_start_and_stop():
-    cmodel = ConstrainedGraphicalModel(hex_.create_hmm1())
+    cmodel = ConstrainedGraphicalModel(hex_.sticky_hmm())
     r4 = cmodel.representation("pyomo", stop=4)
     r5 = cmodel.representation("pyomo", stop=5)
     assert (r4.start, r4.stop, r5.stop) == (0, 4, 5)
@@ -155,7 +155,7 @@ def _fixed_variables(model):
 
 def test_hmm_create_model_takes_the_observations():
     observed = ["o0", "o0", "o1", "o0", "o0"]
-    repn = hex_.create_hmm1().representation("pyomo", stop=4)
+    repn = hex_.sticky_hmm().representation("pyomo", stop=4)
     dbn_evidence = {("E", t): o for t, o in enumerate(observed)}
     expected = _fixed_variables(repn.create_model(evidence=dbn_evidence))
     assert expected
@@ -166,7 +166,7 @@ def test_hmm_create_model_takes_the_observations():
 
 
 def test_network_flow_structure_params_variable_domains():
-    cmodel = ConstrainedGraphicalModel(hex_.create_hmm1())
+    cmodel = ConstrainedGraphicalModel(hex_.sticky_hmm())
     default = cmodel.representation("pyomo_network_flow")
     assert (default.x_binary, default.y_binary) == (True, False)
     relaxed = cmodel.representation("pyomo_network_flow", x_binary=False)
@@ -191,14 +191,14 @@ def _recording_constraint(seen):
 
 def test_constraint_data_mn():
     seen = []
-    cmodel = ConstrainedGraphicalModel(mex.ABC().pgm, _recording_constraint(seen))
+    cmodel = ConstrainedGraphicalModel(mex.abc_mn(), _recording_constraint(seen))
     cmodel.representation("pyomo").create_model(evidence={"B": 0})
     assert seen == [munch.Munch(variables=None, evidence={"B": 0})]
 
 
 def test_constraint_data_dbn():
     seen = []
-    cmodel = ConstrainedGraphicalModel(dex.weather().pgm, _recording_constraint(seen))
+    cmodel = ConstrainedGraphicalModel(dex.weather_dbn(), _recording_constraint(seen))
     cmodel.representation("pyomo", start=0, stop=2).create_model()
     assert seen == [
         munch.Munch(start=0, stop=2, variables=None, evidence=None, T=[0, 1, 2])
@@ -207,7 +207,7 @@ def test_constraint_data_dbn():
 
 def test_constraint_data_hmm():
     seen = []
-    hmm = hex_.create_hmm1()
+    hmm = hex_.sticky_hmm()
     cmodel = ConstrainedGraphicalModel(hmm, _recording_constraint(seen))
     evidence = {("E", 0): "o0", ("E", 1): "o1"}
     cmodel.representation("pyomo", stop=1).create_model(evidence=evidence)
@@ -236,7 +236,7 @@ def test_constraint_data_hmm():
 
 
 def test_network_flow_V_lookups():
-    repn = ConstrainedGraphicalModel(hex_.create_hmm1()).representation(
+    repn = ConstrainedGraphicalModel(hex_.sticky_hmm()).representation(
         "pyomo_network_flow"
     )
     M, _ = repn.create_model(observed=["o0", "o1"])
@@ -256,7 +256,7 @@ def test_var_wrapper_is_one_class():
 
 
 def test_network_flow_V_bad_arity_raises():
-    repn = ConstrainedGraphicalModel(hex_.create_hmm1()).representation(
+    repn = ConstrainedGraphicalModel(hex_.sticky_hmm()).representation(
         "pyomo_network_flow"
     )
     M, _ = repn.create_model(observed=["o0", "o1"])
@@ -267,7 +267,7 @@ def test_network_flow_V_bad_arity_raises():
 
 
 def test_network_flow_V_missing_key_raises():
-    repn = ConstrainedGraphicalModel(hex_.create_hmm1()).representation(
+    repn = ConstrainedGraphicalModel(hex_.sticky_hmm()).representation(
         "pyomo_network_flow"
     )
     M, _ = repn.create_model(observed=["o0", "o1"])
@@ -310,7 +310,7 @@ def _create_pyomo_model(cmodel, kind):
 @pytest.mark.parametrize("kind", ["pyomo", "pyomo_network_flow"])
 def test_pyomo_constraints_cannot_reuse_a_name(kind):
     cmodel = ConstrainedGraphicalModel(
-        hex_.create_hmm1(),
+        hex_.sticky_hmm(),
         constraints=[_count_constraint("cnt", "h0"), _count_constraint("cnt", "h1")],
     )
     with pytest.raises(InvalidInputError, match=r"'at_least_one_h1' replaced .*'cnt'"):
@@ -322,7 +322,7 @@ def test_pyomo_constraints_cannot_reuse_a_name(kind):
 )
 def test_pyomo_constraints_cannot_replace_conin_components(kind, name):
     cmodel = ConstrainedGraphicalModel(
-        hex_.create_hmm1(), constraints=[_count_constraint(name, "h1")]
+        hex_.sticky_hmm(), constraints=[_count_constraint(name, "h1")]
     )
     with pytest.raises(
         InvalidInputError, match=rf"replaced the components \['{name}'\]"
@@ -341,7 +341,7 @@ def test_pyomo_constraint_cannot_take_the_smoek_block_name():
     # The pyomo constraint comes first, so it is applied before the smoek block
     # is added.
     cmodel = ConstrainedGraphicalModel(
-        hex_.create_hmm1(),
+        hex_.sticky_hmm(),
         constraints=[_count_constraint("smoek_constraints", "h1"), some_h0],
     )
     with pytest.raises(

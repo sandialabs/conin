@@ -28,22 +28,22 @@ mip_solver = mip_solver[0] if mip_solver else None
 
 @pytest.fixture
 def hmm():
-    return tc.create_hmm1()
+    return tc.sticky_hmm()
 
 
 @pytest.fixture
 def chmm1_pyomo():
-    return tc.create_chmm1_pyomo()
+    return tc.sticky_h0_count_hmm(family="pyomo")
 
 
 @pytest.fixture
 def chmm1_pyomo_aos():
-    return tc.create_chmm1_pyomo_aos()
+    return tc.ranked_h0_cap_hmm(family="pyomo")
 
 
 @pytest.fixture
 def chmm2_pyomo_aos():
-    return tc.create_chmm2_pyomo_aos()
+    return tc.ranked_three_state_h1_cap_hmm(family="pyomo")
 
 
 @pytest.fixture
@@ -459,7 +459,7 @@ class Test_Inference_ip:
 
     @pytest.mark.skipif(not mip_solver, reason="No mip solver installed")
     def test_ip_deterministic_hmm(self):
-        hmm = tc.create_chmm1_pyomo()
+        hmm = tc.sticky_h0_count_hmm(family="pyomo")
 
         observed = ["o0"] + ["o1"] * 14
         hidden = (

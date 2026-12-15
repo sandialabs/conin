@@ -31,14 +31,14 @@ skipif_toulbar2_not_available = pytest.mark.skipif(
 )
 
 _CLASSES = {
-    "mn": (ConstrainedGraphicalModel, lambda: mex.ABC().pgm, {}),
-    "bn": (ConstrainedGraphicalModel, lambda: bex.cancer1_BN().pgm, {}),
+    "mn": (ConstrainedGraphicalModel, lambda: mex.abc_mn(), {}),
+    "bn": (ConstrainedGraphicalModel, lambda: bex.cancer_bn(), {}),
     "dbn": (
         ConstrainedGraphicalModel,
-        lambda: dex.weather().pgm,
+        lambda: dex.weather_dbn(),
         dict(start=0, stop=2),
     ),
-    "hmm": (ConstrainedGraphicalModel, hex_.create_hmm1, dict(stop=1)),
+    "hmm": (ConstrainedGraphicalModel, hex_.sticky_hmm, dict(stop=1)),
 }
 
 # The fields each representation adds (what the functions saw before, when
@@ -99,7 +99,7 @@ def test_without_application_data_the_fields_are_unchanged(kind):
     if kind == "toulbar2" and not pytoulbar2_available:
         pytest.skip("pytoulbar2 not installed")
     seen = []
-    cmodel = ConstrainedGraphicalModel(mex.ABC().pgm, _recorder(kind, seen))
+    cmodel = ConstrainedGraphicalModel(mex.abc_mn(), _recorder(kind, seen))
     cmodel.representation(kind).create_model(evidence={"B": 0})
     assert seen == [munch.Munch(variables=None, evidence={"B": 0})]
 
@@ -107,7 +107,7 @@ def test_without_application_data_the_fields_are_unchanged(kind):
 def test_a_representation_field_replaces_an_application_field():
     seen = []
     cmodel = ConstrainedGraphicalModel(
-        dex.weather().pgm,
+        dex.weather_dbn(),
         _recorder("pyomo", seen),
         data=munch.Munch(T="user", other=1),
     )
@@ -121,7 +121,7 @@ def test_attribute_style_application_data():
 
     seen = []
     cmodel = ConstrainedGraphicalModel(
-        hex_.create_hmm1(), _recorder("pyomo", seen), data=AppData()
+        hex_.sticky_hmm(), _recorder("pyomo", seen), data=AppData()
     )
     cmodel.representation("pyomo", stop=1).create_model()
     assert seen[0].k == 3 and seen[0].T == [0, 1]
@@ -148,7 +148,7 @@ def test_factor_representation_passes_the_application_data():
         name="at_most_k",
     )
     cmodel = ConstrainedGraphicalModel(
-        hex_.create_hmm1(), constraint, data=munch.Munch(k=1)
+        hex_.sticky_hmm(), constraint, data=munch.Munch(k=1)
     )
     cmodel.representation("variable_elimination", start=0, stop=2)
     assert seen and all(d.k == 1 and d.T == [0, 1, 2] for d in seen)
@@ -162,7 +162,7 @@ def test_variable_elimination_uses_the_application_data():
         name="at_most_k",
     )
     cmodel = ConstrainedGraphicalModel(
-        hex_.create_hmm1(), constraint, data=munch.Munch(k=1)
+        hex_.sticky_hmm(), constraint, data=munch.Munch(k=1)
     )
     results = map_query(cmodel, method="variable_elimination", evidence=["o0"] * 4)
     assert results.solution.states.count("h0") <= 1
@@ -171,7 +171,7 @@ def test_variable_elimination_uses_the_application_data():
 def test_oracle_predicates_see_the_application_data():
     constraint = OracleConstraint(func=_count_h0_at_most("k"))
     cmodel = ConstrainedGraphicalModel(
-        hex_.create_hmm1(), constraint, data=munch.Munch(k=2)
+        hex_.sticky_hmm(), constraint, data=munch.Munch(k=2)
     )
     observed = ["o0"] * 6
     results = a_star(observed=observed, hmm=cmodel)
@@ -187,7 +187,7 @@ def test_is_feasible_passes_the_application_data():
     def at_most_k(states, data):
         return sum(v for v in states.values()) <= data.k
 
-    mn = mex.ABC().pgm
+    mn = mex.abc_mn()
     constraint = FactorOracleConstraint(func=at_most_k, nodes=["A", "B"], name="c")
     cmodel = ConstrainedGraphicalModel(mn, constraint, data=munch.Munch(k=1))
     assert is_feasible(cmodel, {"A": 1, "B": 0, "C": 2})
@@ -201,7 +201,7 @@ def test_is_feasible_dbn_sets_T_on_a_copy_of_the_application_data():
         seen.append(data)
         return True
 
-    dbn = dex.simple1_DDBN().pgm
+    dbn = dex.simple1_dbn()
     constraint = FactorOracleConstraint(func=func, nodes=[("A", 0)], name="c")
     cmodel = ConstrainedGraphicalModel(dbn, constraint, data=munch.Munch(k=1))
     is_feasible(cmodel, {("A", 0): 0, ("A", 1): 0, ("B", 0): 0, ("B", 1): 0})
@@ -216,7 +216,7 @@ def test_integer_program_solves_with_the_application_data():
         M.c = pyo.Constraint(expr=sum(M.V(("H", t), "h0") for t in D.T) <= D.k)
 
     cmodel = ConstrainedGraphicalModel(
-        hex_.create_hmm1(), at_most_k_zeros, data=munch.Munch(k=2)
+        hex_.sticky_hmm(), at_most_k_zeros, data=munch.Munch(k=2)
     )
     results = map_query(
         cmodel,
@@ -237,10 +237,10 @@ def test_integer_program_solves_with_the_application_data():
 @pytest.mark.parametrize(
     "make,kwds,variables",
     [
-        (lambda: mex.ABC().pgm, {}, ["A"]),
-        (lambda: bex.cancer1_BN().pgm, {}, ["Cancer"]),
-        (lambda: dex.simple1_DDBN().pgm, dict(stop=1), [("A", 0)]),
-        (hex_.create_hmm1, dict(evidence=["o0", "o1"]), [("H", 0)]),
+        (lambda: mex.abc_mn(), {}, ["A"]),
+        (lambda: bex.cancer_bn(), {}, ["Cancer"]),
+        (lambda: dex.simple1_dbn(), dict(stop=1), [("A", 0)]),
+        (hex_.sticky_hmm, dict(evidence=["o0", "o1"]), [("H", 0)]),
     ],
     ids=["mn", "bn", "dbn", "hmm"],
 )
@@ -254,10 +254,10 @@ def test_toulbar2_partial_variables_raise_not_implemented_error(make, kwds, vari
 @pytest.mark.parametrize(
     "make,kwds,variables",
     [
-        (lambda: mex.ABC().pgm, {}, ["A"]),
-        (lambda: bex.cancer1_BN().pgm, {}, ["Cancer"]),
-        (lambda: dex.simple1_DDBN().pgm, dict(stop=1), [("A", 0)]),
-        (hex_.create_hmm1, dict(evidence=["o0", "o1"]), [("H", 0)]),
+        (lambda: mex.abc_mn(), {}, ["A"]),
+        (lambda: bex.cancer_bn(), {}, ["Cancer"]),
+        (lambda: dex.simple1_dbn(), dict(stop=1), [("A", 0)]),
+        (hex_.sticky_hmm, dict(evidence=["o0", "o1"]), [("H", 0)]),
     ],
     ids=["mn", "bn", "dbn", "hmm"],
 )
@@ -275,7 +275,7 @@ def test_partial_variables_raise_the_same_error_on_both_backends(make, kwds, var
 
 @skipif_toulbar2_not_available
 def test_toulbar2_all_variables_is_a_full_query():
-    bn = bex.cancer1_BN().pgm
+    bn = bex.cancer_bn()
     full = map_query(bn, method="toulbar2")
     named = map_query(bn, method="toulbar2", variables=list(bn.nodes))
     assert named.solution.states == full.solution.states
@@ -310,7 +310,7 @@ def test_hmm_solution_with_evidence_raises_type_error(method, kwds):
         "solution_with_evidence$",
     ):
         map_query(
-            hex_.create_hmm1(),
+            hex_.sticky_hmm(),
             method=method,
             evidence=["o0", "o1"],
             solution_with_evidence=True,
@@ -322,8 +322,8 @@ def test_hmm_solution_with_evidence_raises_type_error(method, kwds):
 @pytest.mark.parametrize(
     "make,kwds",
     [
-        (lambda: dex.simple1_DDBN().pgm, {}),
-        (hex_.create_hmm1, dict(evidence=["o0", "o1"])),
+        (lambda: dex.simple1_dbn(), {}),
+        (hex_.sticky_hmm, dict(evidence=["o0", "o1"])),
     ],
     ids=["dbn", "hmm"],
 )

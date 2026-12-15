@@ -76,10 +76,10 @@ def test_tuple_var_index_map():
 
 
 def test_skeleton_mn_of_bn_has_one_factor_per_cpd():
-    from conin.examples.bayesian_network import cancer1_BN
+    from conin.examples.bayesian_network import cancer_bn
     from conin.representations.pyomo.factor_repn import skeleton_mn_of_bn
 
-    bn = cancer1_BN().pgm
+    bn = cancer_bn()
     mn = skeleton_mn_of_bn(bn)
     assert mn.states == bn.states
     assert len(mn.factors) == len(bn.cpds)
@@ -91,7 +91,7 @@ def test_skeleton_mn_of_bn_has_one_factor_per_cpd():
 def test_factor_representation_of_mn_matches_the_extracted_one():
     from conin.representations.pyomo.factor_repn import factor_representation_of_mn
 
-    pgm = examples.ABC().pgm
+    pgm = examples.abc_mn()
     S, J, v, w, var_index_map = factor_representation_of_mn(pgm)
     assert var_index_map is None
     assert (S, J, v, w) == extract_factor_representation(pgm)
@@ -137,7 +137,7 @@ def test_factors_over_the_same_nodes_keep_their_rows():
 
 def test_example6_factor_representation():
     """
-    The factor representation of example6 (Obbens, p.18).
+    The factor representation of two_nodes_mn (Obbens, p.18).
 
     Non-uniform weights are applied to the A_B factors to remove a degeneracy
     w.r.t. the value of variable A.
@@ -172,7 +172,7 @@ def test_example6_factor_representation():
         ("A_B", 3): -log(6),
     }
 
-    pgm = examples.example6().pgm
+    pgm = examples.two_nodes_mn()
     S_, J_, v_, w_ = extract_factor_representation(pgm)
     assert S == S_
     assert J == J_
@@ -183,7 +183,7 @@ def test_example6_factor_representation():
 def test_ABC_factor_representation():
     """
     Three variables with pair-wise interactions of equal weights: the factor
-    representation of the ABC example.
+    representation of the abc_mn example.
     """
     S = {
         "A": [State(0), State(1), State(2)],
@@ -305,7 +305,7 @@ def test_ABC_factor_representation():
         ("A_C", 8): -log(9),
     }
 
-    pgm = examples.ABC().pgm
+    pgm = examples.abc_mn()
     S_, J_, v_, w_ = extract_factor_representation(pgm)
     assert S == S_
     assert J == J_
@@ -315,7 +315,7 @@ def test_ABC_factor_representation():
 
 def test_ABC_constrained_factor_representation():
     """
-    The factor representation of the model of the constrained ABC example
+    The factor representation of the model of the constrained abc_mn example
     (the constraint is not part of it).
     """
     S = {
@@ -438,7 +438,7 @@ def test_ABC_constrained_factor_representation():
         ("A_C", 8): -log(9),
     }
 
-    cpgm = examples.ABC_constrained_pyomo().pgm
+    cpgm = examples.abc_all_different_mn(family="pyomo")
     S_, J_, v_, w_ = extract_factor_representation(cpgm.model)
     assert S == S_
     assert J == J_

@@ -1,6 +1,7 @@
 import pytest
 import pyomo.opt
 
+from conin.examples.tests.expected import expected_states
 from conin.util import try_import
 
 from conin.examples import bayesian_network as examples
@@ -15,7 +16,7 @@ mip_solver = mip_solver[0] if mip_solver else None
 
 # ===============================================================================
 #
-# MIP tests for holmes example
+# MIP tests for holmes_bn example
 #
 # ===============================================================================
 
@@ -24,13 +25,13 @@ mip_solver = mip_solver[0] if mip_solver else None
 
 @pytest.mark.skipif(not mip_solver, reason="No mip solver installed")
 def test_holmes0_pyomo():
-    example = examples.holmes()
+    example = examples.holmes_bn()
     variables = None
     evidence = None
-    q = example.solutions[0].states
+    q = expected_states("holmes_bn")
 
     results = map_query(
-        example.pgm,
+        example,
         method="integer_program",
         variables=variables,
         evidence=evidence,
@@ -41,24 +42,24 @@ def test_holmes0_pyomo():
 
 # ===============================================================================
 #
-# toulbar2 tests for holmes example
+# toulbar2 tests for holmes_bn example
 #
 # ===============================================================================
 
 
 @pytest.mark.skipif(not pytoulbar2_available, reason="pytoulbar2 not installed")
 def test_holmes0_toulbar2():
-    example = examples.holmes()
+    example = examples.holmes_bn()
     variables = None
     evidence = None
 
     results = map_query(
-        example.pgm,
+        example,
         method="toulbar2",
         variables=variables,
         evidence=evidence,
     )
-    assert results.solution.states == example.solutions[0].states
+    assert results.solution.states == expected_states("holmes_bn")
 
 
 # ===============================================================================
@@ -80,7 +81,7 @@ def test_holmes0_toulbar2():
 )
 def test_holmes_variable_elimination(variables, evidence, expected):
     results = map_query(
-        examples.holmes().pgm,
+        examples.holmes_bn(),
         method="variable_elimination",
         variables=variables,
         evidence=evidence,

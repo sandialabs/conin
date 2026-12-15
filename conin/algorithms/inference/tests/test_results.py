@@ -95,7 +95,7 @@ HMM_METHODS = [
 def test_hmm_results_have_the_same_shape_and_score(
     method, options, objective, dict_evidence
 ):
-    hmm = hex_.create_hmm1()
+    hmm = hex_.sticky_hmm()
     evidence = dict(enumerate(OBSERVED)) if dict_evidence else OBSERVED
     results = map_query(hmm, method=method, evidence=evidence, **options)
     # (The network-flow integer program adds "variables" only with
@@ -122,7 +122,7 @@ def test_hmm_integer_program_score_is_not_its_objective():
     # The integer program's objective normalises each factor of the unrolled
     # DBN, so it is not log P(hidden, observed).
     results = map_query(
-        hex_.create_hmm1(),
+        hex_.sticky_hmm(),
         method="integer_program",
         evidence=OBSERVED,
         solver=default_mip_solver,
@@ -142,7 +142,7 @@ def test_hmm_integer_program_score_is_not_its_objective():
 )
 def test_hmm_score_covers_start_stop(method, options):
     # The solution covers start..stop; it is scored over 0..stop.
-    hmm = hex_.create_hmm1()
+    hmm = hex_.sticky_hmm()
     results = map_query(hmm, method=method, evidence=OBSERVED, stop=2, **options)
     assert results.solution.states == ["h0"] * 3
     assert results.solution.log_potential == pytest.approx(
@@ -154,13 +154,17 @@ def test_constrained_hmm_score_is_not_renormalised():
     # Recursive and oracle A* on equivalent constraints: the same path and
     # the same unconstrained score log P(hidden, observed).
     observed = ["o0"] * 15
-    rec = map_query(hex_.create_chmm1_recursive(), method="a_star", evidence=observed)
-    ora = map_query(hex_.create_chmm1_oracle(), method="a_star", evidence=observed)
+    rec = map_query(
+        hex_.sticky_h0_count_hmm(family="recursive"), method="a_star", evidence=observed
+    )
+    ora = map_query(
+        hex_.sticky_h0_count_hmm(family="oracle"), method="a_star", evidence=observed
+    )
     _check_shape(rec)
     _check_shape(ora)
     path = ["h1"] * 3 + ["h0"] * 12
     assert rec.solution.states == ora.solution.states == path
-    hmm = hex_.create_hmm1()
+    hmm = hex_.sticky_hmm()
     assert rec.solution.log_potential == pytest.approx(
         log_potential(hmm, path, observed=observed)
     )
@@ -170,7 +174,7 @@ def test_constrained_hmm_score_is_not_renormalised():
 @needs_mip
 def test_constrained_hmm_integer_program_and_network_flow_agree():
     observed = ["o0"] * 15
-    cmodel = hex_.create_chmm1_pyomo()
+    cmodel = hex_.sticky_h0_count_hmm(family="pyomo")
     ip = map_query(
         cmodel, method="integer_program", evidence=observed, solver=default_mip_solver
     )
@@ -190,12 +194,12 @@ def test_constrained_hmm_integer_program_and_network_flow_agree():
 
 def test_a_star_k_best_scores_are_sorted():
     results = map_query(
-        hex_.create_hmm1(), method="a_star", evidence=OBSERVED, num_solutions=4
+        hex_.sticky_hmm(), method="a_star", evidence=OBSERVED, num_solutions=4
     )
     _check_shape(results)
     scores = [s.log_potential for s in results.solutions]
     assert scores == sorted(scores, reverse=True)
-    hmm = hex_.create_hmm1()
+    hmm = hex_.sticky_hmm()
     for s in results.solutions:
         assert s.log_potential == pytest.approx(
             log_probability(hmm, s.states, observed=OBSERVED)
@@ -204,7 +208,9 @@ def test_a_star_k_best_scores_are_sorted():
 
 def test_no_solution_has_the_same_keys():
     results = map_query(
-        hex_.create_chmm1_recursive(), method="a_star", evidence=["o0"] * 5
+        hex_.sticky_h0_count_hmm(family="recursive"),
+        method="a_star",
+        evidence=["o0"] * 5,
     )
     assert set(results) == RESULT_KEYS
     assert results.solution is None and results.solutions == []
@@ -373,7 +379,7 @@ def test_hmm_with_possible_observations_is_unchanged(method, options):
 def _abc_constrained(constraint):
     from conin.constrained_models import ConstrainedGraphicalModel
 
-    return ConstrainedGraphicalModel(mex.ABC().pgm, constraint)
+    return ConstrainedGraphicalModel(mex.abc_mn(), constraint)
 
 
 def _static_no_solution_cases():
@@ -517,7 +523,7 @@ def test_is_infeasible_raises_for_other_solver_failures():
 
 
 def test_hmm_functions_have_the_same_shape():
-    hmm = hex_.create_hmm1()
+    hmm = hex_.sticky_hmm()
     expected = log_probability(hmm, ["h0"] * 5, observed=OBSERVED)
     for results in [
         viterbi(observed=OBSERVED, hmm=hmm),
@@ -531,12 +537,14 @@ def test_hmm_functions_have_the_same_shape():
 
 @needs_mip
 def test_network_flow_functions_have_the_same_shape():
-    hmm = hex_.create_hmm1()
+    hmm = hex_.sticky_hmm()
     expected = log_probability(hmm, ["h0"] * 5, observed=OBSERVED)
     lp = lp_inference(hmm=hmm, observed=OBSERVED, solver=default_mip_solver)
     _check_shape(lp)
     ip = ip_inference(
-        hmm=hex_.create_chmm1_pyomo(), observed=["o0"] * 15, solver=default_mip_solver
+        hmm=hex_.sticky_h0_count_hmm(family="pyomo"),
+        observed=["o0"] * 15,
+        solver=default_mip_solver,
     )
     _check_shape(ip, ("variables",))
     assert lp.solution.log_potential == pytest.approx(expected)
@@ -551,11 +559,11 @@ def test_network_flow_functions_have_the_same_shape():
 
 def _static_cases():
     return {
-        "mn": (mex.ABC().pgm, {}),
-        "mn_evidence": (mex.ABC().pgm, dict(evidence={"A": 0})),
-        "bn": (bex.cancer1_BN().pgm, {}),
-        "bn_evidence": (bex.cancer1_BN().pgm, dict(evidence={"Cancer": 1})),
-        "dbn": (dex.simple1_DDBN().pgm, dict(stop=2)),
+        "mn": (mex.abc_mn(), {}),
+        "mn_evidence": (mex.abc_mn(), dict(evidence={"A": 0})),
+        "bn": (bex.cancer_bn(), {}),
+        "bn_evidence": (bex.cancer_bn(), dict(evidence={"Cancer": 1})),
+        "dbn": (dex.simple1_dbn(), dict(stop=2)),
     }
 
 
@@ -604,12 +612,12 @@ def test_constrained_static_score_is_not_renormalised(method, options):
     # (feasible) MAP assignment, the same as log_potential of the
     # constrained model (which is -inf only for an infeasible assignment).
     if method == "variable_elimination":
-        example = bex.cancer1_BN_constrained_oracle()
+        example = bex.cancer_dyspnoea_xray_differ_bn(family="factor_oracle")
     elif method == "toulbar2":
-        example = bex.cancer1_BN_constrained_toulbar2()
+        example = bex.cancer_dyspnoea_xray_differ_bn(family="toulbar2")
     else:
-        example = bex.cancer1_BN_constrained_pyomo()
-    cmodel = example.pgm
+        example = bex.cancer_dyspnoea_xray_differ_bn(family="pyomo")
+    cmodel = example
     results = map_query(cmodel, method=method, **options)
     states = results.solution.states
     assert results.solution.log_potential == pytest.approx(
@@ -618,7 +626,7 @@ def test_constrained_static_score_is_not_renormalised(method, options):
 
 
 def test_partial_map_query_has_no_log_potential():
-    pgm = bex.cancer1_BN().pgm
+    pgm = bex.cancer_bn()
     results = map_query(pgm, method="variable_elimination", variables=["Cancer"])
     _check_shape(results)
     assert set(results.solution.states) == {"Cancer"}
@@ -630,7 +638,7 @@ def test_toulbar2_without_pytoulbar2_raises_import_error(monkeypatch):
 
     monkeypatch.setattr(mod, "pytoulbar2_available", False)
     with pytest.raises(ImportError, match="needs pytoulbar2"):
-        map_query(mex.ABC().pgm, method="toulbar2")
+        map_query(mex.abc_mn(), method="toulbar2")
 
 
 # ---------------------------------------------------------------------
@@ -652,7 +660,7 @@ def test_map_results_and_map_solution():
 
 
 def test_score_solutions_restricts_to_the_nodes_and_adds_the_evidence():
-    pgm = mex.ABC().pgm
+    pgm = mex.abc_mn()
     results = map_results(
         [map_solution({"B": 2, "C": 1}), map_solution({"B": 2})], solvetime=0.0
     )
@@ -687,7 +695,7 @@ def test_scoring_drops_solutions_of_probability_zero():
 
 def test_score_hmm_solutions_sparse_observations():
     # A {time: label} dict: an unobserved time contributes its transition only.
-    hmm = hex_.create_hmm1()
+    hmm = hex_.sticky_hmm()
     hidden = ["h0", "h1", "h1"]
     sparse = map_results([map_solution(hidden)], solvetime=0.0)
     score_hmm_solutions(sparse, hmm, {0: "o0", 2: "o1"})

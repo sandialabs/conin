@@ -11,7 +11,7 @@ See :doc:`backends` for backend-specific installation and solver requirements.
 Markov network inference
 ------------------------
 
-The ``ABC`` example from ``conin.examples.markov_network`` is a compact
+The ``abc_mn`` example from ``conin.examples.markov_network`` is a compact
 Markov network with three variables and pairwise interactions.
 
 .. testcode::
@@ -19,10 +19,9 @@ Markov network with three variables and pairwise interactions.
 
    from conin.config import default_mip_solver
    from conin import map_query
-   from conin.examples.markov_network import ABC
+   from conin.examples.markov_network import abc_mn
 
-   example = ABC()
-   pgm = example.pgm
+   pgm = abc_mn()
 
    cfn_results = map_query(pgm, method="toulbar2")
    ip_results = map_query(pgm, method="integer_program", solver=default_mip_solver)
@@ -44,7 +43,7 @@ Toulbar2 backend, ``integer_program`` creates a Pyomo optimization model, and
 Hidden Markov model inference
 -----------------------------
 
-The ``create_hmm1`` example from ``conin.examples.hidden_markov_model`` is
+The ``sticky_hmm`` example from ``conin.examples.hidden_markov_model`` is
 small enough to use throughout the documentation.
 
 Viterbi and A* inference
@@ -54,9 +53,9 @@ Viterbi and A* inference
 
    from conin.config import default_mip_solver
    from conin import map_query
-   from conin.examples.hidden_markov_model import create_hmm1
+   from conin.examples.hidden_markov_model import sticky_hmm
 
-   hmm = create_hmm1()
+   hmm = sticky_hmm()
    observed = ["o0", "o0", "o1", "o0", "o0"]
 
    a_star_results = map_query(hmm, method="a_star", evidence=observed)
@@ -144,9 +143,9 @@ input model type and selected ``method`` determine the backend dispatch.
 
    from conin.config import default_mip_solver
    from conin import map_query
-   from conin.examples.hidden_markov_model import create_hmm1
+   from conin.examples.hidden_markov_model import sticky_hmm
 
-   hmm = create_hmm1()
+   hmm = sticky_hmm()
    observed = ["o0", "o0", "o1", "o0", "o0"]
 
    cfn_results = map_query(hmm, method="toulbar2", evidence=observed)
@@ -176,9 +175,9 @@ Bayesian network and then unrolls it into a static Bayesian network.
 
    from conin.config import default_mip_solver
    from conin import map_query
-   from conin.examples.hidden_markov_model import create_hmm1
+   from conin.examples.hidden_markov_model import sticky_hmm
 
-   hmm = create_hmm1()
+   hmm = sticky_hmm()
    observed = ["o0", "o0", "o1", "o0", "o0"]
 
    results = map_query(hmm, method="variable_elimination", evidence=observed)
@@ -194,10 +193,10 @@ Constrained HMM inference
 The constrained examples from
 ``conin.examples.hidden_markov_model`` can be used with the same ``map_query``
 entry point.
-For example, the Pyomo-constrained model ``create_chmm1_pyomo()`` works with
+For example, the Pyomo-constrained model ``sticky_h0_count_hmm(family="pyomo")`` works with
 ``method="integer_program"``, the Toulbar2-constrained model
-``create_chmm1_toulbar2()`` works with ``method="toulbar2"``, and the oracle and
-recursive models ``create_chmm1_oracle()`` and ``create_chmm1_recursive()``
+``sticky_h0_count_hmm(family="toulbar2")`` works with ``method="toulbar2"``, and the oracle and
+recursive models ``sticky_h0_count_hmm(family="oracle")`` and ``sticky_h0_count_hmm(family="recursive")``
 work with ``method="a_star"``. HMMs with MVR constraints work with
 ``method="mvr_viterbi"`` (requires torch).
 
@@ -207,13 +206,13 @@ work with ``method="a_star"``. HMMs with MVR constraints work with
    from conin.config import default_mip_solver
    from conin import map_query
    from conin.examples.hidden_markov_model import (
-       create_chmm1_pyomo,
-       create_chmm1_toulbar2,
+       sticky_h0_count_hmm,
+       sticky_h0_count_hmm,
    )
 
    observed = ["o0"] * 15
 
-   pyomo_hmm = create_chmm1_pyomo()
+   pyomo_hmm = sticky_h0_count_hmm(family="pyomo")
    pyomo_results = map_query(
        pyomo_hmm,
        method="integer_program",
@@ -221,7 +220,7 @@ work with ``method="a_star"``. HMMs with MVR constraints work with
        solver=default_mip_solver,
    )
 
-   toulbar2_hmm = create_chmm1_toulbar2()
+   toulbar2_hmm = sticky_h0_count_hmm(family="toulbar2")
    toulbar2_results = map_query(
        toulbar2_hmm,
        method="toulbar2",

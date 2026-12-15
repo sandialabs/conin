@@ -9,6 +9,7 @@ options it gets and then stops the solve.  Both or_topas paths go through
 stub replaces or_topas in its module.
 """
 
+import functools
 import importlib
 import types
 
@@ -52,7 +53,7 @@ def _stub_aos(calls):
 
 def _solve_mn(solver_options, tee=False):
     model = (
-        ConstrainedGraphicalModel(mex.ABC().pgm).representation("pyomo").create_model()
+        ConstrainedGraphicalModel(mex.abc_mn()).representation("pyomo").create_model()
     )
     solve_pyomo_map_query_model(
         model, solver="or_topas", solver_options=solver_options, tee=tee
@@ -60,7 +61,7 @@ def _solve_mn(solver_options, tee=False):
 
 
 def _solve_network_flow(solver_options, tee=False):
-    chmm = hex_.create_chmm1_pyomo()
+    chmm = hex_.sticky_h0_count_hmm(family="pyomo")
     ip_inference(
         hmm=chmm,
         observed=["o0"] * 5,
@@ -129,7 +130,10 @@ def test_or_topas_gets_tee(monkeypatch, solve, topas_method, tee):
 )
 @pytest.mark.parametrize(
     "infer,make",
-    [(lp_inference, hex_.create_hmm1), (ip_inference, hex_.create_chmm1_pyomo)],
+    [
+        (lp_inference, hex_.sticky_hmm),
+        (ip_inference, functools.partial(hex_.sticky_h0_count_hmm, family="pyomo")),
+    ],
     ids=["lp_inference", "ip_inference"],
 )
 def test_network_flow_solver_options_reach_the_solver(monkeypatch, infer, make):

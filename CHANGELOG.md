@@ -53,6 +53,11 @@ Highlights
   each with keyword arguments and rng=. The sizes (num_nodes, num_states,
   num_factors) are required; max_vars and max_parents default to None (no
   bound).
+- The conin.examples builders return the model (no Munch, no solutions),
+  have the model type in their name, and build each constrained example in
+  one builder that takes family= (conin.examples.families(builder) lists
+  them). The "oracle" examples of MNs, BNs and DBNs are family
+  "factor_oracle", as they always were.
 - pgmax, pomegranate and pyagrum support is removed.
 - CONIN has type hints, and a py.typed marker, so type checkers and editors
   see its signatures; CI checks them with mypy. TimeExpression is an
@@ -81,8 +86,20 @@ Migration table (old -> new)
                                        dynamic_bayesian_network,
                                        hidden_markov_model}
   *_conin examples (e.g. ABC_conin, wide_BN_constrained1_conin_pyomo)
-                                    -> no _conin (ABC,
-                                       wide_BN_constrained1_pyomo)
+                                    -> see the next entry
+  example builders returning Munch(pgm=..., solutions=[...])
+                                    -> builders returning the model, named
+                                       <example>_<mn|bn|dbn|hmm>; the
+                                       constrained ones take family=
+                                       (e.g. ABC -> abc_mn(),
+                                       ABC_constrained_pyomo ->
+                                       abc_all_different_mn(family="pyomo"),
+                                       create_hmm1 -> sticky_hmm(),
+                                       create_chmm1_oracle ->
+                                       sticky_h0_count_hmm(family="oracle")).
+                                       The MAP solutions are in the
+                                       builders' docstrings; the full list
+                                       of names is in doc/sphinx/examples.rst
   ExpressionVariable (DBN time index)
                                     -> conin.graphical_models.TimeIndex
   ConstraintFunctor                 -> conin.constraints.Constraint

@@ -1,6 +1,7 @@
 import pyomo.opt
 import pytest
 
+from conin.examples.tests.expected import expected_states
 from conin.util import try_import
 
 from conin.examples import dynamic_bayesian_network as examples
@@ -34,9 +35,9 @@ skipif_toulbar2_not_available = pytest.mark.skipif(
 
 @skipif_no_mip_solver
 def test_simple0_DDBN_mip():
-    example = examples.simple0_DDBN()
-    results = map_query(example.pgm, method="integer_program", solver=mip_solver)
-    assert results.solution.states == example.solutions[0].states
+    example = examples.simple0_dbn()
+    results = map_query(example, method="integer_program", solver=mip_solver)
+    assert results.solution.states == expected_states("simple0_dbn")
 
 
 #
@@ -46,14 +47,14 @@ def test_simple0_DDBN_mip():
 
 @skipif_no_mip_solver
 def test_simple1_DDBN_mip():
-    example = examples.simple1_DDBN()
-    results = map_query(example.pgm, method="integer_program", solver=mip_solver)
-    assert results.solution.states == example.solutions[0].states
+    example = examples.simple1_dbn()
+    results = map_query(example, method="integer_program", solver=mip_solver)
+    assert results.solution.states == expected_states("simple1_dbn")
 
 
 @skipif_no_mip_solver
 def test2_simple1_DDBN_mip():
-    example = examples.simple1_DDBN()
+    example = examples.simple1_dbn()
     q = {
         ("A", 1): 0,
         ("B", 0): 0,
@@ -61,16 +62,16 @@ def test2_simple1_DDBN_mip():
     }
 
     results = map_query(
-        example.pgm, method="integer_program", solver=mip_solver, evidence={("A", 0): 1}
+        example, method="integer_program", solver=mip_solver, evidence={("A", 0): 1}
     )
     assert q == results.solution.states
 
 
 @skipif_no_mip_solver
 def test_simple1_DDBN_constrained_pyomo():
-    example = examples.simple1_DDBN_constrained_pyomo()
-    results = map_query(example.pgm, method="integer_program", solver=mip_solver)
-    assert results.solution.states == example.solutions[0].states
+    example = examples.simple1_steady_dbn(family="pyomo")
+    results = map_query(example, method="integer_program", solver=mip_solver)
+    assert results.solution.states == expected_states("simple1_steady_dbn")
 
 
 # ===============================================================================
@@ -86,9 +87,9 @@ def test_simple1_DDBN_constrained_pyomo():
 
 @skipif_toulbar2_not_available
 def test_simple0_DDBN_toulbar2():
-    example = examples.simple0_DDBN()
-    results = map_query(example.pgm, method="toulbar2")
-    assert results.solution.states == example.solutions[0].states
+    example = examples.simple0_dbn()
+    results = map_query(example, method="toulbar2")
+    assert results.solution.states == expected_states("simple0_dbn")
 
 
 #
@@ -98,29 +99,29 @@ def test_simple0_DDBN_toulbar2():
 
 @skipif_toulbar2_not_available
 def test_simple1_toulbar2():
-    example = examples.simple1_DDBN()
-    results = map_query(example.pgm, method="toulbar2")
-    assert results.solution.states == example.solutions[0].states
+    example = examples.simple1_dbn()
+    results = map_query(example, method="toulbar2")
+    assert results.solution.states == expected_states("simple1_dbn")
 
 
 @skipif_toulbar2_not_available
 def test2_simple1_DDBN_toulbar2():
-    example = examples.simple1_DDBN()
+    example = examples.simple1_dbn()
     q = {
         ("A", 1): 0,
         ("B", 0): 0,
         ("B", 1): 1,
     }
 
-    results = map_query(example.pgm, method="toulbar2", evidence={("A", 0): 1})
+    results = map_query(example, method="toulbar2", evidence={("A", 0): 1})
     assert q == results.solution.states
 
 
 @skipif_toulbar2_not_available
 def test_simple1_DDBN_constrained_toulbar2():
-    example = examples.simple1_DDBN_constrained_toulbar2()
-    results = map_query(example.pgm, method="toulbar2")
-    assert results.solution.states == example.solutions[0].states
+    example = examples.simple1_steady_dbn(family="toulbar2")
+    results = map_query(example, method="toulbar2")
+    assert results.solution.states == expected_states("simple1_steady_dbn")
 
 
 #

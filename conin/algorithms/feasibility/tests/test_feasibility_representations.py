@@ -30,7 +30,7 @@ needs_smoek = pytest.mark.skipif(not smoek_available, reason="smoek not installe
 
 
 def test_oracle_agrees_with_is_feasible_on_external_labels():
-    cmodel = tc.create_chmm1_oracle()
+    cmodel = tc.sticky_h0_count_hmm(family="oracle")
     repn = cmodel.representation("oracle")
     h2e = cmodel.model.hidden_states
     for seq in ([0] * 9, [0] * 11, [0] * 10 + [1] * 5, [1] * 12):
@@ -71,7 +71,7 @@ def test_dbn_is_feasible_sees_the_dbn_time_fields():
         seen.append(_time_fields(data))
         return [("A", 0)]
 
-    dbn = dex.simple1_DDBN().pgm
+    dbn = dex.simple1_dbn()
     cmodel = ConstrainedGraphicalModel(
         dbn, FactorOracleConstraint(func=lambda s: True, nodes=scope)
     )
@@ -81,7 +81,7 @@ def test_dbn_is_feasible_sees_the_dbn_time_fields():
 
 
 def test_deepcopy_constrained_hmm_keeps_behaviour():
-    chmm = tc.create_chmm1_oracle()
+    chmm = tc.sticky_h0_count_hmm(family="oracle")
     c2 = copy.deepcopy(chmm)
     seq = ["h0"] * 11
     assert is_feasible(c2, seq) and is_feasible(chmm, seq)
@@ -93,7 +93,7 @@ def test_is_feasible_gives_two_argument_predicates_the_constraint_data():
         return sum(1 for v in states.values() if v == "h0") <= len(data.T) // 2
 
     cmodel = ConstrainedGraphicalModel(
-        tc.create_hmm1(), OracleConstraint(func=at_most_half_h0)
+        tc.sticky_hmm(), OracleConstraint(func=at_most_half_h0)
     )
     assert is_feasible(cmodel, ["h0", "h0", "h1", "h1"])
     assert not is_feasible(cmodel, ["h0", "h0", "h0", "h1"])
@@ -101,7 +101,7 @@ def test_is_feasible_gives_two_argument_predicates_the_constraint_data():
 
 @needs_smoek
 def test_is_feasible_checks_smoek_constraints_on_complete_sequences():
-    cmodel = ConstrainedGraphicalModel(tc.create_hmm1(), _two_h1())
+    cmodel = ConstrainedGraphicalModel(tc.sticky_hmm(), _two_h1())
     for T in (1, 3, 4):
         for seq in itertools.product(["h0", "h1"], repeat=T):
             assert is_feasible(cmodel, list(seq)) == (seq.count("h1") >= 2)
@@ -116,7 +116,7 @@ def test_hmm_is_feasible_sees_the_hmm_time_fields():
         seen.append(_time_fields(data))
         return True
 
-    hmm = hex_.create_hmm1()
+    hmm = hex_.sticky_hmm()
     cmodel = ConstrainedGraphicalModel(hmm, OracleConstraint(func=record))
     is_feasible(cmodel, ["h0", "h1", "h0"])
     assert seen == [_hmm_fields(hmm, 2)]

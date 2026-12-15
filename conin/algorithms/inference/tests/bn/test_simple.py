@@ -1,6 +1,7 @@
 import pyomo.opt
 import pytest
 
+from conin.examples.tests.expected import expected_states
 from conin.util import try_import
 from conin.examples import bayesian_network as examples
 
@@ -36,10 +37,10 @@ def test1_simple1_BN_mip():
 
     Solve with mip
     """
-    example = examples.simple1_BN()
-    q = example.solutions[0].states
+    example = examples.simple1_bn()
+    q = expected_states("simple1_bn")
 
-    results = map_query(example.pgm, method="integer_program", solver=mip_solver)
+    results = map_query(example, method="integer_program", solver=mip_solver)
     assert q == results.solution.states
 
 
@@ -50,11 +51,11 @@ def test2_simple1_BN_mip():
 
     Solve with mip
     """
-    example = examples.simple1_BN()
+    example = examples.simple1_bn()
     q = {"B": 0}
 
     results = map_query(
-        example.pgm, method="integer_program", solver=mip_solver, evidence={"A": 1}
+        example, method="integer_program", solver=mip_solver, evidence={"A": 1}
     )
     assert q == results.solution.states
 
@@ -73,10 +74,10 @@ def test1_simple1_BN_toulbar2():
 
     Solve with toulbar2
     """
-    example = examples.simple1_BN()
-    q = example.solutions[0].states
+    example = examples.simple1_bn()
+    q = expected_states("simple1_bn")
 
-    results = map_query(example.pgm, method="toulbar2")
+    results = map_query(example, method="toulbar2")
     assert q == results.solution.states
 
 
@@ -87,8 +88,8 @@ def test2_simple1_BN_toulbar2():
 
     Solve with toulbar2
     """
-    example = examples.simple1_BN()
+    example = examples.simple1_bn()
     q = {"B": 0}
 
-    results = map_query(example.pgm, method="toulbar2", evidence={"A": 1})
+    results = map_query(example, method="toulbar2", evidence={"A": 1})
     assert q == results.solution.states
