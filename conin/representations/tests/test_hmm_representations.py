@@ -51,7 +51,7 @@ def _reference_partial_is_feasible(cmodel, T, seq):
 
 
 def test_oracle_representation_class_and_attributes():
-    cmodel = tc.create_chmm1_oracle()
+    cmodel = tc.sticky_h0_count_hmm(family="oracle")
     repn = cmodel.representation("oracle")
     assert isinstance(repn, OracleHMMRepresentation)
     assert repn.kind == "oracle"
@@ -65,7 +65,7 @@ def test_oracle_representation_class_and_attributes():
 
 
 def test_oracle_matches_the_reference_checks():
-    cmodel = tc.create_chmm1_oracle()
+    cmodel = tc.sticky_h0_count_hmm(family="oracle")
     repn = cmodel.representation("oracle")
     for seq in ([0] * 9, [0] * 11, [0] * 15, [0] * 10 + [1] * 5, [1] * 12):
         assert repn.is_feasible(seq) == _reference_is_feasible(cmodel, seq)
@@ -77,19 +77,19 @@ def test_oracle_matches_the_reference_checks():
 
 
 def test_oracle_without_constraints_accepts_everything():
-    repn = ConstrainedGraphicalModel(tc.create_hmm1()).representation("oracle")
+    repn = ConstrainedGraphicalModel(tc.sticky_hmm()).representation("oracle")
     assert repn.constraints == ()
     assert repn.is_feasible([0, 1, 0])
     assert repn.partial_is_feasible(T=10, seq=[0, 1])
 
 
 def test_oracle_each_call_builds_a_new_representation():
-    cmodel = tc.create_chmm1_oracle()
+    cmodel = tc.sticky_h0_count_hmm(family="oracle")
     assert cmodel.representation("oracle") is not cmodel.representation("oracle")
 
 
 def test_oracle_checks_do_not_change_the_representation():
-    cmodel = tc.create_chmm1_oracle()
+    cmodel = tc.sticky_h0_count_hmm(family="oracle")
     repn = cmodel.representation("oracle")
     before = dict(vars(repn))
     for seq in ([0] * 11, [1] * 12):
@@ -112,7 +112,7 @@ def test_oracle_combines_smoek_and_oracle_constraints():
         func=lambda states: states[len(states) - 1] == "h0",
         partial_func=lambda T, states: len(states) < T or states[T - 1] == "h0",
     )
-    cmodel = ConstrainedGraphicalModel(tc.create_hmm1(), [_two_h1(), ends_in_h0])
+    cmodel = ConstrainedGraphicalModel(tc.sticky_hmm(), [_two_h1(), ends_in_h0])
     assert cmodel.constraint_families == ("oracle", "smoek")
     repn = cmodel.representation("oracle")
     h2i = repn.hmm.hidden_to_internal
@@ -129,7 +129,7 @@ def test_oracle_rejects_smoek_constraints_on_the_observations():
     def first_is_o0(model, data):
         return model.V("E", 0, "o0") == 1
 
-    repn = ConstrainedGraphicalModel(tc.create_hmm1(), first_is_o0).representation(
+    repn = ConstrainedGraphicalModel(tc.sticky_hmm(), first_is_o0).representation(
         "oracle"
     )
     with pytest.raises(NotImplementedError, match="observed nodes"):
@@ -159,7 +159,7 @@ def _count(name, h0="h0"):
 def test_recursive_representation_combines_states_into_tuples():
     c1 = _count("has_h0", "h0")
     c2 = _count("has_h1", "h1")
-    cmodel = ConstrainedGraphicalModel(tc.create_hmm1(), [c1, c2])
+    cmodel = ConstrainedGraphicalModel(tc.sticky_hmm(), [c1, c2])
     repn = cmodel.representation("recursive")
     assert isinstance(repn, RecursiveHMMRepresentation)
     assert repn.kind == "recursive"
@@ -179,7 +179,7 @@ def test_recursive_representation_combines_states_into_tuples():
 
 
 def test_recursive_without_constraints():
-    repn = ConstrainedGraphicalModel(tc.create_hmm1()).representation("recursive")
+    repn = ConstrainedGraphicalModel(tc.sticky_hmm()).representation("recursive")
     assert repn.initial("h0") == ()
     assert repn.update((), "h1") == ()
     assert repn.feasible(())
@@ -208,15 +208,15 @@ def test_recursive_constraint_rejects_non_callables():
 
 
 def test_recursive_each_call_builds_a_new_representation():
-    cmodel = tc.create_chmm1_recursive()
+    cmodel = tc.sticky_h0_count_hmm(family="recursive")
     assert cmodel.representation("recursive") is not cmodel.representation("recursive")
 
 
 def test_recursive_rejects_other_families():
     with pytest.raises(InvalidInputError):
-        tc.create_chmm1_oracle().representation("recursive")
+        tc.sticky_h0_count_hmm(family="oracle").representation("recursive")
     with pytest.raises(InvalidInputError):
-        tc.create_chmm1_recursive().representation("oracle")
+        tc.sticky_h0_count_hmm(family="recursive").representation("oracle")
 
 
 # ---------------------------------------------------------------------
@@ -225,7 +225,7 @@ def test_recursive_rejects_other_families():
 
 
 def test_pyomo_network_flow_generates_the_constrained_model():
-    repn = tc.create_chmm1_pyomo().representation("pyomo_network_flow")
+    repn = tc.sticky_h0_count_hmm(family="pyomo").representation("pyomo_network_flow")
     M, data = repn.create_model(observed=["o0"] * 15)
     assert isinstance(M.h0_lower, pyo.Constraint)
     assert isinstance(M.h0_upper, pyo.Constraint)
@@ -238,9 +238,7 @@ def test_pyomo_network_flow_does_not_write_into_user_data():
         M.k_zeros = pyo.Constraint(expr=sum(M.V("H", t, "h0") for t in D.T) <= D.k)
 
     user_data = munch.Munch(k=1)
-    cmodel = ConstrainedGraphicalModel(
-        tc.create_hmm1(), at_most_k_zeros, data=user_data
-    )
+    cmodel = ConstrainedGraphicalModel(tc.sticky_hmm(), at_most_k_zeros, data=user_data)
     repn = cmodel.representation("pyomo_network_flow")
     M, data = repn.create_model(observed=["o0"] * 5)
 
@@ -251,7 +249,7 @@ def test_pyomo_network_flow_does_not_write_into_user_data():
 
 
 def test_pyomo_network_flow_one_repn_serves_several_queries():
-    cmodel = tc.create_chmm1_pyomo()
+    cmodel = tc.sticky_h0_count_hmm(family="pyomo")
     first = cmodel.representation("pyomo_network_flow")
     # Each query builds a fresh model and fresh per-query data.
     M1, d1 = first.create_model(observed=["o0"] * 5)
@@ -463,7 +461,7 @@ def test_unsupported_family_raises():
     def noop(M, D):
         pass
 
-    cmodel = ConstrainedGraphicalModel(tc.create_hmm1(), noop)
+    cmodel = ConstrainedGraphicalModel(tc.sticky_hmm(), noop)
     with pytest.raises(InvalidInputError) as excinfo:
         cmodel.representation("oracle")
     assert "('oracle', 'oracle')" in str(excinfo.value)
@@ -476,7 +474,7 @@ def test_unsupported_family_raises():
 
 @pytest.mark.parametrize("kind", ["pyomo", "toulbar2", "variable_elimination"])
 def test_unrolled_hmm_representations_need_a_stop_time(kind):
-    cmodel = ConstrainedGraphicalModel(tc.create_hmm1())
+    cmodel = ConstrainedGraphicalModel(tc.sticky_hmm())
     with pytest.raises(InvalidInputError, match="needs a stop time"):
         cmodel.representation(kind)
 
@@ -500,7 +498,7 @@ def test_oracle_two_argument_predicates_get_the_constraint_data():
         seen.append(data)
         return sum(1 for v in states.values() if v == "h0") <= len(data.T) // 2
 
-    hmm = tc.create_hmm1()
+    hmm = tc.sticky_hmm()
     cmodel = ConstrainedGraphicalModel(hmm, OracleConstraint(func=at_most_half_h0))
     repn = cmodel.representation("oracle")
     assert repn.is_feasible([0, 0, 1, 1])
@@ -517,7 +515,7 @@ def test_oracle_two_argument_predicates_get_the_constraint_data():
 
 @needs_smoek
 def test_oracle_checks_smoek_constraints_on_complete_sequences():
-    cmodel = ConstrainedGraphicalModel(tc.create_hmm1(), _two_h1())
+    cmodel = ConstrainedGraphicalModel(tc.sticky_hmm(), _two_h1())
     repn = cmodel.representation("oracle")
     h2i = repn.hmm.hidden_to_internal
     # Several lengths: the constraint is compiled for each one.

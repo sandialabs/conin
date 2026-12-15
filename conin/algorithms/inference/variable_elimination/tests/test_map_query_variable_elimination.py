@@ -4,6 +4,7 @@ that only variable elimination has, and the HMM time range."""
 import munch
 import pytest
 
+from conin.examples.tests.expected import expected_states
 import conin.examples.bayesian_network as bex
 import conin.examples.dynamic_bayesian_network as dex
 import conin.examples.hidden_markov_model as hex_
@@ -40,16 +41,16 @@ def _states(results):
 
 
 def test_mn_solution():
-    example = mex.ABC()
-    results = _ve(example.pgm)
-    assert _states(results) == example.solutions[0].states
+    example = mex.abc_mn()
+    results = _ve(example)
+    assert _states(results) == expected_states("abc_mn")
     assert "solvetime" in results
     assert isinstance(results, munch.Munch)
 
 
 def test_mn_partial_query_and_evidence_in_the_solution():
     results = _ve(
-        mex.ABC().pgm,
+        mex.abc_mn(),
         variables=["A"],
         evidence={"B": 0},
         solution_with_evidence=True,
@@ -58,19 +59,19 @@ def test_mn_partial_query_and_evidence_in_the_solution():
 
 
 def test_bn_solution():
-    example = bex.cancer1_BN_constrained_oracle()
-    assert _states(_ve(example.pgm)) == example.solutions[0].states
+    example = bex.cancer_dyspnoea_xray_differ_bn(family="factor_oracle")
+    assert _states(_ve(example)) == expected_states("cancer_dyspnoea_xray_differ_bn")
 
 
 def test_unknown_options_raise():
     # They used to be ignored, so a misspelt option had no effect.
     with pytest.raises(TypeError, match="Unexpected options .*: solver"):
-        _ve(mex.ABC().pgm, solver="glpk")
+        _ve(mex.abc_mn(), solver="glpk")
 
 
 def test_mn_writes_the_factor_model(tmp_path):
     filename = tmp_path / "model.uai"
-    _ve(mex.ABC_constrained_oracle().pgm, write_uai_file=str(filename))
+    _ve(mex.abc_all_different_mn(family="factor_oracle"), write_uai_file=str(filename))
     assert filename.read_text().startswith("MARKOV")
 
 
@@ -80,10 +81,10 @@ def test_mn_writes_the_factor_model(tmp_path):
 
 
 def test_dbn_stop_none_means_one():
-    example = dex.simple1_DDBN_constrained_oracle()
-    results = _ve(example.pgm, stop=None)
-    assert _states(results) == example.solutions[0].states
-    assert _states(results) == _states(_ve(example.pgm, stop=1))
+    example = dex.simple1_steady_dbn(family="factor_oracle")
+    results = _ve(example, stop=None)
+    assert _states(results) == expected_states("simple1_steady_dbn")
+    assert _states(results) == _states(_ve(example, stop=1))
 
 
 # ---------------------------------------------------------------------
@@ -94,7 +95,7 @@ OBSERVED = ["o0", "o1", "o1", "o0", "o1"]
 
 
 def test_hmm_shapes_the_hidden_states():
-    hmm = hex_.create_hmm1()
+    hmm = hex_.sticky_hmm()
     as_list = _ve(hmm, evidence=OBSERVED)
     as_dict = _ve(hmm, evidence=dict(enumerate(OBSERVED)))
     assert isinstance(_states(as_list), list) and len(_states(as_list)) == 5
@@ -102,7 +103,7 @@ def test_hmm_shapes_the_hidden_states():
 
 
 def test_hmm_start_and_stop():
-    results = _ve(hex_.create_hmm1(), evidence=OBSERVED, start=0, stop=2)
+    results = _ve(hex_.sticky_hmm(), evidence=OBSERVED, start=0, stop=2)
     assert len(_states(results)) == 3
 
 
@@ -113,11 +114,11 @@ def test_hmm_start_and_stop():
 def test_hmm_bad_observations(evidence, match):
     kwargs = dict(stop=10) if evidence is not None else {}
     with pytest.raises(InvalidInputError, match=match):
-        _ve(hex_.create_hmm1(), evidence=evidence, **kwargs)
+        _ve(hex_.sticky_hmm(), evidence=evidence, **kwargs)
 
 
 def test_hmm_timing(capsys):
-    _ve(hex_.create_hmm1(), evidence=OBSERVED, timing=True)
+    _ve(hex_.sticky_hmm(), evidence=OBSERVED, timing=True)
     out = capsys.readouterr().out
     assert "map_query - START" in out and "map_query - STOP" in out
 
@@ -150,11 +151,11 @@ def test_mn_constraint_over_one_node(index):
     from conin.constrained_models import ConstrainedGraphicalModel
 
     constraint = _one_node_constraints()[index]
-    cmodel = ConstrainedGraphicalModel(mex.ABC().pgm, constraint)
+    cmodel = ConstrainedGraphicalModel(mex.abc_mn(), constraint)
     states = map_query(cmodel, method="variable_elimination").solution.states
     assert is_feasible(cmodel, {k: states[k] for k in ("A", "B", "C")})
     # The unconstrained MAP state of A is 2
-    assert mex.ABC().solutions[0].states["A"] == 2 and states["A"] != 2
+    assert expected_states("abc_mn")["A"] == 2 and states["A"] != 2
 
 
 def _hmm_never_x_at_time_1():
@@ -204,11 +205,11 @@ def _abc_all_different():
 
 def test_variable_elimination_rejects_pyomo_constraints():
     """Regression: this used to raise a TypeError."""
-    example = bex.cancer1_BN_constrained_pyomo()
+    example = bex.cancer_dyspnoea_xray_differ_bn(family="pyomo")
     with pytest.raises(
         InvalidInputError, match="No 'variable_elimination' representation"
     ):
-        map_query(example.pgm, method="variable_elimination")
+        map_query(example, method="variable_elimination")
 
 
 def _recording_constraint(seen, nodes):
@@ -222,7 +223,7 @@ def _recording_constraint(seen, nodes):
 def test_queries_do_not_rematerialise_the_constraints():
     seen = []
     cmodel = ConstrainedGraphicalModel(
-        bex.cancer1_BN().pgm, _recording_constraint(seen, ["Smoker"])
+        bex.cancer_bn(), _recording_constraint(seen, ["Smoker"])
     )
     repn = cmodel.representation("variable_elimination")
     assert len(seen) == 1
@@ -233,7 +234,7 @@ def test_queries_do_not_rematerialise_the_constraints():
 
 
 def test_one_repn_serves_several_queries():
-    repn = bex.cancer1_BN_constrained_oracle().pgm.representation(
+    repn = bex.cancer_dyspnoea_xray_differ_bn(family="factor_oracle").representation(
         "variable_elimination"
     )
     n_factors = len(repn.ve_model.factors)
@@ -249,7 +250,7 @@ def test_one_repn_serves_several_queries():
 def test_write_uai_file_writes_the_constrained_model(tmp_path):
     from conin.io import load_model
 
-    cmodel = bex.cancer1_BN_constrained_oracle().pgm
+    cmodel = bex.cancer_dyspnoea_xray_differ_bn(family="factor_oracle")
     repn = cmodel.representation("variable_elimination")
     filename = str(tmp_path / "model.uai")
     map_query(cmodel, method="variable_elimination", write_uai_file=filename)
@@ -280,7 +281,7 @@ def _brute_force(pgm, constraint, evidence=None):
 
 def test_constrained_mn_keeps_user_evidence():
     """Regression: the ConstrainedMN overload replaced the user evidence with {}."""
-    pgm = mex.ABC().pgm
+    pgm = mex.abc_mn()
     con = _abc_all_different()
     cmodel = ConstrainedGraphicalModel(pgm, con)
     # The constrained optimum without evidence is A=0, B=2, C=1, so B=0 is
@@ -309,7 +310,7 @@ def test_constrained_mn_does_not_force_a_scope_node_to_one():
     def c_is_zero(states):
         return states["C"] == 0
 
-    pgm = mex.ABC().pgm
+    pgm = mex.abc_mn()
     cmodel = ConstrainedGraphicalModel(pgm, c_is_zero)
     results = map_query(cmodel, method="variable_elimination")
     assert results.solution.states == _brute_force(pgm, c_is_zero)
@@ -318,14 +319,14 @@ def test_constrained_mn_does_not_force_a_scope_node_to_one():
 
 def test_constrained_mn_partial_query_has_only_the_query_variables():
     """The result has only the query variables (no forced scope node)."""
-    cmodel = mex.ABC_constrained_oracle().pgm
+    cmodel = mex.abc_all_different_mn(family="factor_oracle")
     results = map_query(cmodel, method="variable_elimination", variables=["A", "B"])
     assert set(results.solution.states) == {"A", "B"}
 
 
-@pytest.mark.parametrize("example", [mex.ABC, mex.ABC2])
+@pytest.mark.parametrize("example", [mex.abc_mn, mex.abc_ranked_mn])
 def test_constrained_mn_matches_brute_force(example):
-    pgm = example().pgm
+    pgm = example()
     con = _abc_all_different()
     results = map_query(
         ConstrainedGraphicalModel(pgm, con), method="variable_elimination"

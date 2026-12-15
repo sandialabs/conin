@@ -63,8 +63,8 @@ the constraints family by family.
 
 .. doctest:: representations
 
-   >>> from conin.examples.hidden_markov_model import create_hmm1
-   >>> repn = create_hmm1().representation("matvec")
+   >>> from conin.examples.hidden_markov_model import sticky_hmm
+   >>> repn = sticky_hmm().representation("matvec")
    >>> repn.num_hidden_states, repn.transition_mat.shape
    (2, (2, 2))
    >>> repn.transition_mat.flags.writeable

@@ -22,7 +22,7 @@ def _hmm(**kwds):
 
 @pytest.mark.parametrize("suffix", [".json", ".json.gz"])
 def test_save_model_load_model_round_trip(tmp_path, suffix):
-    hmm = hex_.create_hmm2()
+    hmm = hex_.three_state_hmm()
     name = str(tmp_path / f"hmm{suffix}")
     save_model(hmm, name)
     assert load_model(name) == hmm
@@ -110,7 +110,7 @@ def _write_to_file_text(hmm):
 
 
 def test_reads_files_written_by_write_to_file(tmp_path):
-    hmm = hex_.create_hmm1()
+    hmm = hex_.sticky_hmm()
     name = tmp_path / "old.json"
     name.write_text(_write_to_file_text(hmm))
     assert load_model(str(name)) == hmm

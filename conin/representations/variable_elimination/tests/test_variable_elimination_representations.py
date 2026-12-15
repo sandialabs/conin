@@ -66,7 +66,7 @@ def test_factor_rejects_pyomo_constraints():
     def noop(M, D):
         pass
 
-    cmodel = ConstrainedGraphicalModel(mex.ABC().pgm, noop)
+    cmodel = ConstrainedGraphicalModel(mex.abc_mn(), noop)
     with pytest.raises(
         InvalidInputError, match="No 'variable_elimination' representation"
     ):
@@ -77,22 +77,22 @@ def test_factor_rejects_pyomo_constraints():
     "cmodel,params,cls",
     [
         (
-            ConstrainedGraphicalModel(mex.ABC().pgm),
+            ConstrainedGraphicalModel(mex.abc_mn()),
             {},
             VariableEliminationMNRepresentation,
         ),
         (
-            ConstrainedGraphicalModel(bex.cancer1_BN().pgm),
+            ConstrainedGraphicalModel(bex.cancer_bn()),
             {},
             VariableEliminationBNRepresentation,
         ),
         (
-            ConstrainedGraphicalModel(dex.weather().pgm),
+            ConstrainedGraphicalModel(dex.weather_dbn()),
             dict(stop=4),
             VariableEliminationDBNRepresentation,
         ),
         (
-            ConstrainedGraphicalModel(hex_.create_hmm1()),
+            ConstrainedGraphicalModel(hex_.sticky_hmm()),
             dict(stop=4),
             VariableEliminationHMMRepresentation,
         ),
@@ -113,7 +113,7 @@ def test_factor_representation_classes(cmodel, params, cls):
 
 
 def test_indicator_factors_are_the_constraint_factors():
-    cmodel = ConstrainedGraphicalModel(mex.ABC().pgm, _abc_all_different())
+    cmodel = ConstrainedGraphicalModel(mex.abc_mn(), _abc_all_different())
     repn = cmodel.representation("variable_elimination")
     (indicator,) = repn.indicator_factors
     assert set(indicator.nodes) == {"A", "B", "C"}
@@ -126,7 +126,7 @@ def test_indicator_factors_are_the_constraint_factors():
 
 
 def test_dbn_structure_params():
-    dbn = dex.weather().pgm
+    dbn = dex.weather_dbn()
     cmodel = ConstrainedGraphicalModel(dbn)
     default = cmodel.representation("variable_elimination")
     assert (default.start, default.stop) == (0, 1)
@@ -138,7 +138,7 @@ def test_dbn_structure_params():
 
 
 def test_hmm_structure_params():
-    hmm = hex_.create_hmm1()
+    hmm = hex_.sticky_hmm()
     cmodel = ConstrainedGraphicalModel(hmm)
     with pytest.raises(InvalidInputError, match="needs a stop time"):
         cmodel.representation("variable_elimination")
@@ -172,10 +172,10 @@ def _recording_constraint(seen, nodes):
 def test_constraint_data_mn_bn_is_none():
     seen = []
     ConstrainedGraphicalModel(
-        mex.ABC().pgm, _recording_constraint(seen, ["A"])
+        mex.abc_mn(), _recording_constraint(seen, ["A"])
     ).representation("variable_elimination")
     ConstrainedGraphicalModel(
-        bex.cancer1_BN().pgm, _recording_constraint(seen, ["Smoker"])
+        bex.cancer_bn(), _recording_constraint(seen, ["Smoker"])
     ).representation("variable_elimination")
     assert seen == [None, None]
 
@@ -183,9 +183,9 @@ def test_constraint_data_mn_bn_is_none():
 def test_constraint_data_dbn_and_hmm():
     seen = []
     ConstrainedGraphicalModel(
-        dex.simple1_DDBN().pgm, _recording_constraint(seen, [("A", 0)])
+        dex.simple1_dbn(), _recording_constraint(seen, [("A", 0)])
     ).representation("variable_elimination", stop=2)
-    hmm = hex_.create_hmm1()
+    hmm = hex_.sticky_hmm()
     ConstrainedGraphicalModel(
         hmm, _recording_constraint(seen, [("H", 0)])
     ).representation("variable_elimination", stop=2)
@@ -215,7 +215,7 @@ def test_constraint_data_dbn_and_hmm():
 def test_constraints_are_materialised_at_build_time():
     seen = []
     cmodel = ConstrainedGraphicalModel(
-        bex.cancer1_BN().pgm, _recording_constraint(seen, ["Smoker"])
+        bex.cancer_bn(), _recording_constraint(seen, ["Smoker"])
     )
     repn = cmodel.representation("variable_elimination")
     assert len(seen) == 1

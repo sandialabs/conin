@@ -41,7 +41,7 @@ def test_registered_for_the_bare_hmm_only():
     pairs = supported_representations(HiddenMarkovModel)
     assert [p for p in pairs if p[0] == "matvec"] == [("matvec", None)]
     cmodel = ConstrainedGraphicalModel(
-        tc.create_hmm1(), OracleConstraint(func=lambda s: True)
+        tc.sticky_hmm(), OracleConstraint(func=lambda s: True)
     )
     with pytest.raises(InvalidInputError, match="matvec"):
         cmodel.representation("matvec")
@@ -49,7 +49,7 @@ def test_registered_for_the_bare_hmm_only():
 
 def test_no_structure_params():
     with pytest.raises(TypeError):
-        ConstrainedGraphicalModel(tc.create_hmm1()).representation("matvec", stop=3)
+        ConstrainedGraphicalModel(tc.sticky_hmm()).representation("matvec", stop=3)
 
 
 def test_class_and_attributes():
@@ -87,7 +87,7 @@ def test_class_and_attributes():
 
 
 def test_every_call_builds_a_new_representation():
-    cmodel = ConstrainedGraphicalModel(tc.create_hmm1())
+    cmodel = ConstrainedGraphicalModel(tc.sticky_hmm())
     assert cmodel.representation("matvec") is not cmodel.representation("matvec")
     assert not hasattr(cmodel.model, "repn")
 
@@ -102,14 +102,14 @@ def test_every_call_builds_a_new_representation():
     ids=["built", "deepcopy", "pickle"],
 )
 def test_arrays_are_read_only(make):
-    repn = make(ConstrainedGraphicalModel(tc.create_hmm1()).representation("matvec"))
+    repn = make(ConstrainedGraphicalModel(tc.sticky_hmm()).representation("matvec"))
     for name in ARRAYS:
         with pytest.raises(ValueError):
             getattr(repn, name)[0] = 0.5
 
 
 def test_the_model_is_not_shared_with_the_arrays():
-    hmm = tc.create_hmm1()
+    hmm = tc.sticky_hmm()
     repn = ConstrainedGraphicalModel(hmm).representation("matvec")
     copy_ = np.array(repn.transition_mat)
     copy_[0, 0] = 0.0
@@ -127,6 +127,6 @@ def test_the_model_is_not_shared_with_the_arrays():
     ],
 )
 def test_index_maps_are_read_only(name):
-    repn = tc.create_hmm1().representation("matvec")
+    repn = tc.sticky_hmm().representation("matvec")
     with pytest.raises(TypeError):
         getattr(repn, name)[0] = "new"

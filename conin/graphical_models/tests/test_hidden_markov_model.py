@@ -11,35 +11,35 @@ class Test_HMM1:
     T = 25
 
     def test_hidden_map(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         assert hmm.representation("matvec").hidden_to_internal == {"h0": 0, "h1": 1}
 
     def test_hidden_map_inv(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         assert hmm.hidden_states == ["h0", "h1"]
 
     def test_num_hidden_states(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         assert hmm.num_hidden_states == 2
 
     def test_observed_map(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         assert hmm.representation("matvec").observable_to_internal == {"o0": 0, "o1": 1}
 
     def test_observed_map_inv(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         assert hmm.observable_states == ["o0", "o1"]
 
     def test_num_observed_states(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         assert hmm.num_observable_states == 2
 
     def test_start_vec(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         assert hmm.representation("matvec").start_vec.tolist() == [0.4, 0.6]
 
     def test_start_vec_negative(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         with pytest.raises(InvalidInputError):
             _start_probs = hmm.start_probs.copy()
             _start_probs["h0"] = -0.6
@@ -50,7 +50,7 @@ class Test_HMM1:
             )
 
     def test_start_vec_new_hidden_state(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         with pytest.raises(InvalidInputError):
             _start_probs = hmm.start_probs.copy()
             _start_probs["h2"] = 0.1
@@ -61,7 +61,7 @@ class Test_HMM1:
             )
 
     def test_start_vec_sum_to_one(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         with pytest.raises(InvalidInputError):
             _start_probs = hmm.start_probs.copy()
             _start_probs["h0"] = 0.6
@@ -72,14 +72,14 @@ class Test_HMM1:
             )
 
     def test_transition_matrix(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         assert hmm.representation("matvec").transition_mat.tolist() == [
             [0.9, 0.1],
             [0.2, 0.8],
         ]
 
     def test_transition_mat_negative(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         with pytest.raises(InvalidInputError):
             _transition_probs = hmm.transition_probs.copy()
             _transition_probs[("h0", "h0")] = -0.1
@@ -90,7 +90,7 @@ class Test_HMM1:
             )
 
     def test_transition_mat_sum_to_one(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         with pytest.raises(InvalidInputError):
             _transition_probs = hmm.transition_probs.copy()
             _transition_probs[("h0", "h0")] = 0.8
@@ -101,7 +101,7 @@ class Test_HMM1:
             )
 
     def test_transition_mat_filled_out(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         with pytest.raises(InvalidInputError):
             _transition_probs = hmm.transition_probs.copy()
             del _transition_probs[("h0", "h0")]
@@ -112,7 +112,7 @@ class Test_HMM1:
             )
 
     def test_transition_mat_extra_label(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         with pytest.raises(InvalidInputError):
             _transition_probs = hmm.transition_probs.copy()
             _transition_probs[("h", "h0")] = 0.3
@@ -123,14 +123,14 @@ class Test_HMM1:
             )
 
     def test_emission_matrix(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         assert hmm.representation("matvec").emission_mat.tolist() == [
             [0.7, 0.3],
             [0.4, 0.6],
         ]
 
     def test_emission_mat_negative(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         with pytest.raises(InvalidInputError):
             _emission_probs = hmm.emission_probs.copy()
             _emission_probs[("h0", "h0")] = -0.1
@@ -141,7 +141,7 @@ class Test_HMM1:
             )
 
     def test_emission_mat_sum_to_one(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         with pytest.raises(InvalidInputError):
             _emission_probs = hmm.emission_probs.copy()
             _emission_probs[("h0", "o0")] = 0.6
@@ -152,7 +152,7 @@ class Test_HMM1:
             )
 
     def test_emission_mat_filled_out(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         with pytest.raises(InvalidInputError):
             _emission_probs = hmm.emission_probs.copy()
             del _emission_probs[("h0", "o0")]
@@ -163,7 +163,7 @@ class Test_HMM1:
             )
 
     def test_emission_mat_extra_label(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         with pytest.raises(InvalidInputError):
             _emission_probs = hmm.emission_probs.copy()
             _emission_probs[("h", "o0")] = 1
@@ -174,7 +174,7 @@ class Test_HMM1:
             )
 
     def test_hmm_make_non_zero(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         start_probs = {"h0": 1, "h1": 0}
         transition_probs = {
             ("h0", "h0"): 1,
@@ -234,7 +234,7 @@ class Test_HMM1:
 
 class Test_HMM_Constructor:
     def test_constructor_requires_all_dictionaries(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         args = dict(
             start_probs=hmm.start_probs,
             transition_probs=hmm.transition_probs,
@@ -250,7 +250,7 @@ class Test_HMM_Constructor:
         "name", ["start_probs", "transition_probs", "emission_probs"]
     )
     def test_constructor_rejects_empty_dictionaries(self, name):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         args = dict(
             start_probs=hmm.start_probs,
             transition_probs=hmm.transition_probs,
@@ -296,7 +296,7 @@ class Test_HMM_Constructor:
         ]
 
     def test_round_trip_through_constructor(self):
-        hmm = tc.create_hmm2()
+        hmm = tc.three_state_hmm()
         hmm2 = HiddenMarkovModel(
             start_probs=hmm.start_probs,
             transition_probs=hmm.transition_probs,
@@ -330,13 +330,13 @@ class Test_HMM_Constructor:
         ],
     )
     def test_index_view_is_in_matvec_only(self, name):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         assert not hasattr(hmm, name)
         if not name.endswith("_external"):
             assert hasattr(hmm.representation("matvec"), name)
 
     def test_state_labels_are_read_only(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         assert hmm.hidden_states is hmm.hidden_states
         with pytest.raises(TypeError, match="read-only"):
             hmm.hidden_states.append("h2")
@@ -344,7 +344,7 @@ class Test_HMM_Constructor:
             hmm.observable_states[0] = "o9"
 
     def test_no_cached_numeric_representation(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         args = dict(
             start_probs=hmm.start_probs,
             transition_probs=hmm.transition_probs,
@@ -379,7 +379,7 @@ class Test_HMM_Constructor:
         # The probabilities used to be checked only when the numeric
         # representation was first built (initialize=True or the first query),
         # so an invalid HMM could be created and used with other backends.
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         args = dict(
             start_probs=hmm.start_probs,
             transition_probs=hmm.transition_probs,
@@ -406,11 +406,11 @@ class Test_HMM_Constructor:
         assert hmm.emission_probs == {("h0", "o0"): 1.0}
 
     def test_start_probs(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         assert hmm.start_probs == {"h0": 0.4, "h1": 0.6}
 
     def test_transition_probs(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         assert hmm.transition_probs == {
             ("h0", "h0"): 0.9,
             ("h0", "h1"): 0.1,
@@ -419,7 +419,7 @@ class Test_HMM_Constructor:
         }
 
     def test_emission_probs(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         assert hmm.emission_probs == {
             ("h0", "o0"): 0.7,
             ("h0", "o1"): 0.3,
@@ -459,11 +459,11 @@ class Test_HMM_Constructor:
         ],
     )
     def test_removed_methods(self, name):
-        assert not hasattr(tc.create_hmm1(), name)
+        assert not hasattr(tc.sticky_hmm(), name)
 
 
 def _hmm1_args(**kwds):
-    hmm = tc.create_hmm1()
+    hmm = tc.sticky_hmm()
     return dict(
         start_probs=hmm.start_probs,
         transition_probs=hmm.transition_probs,
@@ -548,23 +548,23 @@ class Test_HMM_State_Order:
 
 class Test_HMM_Equality:
     def test_equal_models(self):
-        a, b = tc.create_hmm1(), tc.create_hmm1()
+        a, b = tc.sticky_hmm(), tc.sticky_hmm()
         assert a == b and hash(a) == hash(b)
         assert len({a, b}) == 1
 
     def test_order_and_probabilities_matter(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         assert hmm != HiddenMarkovModel(**_hmm1_args(hidden_states=["h1", "h0"]))
         assert hmm != hmm.make_non_zero(tol=0.4)
-        assert hmm != tc.create_hmm2()
+        assert hmm != tc.three_state_hmm()
         assert hmm != "hmm"
 
     def test_repr(self):
-        assert repr(tc.create_hmm1()) == (
+        assert repr(tc.sticky_hmm()) == (
             "HiddenMarkovModel(hidden_states=['h0', 'h1'], "
             "observable_states=['o0', 'o1'])"
         )
 
     def test_str_lists_the_nonzero_probabilities(self):
-        text = str(tc.create_hmm1())
+        text = str(tc.sticky_hmm())
         assert "'num_observable': 2" in text and "('h0', 'o0')" in text

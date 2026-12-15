@@ -318,14 +318,14 @@ def map_query(
 
     >>> import conin.examples.markov_network
     >>> from conin.algorithms.inference import map_query
-    >>> example = conin.examples.markov_network.ABC()
-    >>> results = map_query(example.pgm, method="integer_program", solver="glpk")  # doctest: +SKIP
+    >>> example = conin.examples.markov_network.abc_mn()
+    >>> results = map_query(example, method="integer_program", solver="glpk")  # doctest: +SKIP
 
     Dynamic model (Hidden Markov model):
 
     >>> import conin.examples.hidden_markov_model
     >>> from conin.algorithms.inference import map_query
-    >>> pgm = conin.examples.hidden_markov_model.create_hmm1()
+    >>> pgm = conin.examples.hidden_markov_model.sticky_hmm()
     >>> results = map_query(pgm, method="integer_program", evidence=["o0", "o1"], solver="glpk")  # doctest: +SKIP
     """
     check_method(method, METHODS, "inference type")

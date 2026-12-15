@@ -68,12 +68,12 @@ def _set_mn_assignment(model, assignment):
 
 
 def _abc_model(evidence=None):
-    repn = ConstrainedGraphicalModel(mex.ABC().pgm).representation("pyomo")
+    repn = ConstrainedGraphicalModel(mex.abc_mn()).representation("pyomo")
     return repn.create_model(evidence=evidence)
 
 
 def _network_flow_model(observed):
-    chmm = ConstrainedGraphicalModel(hex_.create_hmm1())
+    chmm = ConstrainedGraphicalModel(hex_.sticky_hmm())
     repn = chmm.representation("pyomo_network_flow")
     M, data = repn.create_model(observed=observed)
     return repn.hidden_markov_model, M, data
@@ -88,14 +88,14 @@ def _set_hidden_path(M, data, hmm, hidden):
 # parse_*_solution_pyomo_map_query
 # ---------------------------------------------------------------------
 
-ABC = {"A": 2, "B": 2, "C": 1}
+abc_mn = {"A": 2, "B": 2, "C": 1}
 
 
 def test_parse_model_solution_reads_the_assignment():
     model = _abc_model()
-    _set_mn_assignment(model, ABC)
+    _set_mn_assignment(model, abc_mn)
     soln = parse_model_solution_pyomo_map_query(model)
-    assert soln.states == ABC
+    assert soln.states == abc_mn
     assert set(soln) == {"states", "log_potential", "solver_objective"}
     assert soln.log_potential is None
 
@@ -103,9 +103,9 @@ def test_parse_model_solution_reads_the_assignment():
 def test_parse_model_solution_includes_the_evidence():
     # solve_pyomo_map_query_model leaves it out unless solution_with_evidence.
     model = _abc_model(evidence={"B": 2})
-    _set_mn_assignment(model, ABC)
+    _set_mn_assignment(model, abc_mn)
     soln = parse_model_solution_pyomo_map_query(model)
-    assert soln.states == ABC
+    assert soln.states == abc_mn
 
 
 @pytest.mark.skipif(default_mip_solver is None, reason="No MIP solver installed")
@@ -118,7 +118,7 @@ def test_map_query_keeps_a_node_fixed_by_a_pyomo_constraint(with_evidence):
             if r == "A":
                 var.fix(1 if s.value == 0 else 0)
 
-    pgm = mex.ABC().pgm
+    pgm = mex.abc_mn()
     cmodel = ConstrainedGraphicalModel(pgm, constraints=[PyomoConstraint(fix_a)])
     results = map_query(
         cmodel,
@@ -144,7 +144,7 @@ def test_parse_model_solution_missing_value_raises():
 
 def test_parse_aos_solution_matches_parse_model_solution():
     model = _abc_model(evidence={"B": 2})
-    _set_mn_assignment(model, ABC)
+    _set_mn_assignment(model, abc_mn)
     expected = parse_model_solution_pyomo_map_query(model)
     aos_solution = _AosSolution(model, objective=expected.solver_objective)
     assert parse_aos_solution_pyomo_map_query(model, aos_solution) == expected
@@ -221,7 +221,7 @@ def _network_flow_solutions(paths):
     """aos solutions of a network-flow model, one per hidden path."""
 
     def solutions_for(M):
-        hmm = hex_.create_hmm1()
+        hmm = hex_.sticky_hmm()
         result = []
         for i, hidden in enumerate(paths):
             for (t, a), var in M.hmm.x.items():
@@ -240,7 +240,7 @@ PATHS = [["h0", "h0", "h1"], ["h1", "h1", "h1"]]
 
 def test_ip_inference_or_topas_solutions(monkeypatch):
     _use_aos(monkeypatch, _network_flow_solutions(PATHS))
-    chmm = hex_.create_chmm1_pyomo()
+    chmm = hex_.sticky_h0_count_hmm(family="pyomo")
     results = ip_inference(hmm=chmm, observed=["o0", "o1", "o1"], solver="or_topas")
     assert [s.states for s in results.solutions] == PATHS
     assert results.solution is results.solutions[0]
@@ -258,7 +258,7 @@ def test_map_query_network_flow_or_topas_with_dict_evidence(monkeypatch):
     # did not have.
     _use_aos(monkeypatch, _network_flow_solutions(PATHS))
     results = map_query(
-        hex_.create_chmm1_pyomo(),
+        hex_.sticky_h0_count_hmm(family="pyomo"),
         method="integer_program",
         ip_formulation="network_flow",
         evidence={0: "o0", 1: "o1", 2: "o1"},
@@ -269,7 +269,7 @@ def test_map_query_network_flow_or_topas_with_dict_evidence(monkeypatch):
 
 
 def test_solve_pyomo_map_query_model_or_topas_solutions(monkeypatch):
-    assignments = [ABC, {"A": 0, "B": 0, "C": 0}]
+    assignments = [abc_mn, {"A": 0, "B": 0, "C": 0}]
 
     def solutions_for(model):
         result = []
@@ -292,7 +292,9 @@ def test_solve_pyomo_map_query_model_or_topas_solutions(monkeypatch):
     [
         lambda: solve_pyomo_map_query_model(_abc_model(), solver="or_topas"),
         lambda: ip_inference(
-            hmm=hex_.create_chmm1_pyomo(), observed=["o0"], solver="or_topas"
+            hmm=hex_.sticky_h0_count_hmm(family="pyomo"),
+            observed=["o0"],
+            solver="or_topas",
         ),
     ],
     ids=["solve_pyomo_map_query_model", "ip_inference"],
@@ -306,14 +308,18 @@ def test_or_topas_without_solutions_raises(monkeypatch, solve):
 def test_or_topas_not_installed_raises_import_error(monkeypatch):
     monkeypatch.setattr(solve_module, "or_topas_available", False)
     with pytest.raises(ImportError, match="needs or_topas"):
-        ip_inference(hmm=hex_.create_chmm1_pyomo(), observed=["o0"], solver="or_topas")
+        ip_inference(
+            hmm=hex_.sticky_h0_count_hmm(family="pyomo"),
+            observed=["o0"],
+            solver="or_topas",
+        )
 
 
 def test_unknown_topas_method_raises(monkeypatch):
     _use_aos(monkeypatch, lambda model: [])
     with pytest.raises(InvalidInputError, match="not supported"):
         ip_inference(
-            hmm=hex_.create_chmm1_pyomo(),
+            hmm=hex_.sticky_h0_count_hmm(family="pyomo"),
             observed=["o0"],
             solver="or_topas",
             solver_options=munch.Munch(topas_method="nope"),
@@ -325,4 +331,4 @@ def test_lp_inference_finds_one_solution():
     from conin.algorithms.inference.pyomo import lp_inference
 
     with pytest.raises(InvalidInputError, match="num_solutions must be 1, got 2"):
-        lp_inference(hmm=hex_.create_hmm1(), observed=["o0"], num_solutions=2)
+        lp_inference(hmm=hex_.sticky_hmm(), observed=["o0"], num_solutions=2)

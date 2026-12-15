@@ -197,8 +197,10 @@ jobs:
   # The Gurobi paths (the persistent solver, the lazy C5 cuts and or_topas's
   # solution pool) need gurobipy, whose pip wheel comes with a size-limited
   # license (2000 variables and constraints). Gurobi is then the default MIP
-  # solver, so only the tests that need it run here, without the wide_BN
-  # examples (2087 variables).
+  # solver, so only the tests that need it run here, without the constrained
+  # wide BN examples (2087 variables): the wide_BN tests and the wide_*_bn
+  # cases of test_example_solution. -k matches test ids case-sensitively, so
+  # a new or renamed wide example needs a pattern here.
   gurobi-tests:
     needs: format-check
     runs-on: ubuntu-latest
@@ -243,7 +245,7 @@ jobs:
 
       - name: Test the Gurobi paths with pytest & coverage
         run: |
-            pytest --cov --cov-branch --cov-report=xml -r s -vv -k "not wide_BN" \
+            pytest --cov --cov-branch --cov-report=xml -r s -vv -k "not wide_BN and not wide_" \
               conin/algorithms/inference/tests/mn/test_abc.py \
               conin/algorithms/inference/tests/test_map_query_examples.py \
               conin/algorithms/inference/pyomo/tests/test_cut_generation.py

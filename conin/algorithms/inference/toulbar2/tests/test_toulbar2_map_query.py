@@ -9,6 +9,7 @@ import conin.examples.bayesian_network as bex
 import conin.examples.dynamic_bayesian_network as dex
 import conin.examples.hidden_markov_model as hex_
 import conin.examples.markov_network as mex
+from conin.examples.tests.expected import expected_states
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints import toulbar2_constraint_fn
 from conin.algorithms.inference import map_query
@@ -32,8 +33,8 @@ def test_map_query_after_reading_a_cfn_file_with_pytoulbar2(name):
     filename = os.path.join(os.path.dirname(conin.io.__file__), "tests", name)
     m = pytoulbar2.CFN(verbose=-1)
     m.Read(filename)
-    results = map_query(mex.ABC().pgm, method="toulbar2")
-    assert results.solution.states == mex.ABC().solutions[0].states
+    results = map_query(mex.abc_mn(), method="toulbar2")
+    assert results.solution.states == expected_states("abc_mn")
 
 
 @skipif_toulbar2_not_available
@@ -43,16 +44,16 @@ def test_write_uai_file_uses_the_exact_path(tmp_path):
     d = tmp_path / "a.b"
     d.mkdir()
     filename = str(d / "out.uai")
-    results = map_query(mex.ABC().pgm, method="toulbar2", write_uai_file=filename)
+    results = map_query(mex.abc_mn(), method="toulbar2", write_uai_file=filename)
     assert os.path.exists(filename)
-    assert results.solution.states == mex.ABC().solutions[0].states
+    assert results.solution.states == expected_states("abc_mn")
 
 
 _VERBOSE_CASES = [
-    (mex.ABC, {}),
-    (bex.cancer1_BN, {}),
-    (dex.weather, dict(stop=2)),
-    (hex_.create_hmm1, dict(evidence=["o0", "o1", "o1"])),
+    (mex.abc_mn, {}),
+    (bex.cancer_bn, {}),
+    (dex.weather_dbn, dict(stop=2)),
+    (hex_.sticky_hmm, dict(evidence=["o0", "o1", "o1"])),
 ]
 
 
@@ -70,7 +71,7 @@ def test_verbose_option_is_accepted(example, kwds):
 def test_add_function_with_infinite_cost_is_a_hard_constraint():
     # As toulbar2_constraint_fn documents: a large finite cost can be cheaper
     # than the model's (scaled) costs, so only float("inf") is sure to forbid.
-    mn = mex.ABC().pgm
+    mn = mex.abc_mn()
     assert map_query(mn, method="toulbar2").solution.states["A"] == 2
 
     @toulbar2_constraint_fn()
@@ -98,16 +99,16 @@ def test_add_function_with_infinite_cost_is_a_hard_constraint():
 @skipif_toulbar2_not_available
 def test_unknown_options_still_raise():
     with pytest.raises(TypeError):
-        map_query(mex.ABC().pgm, method="toulbar2", no_such_option=1)
+        map_query(mex.abc_mn(), method="toulbar2", no_such_option=1)
 
 
 @pytest.mark.parametrize(
     "example,kwds",
     [
-        (mex.ABC, {}),
-        (bex.cancer1_BN, {}),
-        (dex.weather, dict(stop=2)),
-        (hex_.create_hmm1, dict(evidence=["o0", "o1"])),
+        (mex.abc_mn, {}),
+        (bex.cancer_bn, {}),
+        (dex.weather_dbn, dict(stop=2)),
+        (hex_.sticky_hmm, dict(evidence=["o0", "o1"])),
     ],
     ids=["mn", "bn", "dbn", "hmm"],
 )

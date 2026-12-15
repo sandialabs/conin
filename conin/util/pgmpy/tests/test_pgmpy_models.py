@@ -25,6 +25,8 @@ from conin.graphical_models import (
 from conin.util.pgmpy import convert_pgmpy_to_conin
 from conin.tests.optional import needs_pgmpy
 
+from conin.examples.tests.expected import expected_states
+
 from . import pgmpy_models
 
 pytestmark = needs_pgmpy
@@ -33,6 +35,10 @@ pytestmark = needs_pgmpy
 def _twin(name):
     module, function = pgmpy_models.CONIN_TWINS[name].split(".")
     return getattr(importlib.import_module(f"conin.examples.{module}"), function)()
+
+
+def _twin_name(name):
+    return pgmpy_models.CONIN_TWINS[name].split(".")[1]
 
 
 def _assignments(pgm, rng, limit=500):
@@ -48,9 +54,8 @@ def _assignments(pgm, rng, limit=500):
 
 @pytest.mark.parametrize("name", sorted(pgmpy_models.CONIN_TWINS))
 def test_converted_model_matches_its_conin_twin(name):
-    example = getattr(pgmpy_models, name)()
-    converted = convert_pgmpy_to_conin(example.pgm)
-    expected = _twin(name).pgm
+    converted = convert_pgmpy_to_conin(getattr(pgmpy_models, name)())
+    expected = _twin(name)
     assert type(converted) is type(expected)
     if isinstance(expected, DynamicDiscreteBayesianNetwork):
         converted = create_bn_from_dbn(dbn=converted, start=0, stop=2)
@@ -74,13 +79,11 @@ def test_converted_model_matches_its_conin_twin(name):
     ],
 )
 def test_converted_model_has_the_map_solution(name):
-    example = getattr(pgmpy_models, name)()
-    if example.solutions[0].states is None:
-        pytest.skip(f"{name} has no recorded MAP solution")
     results = map_query(
-        convert_pgmpy_to_conin(example.pgm), method="variable_elimination"
+        convert_pgmpy_to_conin(getattr(pgmpy_models, name)()),
+        method="variable_elimination",
     )
-    assert results.solution.states == example.solutions[0].states
+    assert results.solution.states == expected_states(_twin_name(name))
 
 
 @pytest.mark.parametrize(
@@ -94,6 +97,6 @@ def test_converted_model_has_the_map_solution(name):
     ids=["map_query", "log_probability_query", "log_potential", "log_probability"],
 )
 def test_pgmpy_models_are_rejected(query):
-    pgm = pgmpy_models.cancer1_BN_pgmpy().pgm
+    pgm = pgmpy_models.cancer1_BN_pgmpy()
     with pytest.raises(TypeError, match="convert them with conin.util.pgmpy"):
         query(pgm)

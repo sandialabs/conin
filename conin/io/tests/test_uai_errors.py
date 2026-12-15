@@ -136,7 +136,7 @@ def test_time_indexed_dynamic_bayesian_network_cannot_be_written(tmp_path):
     import conin.examples.dynamic_bayesian_network as examples
     from conin.exceptions import InvalidInputError
 
-    dbn = examples.simple1_DDBN().pgm
+    dbn = examples.simple1_dbn()
     with pytest.raises(InvalidInputError, match="unroll it first"):
         save_uai(dbn, str(tmp_path / "dbn.uai"))
     assert not (tmp_path / "dbn.uai").exists()
@@ -186,7 +186,7 @@ def test_an_unrolled_dynamic_bayesian_network_can_be_written(
     import conin.examples.dynamic_bayesian_network as examples
     from conin.graphical_models import create_bn_from_dbn
 
-    bn = create_bn_from_dbn(dbn=examples.simple1_DDBN().pgm, start=0, stop=2)
+    bn = create_bn_from_dbn(dbn=examples.simple1_dbn(), start=0, stop=2)
     save_uai(bn, str(tmp_path / "bn.uai"))
     loaded = load_uai(filename=str(tmp_path / "bn.uai"))
     assert len(loaded.nodes) == 6

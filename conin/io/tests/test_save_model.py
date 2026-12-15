@@ -254,7 +254,7 @@ def test_save_conin_hmm_as_bif_raises(tmp_path):
     import conin.examples.hidden_markov_model as hex_
 
     with pytest.raises(TypeError, match="BIF.*HiddenMarkovModel"):
-        save_model(hex_.create_hmm1(), str(tmp_path / "hmm.bif"))
+        save_model(hex_.sticky_hmm(), str(tmp_path / "hmm.bif"))
 
 
 @pytest.mark.parametrize("suffix", [".bif", ".bif.gz"])

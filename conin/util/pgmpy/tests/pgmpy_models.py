@@ -1,18 +1,13 @@
 """pgmpy models for the converter tests (they need pgmpy).
 
-Each ``*_pgmpy`` function returns a ``Munch`` with ``pgm`` (a pgmpy model)
-and ``solutions`` (its MAP solutions), except ``pgmpy_issue_1177_pgmpy``,
-which returns a fitted pgmpy model.  :data:`CONIN_TWINS` names the CONIN
+Each ``*_pgmpy`` function returns a pgmpy model (``pgmpy_issue_1177_pgmpy``
+a fitted one).  :data:`CONIN_TWINS` names the CONIN
 example that describes the same model.
 """
 
 import importlib
 
-from munch import Munch
 import numpy as np
-
-from conin.examples.dynamic_bayesian_network import q_weather_A
-from conin.util import MPESolution
 
 # pgmpy (with pandas, scipy and scikit-learn) takes seconds to import, and
 # pytest-xdist imports every test module in every worker, so it is imported
@@ -77,7 +72,7 @@ def example6_pgmpy():
     f3 = pgmpy_DiscreteFactor(["A", "B"], [2, 2], [1, 3, 1, 1])
     pgm.add_factors(f1, f2, f3)
 
-    return Munch(pgm=pgm, solutions=[MPESolution()])
+    return pgm
 
 
 def ABC_pgmpy():
@@ -102,10 +97,10 @@ def ABC_pgmpy():
     f6 = pgmpy_DiscreteFactor(["A", "C"], [3, 3], np.ones(9))
     pgm.factors = [f1, f2, f3, f4, f5, f6]
 
-    return Munch(pgm=pgm, solutions=[MPESolution(states={"A": 2, "B": 2, "C": 1})])
+    return pgm
 
 
-def cancer1_BN_pgmpy(debug=False):
+def cancer1_BN_pgmpy():
     """
     Cancer example using pgmpy
     """
@@ -149,33 +144,14 @@ def cancer1_BN_pgmpy(debug=False):
     )
 
     # Step 3: Add the CPDs to the model.
-    if debug:  # pragma:nocover
-        print(cpd_poll)
-        print(cpd_smoke)
-        print(cpd_cancer)
-        print(cpd_xray)
-        print(cpd_dysp)
     cancer_model.cpds = [cpd_poll, cpd_smoke, cpd_cancer, cpd_xray, cpd_dysp]
 
     # Step 4: Check if the model is correctly defined.
     cancer_model.check_model()
-    return Munch(
-        pgm=cancer_model,
-        solutions=[
-            MPESolution(
-                states={
-                    "Cancer": 1,
-                    "Dyspnoea": 1,
-                    "Pollution": 0,
-                    "Smoker": 1,
-                    "Xray": 1,
-                }
-            )
-        ],
-    )
+    return cancer_model
 
 
-def simple1_BN_pgmpy(debug=False):
+def simple1_BN_pgmpy():
     G = pgmpy_DiscreteBayesianNetwork()
     G.add_nodes_from(["A", "B"])
     G.add_edge("A", "B")
@@ -187,15 +163,12 @@ def simple1_BN_pgmpy(debug=False):
         evidence=["A"],
         evidence_card=[2],
     )
-    if debug:  # pragma:nocover
-        print(cpd_A)
-        print(cpd_B)
     G.add_cpds(cpd_A, cpd_B)
     G.check_model()
-    return Munch(pgm=G, solutions=[MPESolution(states={"A": 0, "B": 1})])
+    return G
 
 
-def DBDA_5_1_pgmpy(debug=False):
+def DBDA_5_1_pgmpy():
     """
     Model used in exercise 5.1 from "Doing Bayesian Data Analysis" by John K. Kruschke:
     https://sites.google.com/site/doingbayesiandataanalysis/exercises
@@ -252,22 +225,10 @@ def DBDA_5_1_pgmpy(debug=False):
     model.add_cpds(disease_state_CPD, test_result_CPD_1, test_result_CPD_2)
     model.check_model()
 
-    if debug:  # pragma:nocover
-        print(disease_state_CPD)
-        print(test_result_CPD_1)
-        print(test_result_CPD_2)
-
-    return Munch(
-        pgm=model,
-        solutions=[
-            MPESolution(
-                states={"disease-state": 1, "test-result1": 1, "test-result2": 1}
-            )
-        ],
-    )
+    return model
 
 
-def pgmpy_issue_1177_pgmpy(debug=False):
+def pgmpy_issue_1177_pgmpy():
     model = pgmpy_DiscreteBayesianNetwork(
         [
             ("A", "SD"),
@@ -320,7 +281,7 @@ def pgmpy_issue_1177_pgmpy(debug=False):
     return model
 
 
-def tb2_BN_pgmpy(debug=False):
+def tb2_BN_pgmpy():
     G = pgmpy_DiscreteBayesianNetwork()
     G.add_nodes_from(["A", "B", "C"])
     G.add_edge("A", "B")
@@ -347,16 +308,12 @@ def tb2_BN_pgmpy(debug=False):
         evidence_card=[2, 2],
         state_names={"C": [4, 5, 6], "B": [2, 3], "A": [0, 1]},
     )
-    if debug:  # pragma:nocover
-        print(cpd_A)
-        print(cpd_B)
-        print(cpd_C)
     G.add_cpds(cpd_A, cpd_B, cpd_C)
     G.check_model()
-    return Munch(pgm=G, solutions=[MPESolution(states={"A": 0, "B": 3, "C": 4})])
+    return G
 
 
-def simple0_DDBN1_pgmpy(debug=False):
+def simple0_DDBN1_pgmpy():
     G = pgmpy_DynamicBayesianNetwork()
     G.add_edges_from([(("Z", 0), ("Z", 1))])
     z_start_cpd = TabularCPD(("Z", 0), 2, [[0.5], [0.5]])
@@ -372,13 +329,10 @@ def simple0_DDBN1_pgmpy(debug=False):
     G.initialize_initial_state()
     G.check_model()
 
-    if debug:  # pragma:nocover
-        for cpd in G.get_cpds():
-            print(cpd)
-    return Munch(pgm=G, solutions=[MPESolution(states={("Z", 0): 1, ("Z", 1): 0})])
+    return G
 
 
-def simple1_DDBN_pgmpy(debug=False):
+def simple1_DDBN_pgmpy():
     G = pgmpy_DynamicBayesianNetwork()
     G.add_nodes_from(["A", "B"])
     G.add_edge(("A", 0), ("B", 0))
@@ -402,25 +356,10 @@ def simple1_DDBN_pgmpy(debug=False):
     G.initialize_initial_state()
     G.check_model()
 
-    if debug:  # pragma:nocover
-        for cpd in G.get_cpds():
-            print(cpd)
-    return Munch(
-        pgm=G,
-        solutions=[
-            MPESolution(
-                states={
-                    ("A", 0): 0,
-                    ("A", 1): 1,
-                    ("B", 0): 1,
-                    ("B", 1): 0,
-                }
-            )
-        ],
-    )
+    return G
 
 
-def weather1_pgmpy(debug=False):
+def weather1_pgmpy():
     """
     A DDBN example adapted from pgmpy documentation.
     """
@@ -584,21 +523,18 @@ def weather1_pgmpy(debug=False):
     # Add CPDs to the DDBN
     dbn.add_cpds(cpd_w_0, cpd_w_1, cpd_t_0, cpd_t_1, cpd_o, cpd_h)
 
-    if debug:  # pragma:nocover
-        for cpd in dbn.get_cpds():
-            print(cpd)
-    return Munch(pgm=dbn, solutions=[MPESolution(states=q_weather_A)])
+    return dbn
 
 
 CONIN_TWINS = {
-    "example6_pgmpy": "markov_network.example6",
-    "ABC_pgmpy": "markov_network.ABC",
-    "cancer1_BN_pgmpy": "bayesian_network.cancer1_BN",
-    "simple1_BN_pgmpy": "bayesian_network.simple1_BN",
-    "DBDA_5_1_pgmpy": "bayesian_network.DBDA_5_1",
-    "tb2_BN_pgmpy": "bayesian_network.tb2_BN",
-    "simple0_DDBN1_pgmpy": "dynamic_bayesian_network.simple0_DDBN",
-    "simple1_DDBN_pgmpy": "dynamic_bayesian_network.simple1_DDBN",
-    "weather1_pgmpy": "dynamic_bayesian_network.weather",
+    "example6_pgmpy": "markov_network.two_nodes_mn",
+    "ABC_pgmpy": "markov_network.abc_mn",
+    "cancer1_BN_pgmpy": "bayesian_network.cancer_bn",
+    "simple1_BN_pgmpy": "bayesian_network.simple1_bn",
+    "DBDA_5_1_pgmpy": "bayesian_network.dbda_5_1_bn",
+    "tb2_BN_pgmpy": "bayesian_network.tb2_bn",
+    "simple0_DDBN1_pgmpy": "dynamic_bayesian_network.simple0_dbn",
+    "simple1_DDBN_pgmpy": "dynamic_bayesian_network.simple1_dbn",
+    "weather1_pgmpy": "dynamic_bayesian_network.weather_dbn",
 }
 """``*_pgmpy`` builder -> the CONIN example (module.function) of the same model."""

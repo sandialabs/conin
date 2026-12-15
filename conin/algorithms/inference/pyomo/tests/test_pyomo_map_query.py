@@ -28,7 +28,7 @@ skipif_no_mip_solver = pytest.mark.skipif(
 def test_network_flow_rejects_unsupported_evidence(evidence):
     with pytest.raises(InvalidInputError, match="evidence .* on an HMM"):
         map_query(
-            hex_.create_hmm1(),
+            hex_.sticky_hmm(),
             method="integer_program",
             evidence=evidence,
             ip_formulation="network_flow",
@@ -38,7 +38,7 @@ def test_network_flow_rejects_unsupported_evidence(evidence):
 def test_network_flow_rejects_unsupported_model():
     with pytest.raises(InvalidInputError, match="network_flow"):
         map_query(
-            mex.ABC().pgm,
+            mex.abc_mn(),
             method="integer_program",
             evidence=["o0", "o1"],
             ip_formulation="network_flow",
@@ -49,7 +49,7 @@ def test_network_flow_rejects_unsupported_model():
 def test_network_flow_smoek_constraints():
     pytest.importorskip("smoek")
     results = map_query(
-        hex_.create_chmm1_smoek(),
+        hex_.sticky_h0_count_hmm(family="smoek"),
         method="integer_program",
         evidence=["o0"] * 15,
         ip_formulation="network_flow",
@@ -63,7 +63,7 @@ def test_hmm_unknown_ip_formulation_raises():
         InvalidInputError, match="Unexpected ip_formulation value: 'bogus'"
     ):
         map_query(
-            hex_.create_hmm1(),
+            hex_.sticky_hmm(),
             method="integer_program",
             evidence=["o0", "o1"],
             ip_formulation="bogus",
@@ -75,7 +75,7 @@ def test_hmm_unknown_ip_formulation_raises():
 @pytest.mark.parametrize("evidence", [["o0", "o1", "o1"], {0: "o0", 1: "o1", 2: "o1"}])
 def test_hmm_ip_formulations_agree(ip_formulation, evidence):
     results = map_query(
-        hex_.create_hmm1(),
+        hex_.sticky_hmm(),
         method="integer_program",
         evidence=evidence,
         ip_formulation=ip_formulation,
@@ -91,7 +91,7 @@ def test_hmm_ip_formulations_agree(ip_formulation, evidence):
 def test_network_flow_warns_about_cut_generation(caplog):
     with caplog.at_level("WARNING", logger="conin"):
         map_query(
-            hex_.create_hmm1(),
+            hex_.sticky_hmm(),
             method="integer_program",
             evidence=["o0", "o1"],
             ip_formulation="network_flow",
@@ -112,7 +112,7 @@ def _count_constraint(name, state):
 @skipif_no_mip_solver
 def test_pyomo_constraints_with_distinct_names_all_apply():
     cmodel = ConstrainedGraphicalModel(
-        hex_.create_hmm1(),
+        hex_.sticky_hmm(),
         constraints=[_count_constraint("cnt0", "h0"), _count_constraint("cnt1", "h1")],
     )
     results = map_query(
@@ -124,7 +124,7 @@ def test_pyomo_constraints_with_distinct_names_all_apply():
 @pytest.mark.skipif(not default_mip_solver, reason="No mip solver installed")
 def test_ip_inference_uses_the_pyomo_network_flow_representation():
     results = ip_inference(
-        hmm=tc.create_chmm1_pyomo(),
+        hmm=tc.sticky_h0_count_hmm(family="pyomo"),
         observed=["o0"] * 15,
         solver=default_mip_solver,
     )
@@ -197,9 +197,9 @@ def test_factors_over_the_same_nodes_map_query():
 
 @pytest.mark.skipif(not default_mip_solver, reason="No mip solver installed")
 def test_example6():
-    # Obbens, p.18: example6 documents no solution states
+    # Obbens, p.18: two_nodes_mn documents no solution states
     model = (
-        ConstrainedGraphicalModel(mex.example6().pgm)
+        ConstrainedGraphicalModel(mex.two_nodes_mn())
         .representation("pyomo")
         .create_model()
     )

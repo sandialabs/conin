@@ -4,6 +4,7 @@ import math
 
 import pytest
 
+from conin.examples.tests.expected import expected_states
 from conin.algorithms.feasibility import is_feasible
 from conin.algorithms.scoring import log_potential, log_probability
 from conin.constrained_models import ConstrainedGraphicalModel
@@ -101,7 +102,7 @@ def _hmm():
 
 
 def test_mn_log_potential():
-    pgm = mn_examples.ABC().pgm
+    pgm = mn_examples.abc_mn()
     assert log_potential(pgm, {"A": 2, "B": 2, "C": 1}) == pytest.approx(
         2.4849066497880004
     )
@@ -144,7 +145,7 @@ def test_mn_zero_factor_is_minus_inf():
 
 def test_mn_log_probability_is_refused():
     with pytest.raises(InvalidInputError, match="partition function"):
-        log_probability(mn_examples.ABC().pgm, {"A": 2, "B": 2, "C": 1})
+        log_probability(mn_examples.abc_mn(), {"A": 2, "B": 2, "C": 1})
 
 
 # ---------------------------------------------------------------------
@@ -161,7 +162,7 @@ def test_bn(f):
 
 
 def test_bn_probabilities_sum_to_one():
-    bn = bn_examples.cancer1_BN().pgm
+    bn = bn_examples.cancer_bn()
     import itertools
 
     nodes = bn.nodes
@@ -186,7 +187,7 @@ def test_bn_string_states_and_flat_list_values():
 
 
 def test_bn_two_parents():
-    bn = bn_examples.cancer1_BN().pgm
+    bn = bn_examples.cancer_bn()
     a = {"Cancer": 1, "Dyspnoea": 0, "Pollution": 0, "Smoker": 1, "Xray": 1}
     # P(Pollution=0) P(Smoker=1) P(Cancer=1|Smoker=1,Pollution=0)
     # P(Dyspnoea=0|Cancer=1) P(Xray=1|Cancer=1)
@@ -216,7 +217,7 @@ def test_dbn(f, stop):
 
 
 def test_dbn_example():
-    dbn = dbn_examples.simple1_DDBN().pgm
+    dbn = dbn_examples.simple1_dbn()
     a = {("A", 0): 0, ("A", 1): 0, ("B", 0): 1, ("B", 1): 1}
     assert log_probability(dbn, a) == pytest.approx(math.log(0.9 * 0.8 * 0.2 * 0.8))
 
@@ -264,7 +265,7 @@ def test_hmm(f):
 
 def test_hmm_hand_computed():
     # The HiddenMarkovModel.log_probability method this replaces gave these.
-    hmm = hmm_examples.create_hmm1()
+    hmm = hmm_examples.sticky_hmm()
     assert log_probability(hmm, ["h0"], observed=["o1"]) == pytest.approx(
         math.log(0.4) + math.log(0.3)
     )
@@ -355,7 +356,7 @@ def test_constrained_without_constraints():
 
 
 def test_constrained_mn_factor_oracle():
-    mn = mn_examples.ABC().pgm
+    mn = mn_examples.abc_mn()
     cmodel = ConstrainedGraphicalModel(
         mn, FactorOracleConstraint(func=lambda s: s["A"] != s["B"], nodes=["A", "B"])
     )
@@ -366,9 +367,9 @@ def test_constrained_mn_factor_oracle():
 
 
 def test_constrained_bn_factor_oracle():
-    example = bn_examples.cancer1_BN_constrained_oracle()
-    cmodel = example.pgm
-    a = dict(example.solutions[0].states)
+    example = bn_examples.cancer_dyspnoea_xray_differ_bn(family="factor_oracle")
+    cmodel = example
+    a = dict(expected_states("cancer_dyspnoea_xray_differ_bn"))
     assert is_feasible(cmodel, a)
     assert log_potential(cmodel, a) == pytest.approx(log_probability(cmodel.model, a))
     a["Xray"] = a["Dyspnoea"]
@@ -377,7 +378,7 @@ def test_constrained_bn_factor_oracle():
 
 
 def test_constrained_dbn_factor_oracle():
-    cmodel = dbn_examples.simple1_DDBN_constrained_oracle().pgm
+    cmodel = dbn_examples.simple1_steady_dbn(family="factor_oracle")
     a = {("A", 0): 0, ("A", 1): 0, ("B", 0): 1, ("B", 1): 1}
     assert log_potential(cmodel, a) == pytest.approx(log_probability(cmodel.model, a))
     a["A", 1] = 1
@@ -400,7 +401,7 @@ def test_constrained_dbn_factor_oracle_sees_data_T():
 
 
 def test_constrained_hmm_oracle():
-    cmodel = hmm_examples.create_chmm1_oracle()
+    cmodel = hmm_examples.sticky_h0_count_hmm(family="oracle")
     hmm = cmodel.model
     observed = ["o0"] * 11
     assert log_potential(cmodel, ["h0"] * 11, observed=observed) == pytest.approx(
@@ -413,7 +414,7 @@ def test_constrained_hmm_oracle():
 
 def test_constrained_hmm_needs_observed():
     with pytest.raises(InvalidInputError, match="needs observed"):
-        log_potential(hmm_examples.create_chmm1_oracle(), ["h0"] * 11)
+        log_potential(hmm_examples.sticky_h0_count_hmm(family="oracle"), ["h0"] * 11)
 
 
 def test_constrained_checks_assignment_before_constraints():
@@ -444,7 +445,7 @@ def test_constrained_pyomo_toulbar2_not_supported(decorator):
 
 @require_smoek
 def test_constrained_bn_smoek():
-    cmodel = bn_examples.cancer1_BN_constrained_smoek().pgm
+    cmodel = bn_examples.cancer_dyspnoea_xray_differ_bn(family="smoek")
     a = {"Cancer": 1, "Dyspnoea": 0, "Pollution": 0, "Smoker": 1, "Xray": 1}
     assert log_potential(cmodel, a) == pytest.approx(log_probability(cmodel.model, a))
     assert log_potential(cmodel, {**a, "Xray": 0}) == -math.inf
@@ -452,7 +453,7 @@ def test_constrained_bn_smoek():
 
 @require_smoek
 def test_constrained_hmm_smoek():
-    cmodel = hmm_examples.create_chmm1_smoek()
+    cmodel = hmm_examples.sticky_h0_count_hmm(family="smoek")
     observed = ["o0"] * 13
     assert log_potential(
         cmodel, ["h0"] * 11 + ["h1"] * 2, observed=observed

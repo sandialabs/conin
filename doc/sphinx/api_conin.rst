@@ -55,7 +55,7 @@ inference functions, ``partial_is_feasible``, sampling and learning),
 :mod:`conin.io` (the format-specific readers and writers),
 :mod:`conin.representations` and :mod:`conin.config`.  The example models in
 :mod:`conin.examples` are imported by module, e.g.
-``from conin.examples.hidden_markov_model import create_hmm1``.
+``from conin.examples.hidden_markov_model import sticky_hmm``.
 
 Solver Configuration
 --------------------
