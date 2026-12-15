@@ -167,6 +167,16 @@ def scores(kind, i, constrained):
     return out
 
 
+def any_allowed(kind, i, constrained):
+    """Whether some MAP assignment satisfies the evidence and the constraints
+    (whatever its probability)."""
+    c = case(kind, i)
+    return any(
+        not constrained or rm.count_holds(c.count, x)
+        for x in rm.assignments(c.domains, c.evidence)
+    )
+
+
 def constrained_model(c, family):
     if family is None:
         return c.pgm
@@ -183,14 +193,21 @@ def _assignment(c, states):
     return x
 
 
-def _check_status(results, best, k, constrained):
-    """The problems of the status of a result asking for ``k`` solutions."""
+def _check_status(results, best, k, allowed_exist):
+    """The problems of the status of a result asking for ``k`` solutions.
+
+    ``allowed_exist``: whether some assignment satisfies the evidence and the
+    constraints, which decides between ``infeasible`` (none does) and
+    ``zero_probability`` (some do, all of probability zero).
+    """
     tc = results.termination_condition
     if not best:
         allowed = set(NO_SOLUTION)
-        if constrained:
-            # The constraints may be what excludes everything.
-            allowed.discard(TerminationCondition.zero_probability)
+        allowed.discard(
+            TerminationCondition.infeasible
+            if allowed_exist
+            else TerminationCondition.zero_probability
+        )
         expected_status = "ok"
     elif len(best) < k:
         allowed = {TerminationCondition.insufficient_solutions}
@@ -208,18 +225,18 @@ def _check_status(results, best, k, constrained):
     return problems
 
 
-def _check_map(c, results, best, constrained):
+def _check_map(c, results, best, constrained, allowed_exist):
     """The problems of a MAP result (an empty list if it agrees with ``best``)."""
     if not best:
         if results.solution is not None or results.solutions:
             return [f"expected no solution, got {results.solution.states}"]
-        return _check_status(results, best, 1, constrained)
+        return _check_status(results, best, 1, allowed_exist)
     if results.solution is None:
         return [
             f"no solution (termination {results.termination_condition!r}), "
             f"expected {best[0][0]:.6f}"
         ]
-    problems = _check_status(results, best, 1, constrained)
+    problems = _check_status(results, best, 1, allowed_exist)
     soln = results.solution
     if not math.isclose(soln.log_potential, best[0][0], abs_tol=TOL):
         problems.append(
@@ -265,7 +282,13 @@ def test_map_query_agrees_with_brute_force(kind, i):
                 continue
             problems += [
                 f"{name}/{family}: {p}"
-                for p in _check_map(c, results, best, family is not None)
+                for p in _check_map(
+                    c,
+                    results,
+                    best,
+                    family is not None,
+                    any_allowed(kind, i, family is not None),
+                )
             ]
     assert not problems, f"case {kind}-{i} ({c.count}):\n" + "\n".join(problems)
 
@@ -288,7 +311,8 @@ def test_a_star_top_k_agrees_with_brute_force(kind, i, family):
         assert c.score(x) == pytest.approx(soln.log_potential, abs=TOL)
     # Different assignments
     assert len({tuple(s.states) for s in results.solutions}) == len(got)
-    assert not _check_status(results, best, k, family is not None)
+    allowed_exist = any_allowed(kind, i, family is not None)
+    assert not _check_status(results, best, k, allowed_exist)
 
 
 @pytest.mark.skipif(not or_topas_available, reason="or_topas is not installed")
@@ -331,7 +355,8 @@ def test_or_topas_top_k_agrees_with_brute_force(kind, i, ip_formulation, family)
         assert c.score(x) == pytest.approx(soln.log_potential, abs=TOL)
     # Different assignments
     assert len({tuple(sorted(x.items(), key=str)) for x in xs}) == len(got)
-    assert not _check_status(results, best, k, True)
+    allowed_exist = any_allowed(kind, i, family is not None)
+    assert not _check_status(results, best, k, allowed_exist)
 
 
 def _random_subset(rng, names, low, high):

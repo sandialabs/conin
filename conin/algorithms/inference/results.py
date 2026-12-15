@@ -87,15 +87,26 @@ class TerminationCondition(StrEnum):
     """Why a MAP query stopped (see :data:`STATUS_OF`)."""
 
     optimal = "optimal"
+    """The solutions asked for (the best ``num_solutions``) were found."""
     infeasible = "infeasible"
+    """The evidence and the constraints exclude every assignment."""
     zero_probability = "zero_probability"
+    """Some assignments are allowed, but all of them have probability zero."""
     infeasible_or_zero_probability = "infeasible_or_zero_probability"
+    """No solution, and the method cannot tell ``infeasible`` from
+    ``zero_probability`` (it treats zeros of the model as constraints)."""
     insufficient_solutions = "insufficient_solutions"
+    """Fewer solutions than asked for, but at least one."""
     max_iterations = "max_iterations"
+    """A search or solver stopped at its iteration limit."""
     max_time = "max_time"
+    """A search or solver stopped at its time limit."""
     max_prefixes = "max_prefixes"
+    """A* stopped at ``max_prefixes`` open prefixes."""
     solver_error = "solver_error"
+    """The solver failed (``termination_message`` has its error)."""
     unknown = "unknown"
+    """The solver stopped for a reason CONIN does not know."""
 
 
 _TC = TerminationCondition
