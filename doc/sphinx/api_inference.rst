@@ -19,6 +19,25 @@ Results
 .. automodule:: conin.algorithms.inference.results
    :no-members:
 
+.. autoclass:: conin.algorithms.inference.results.SolverStatus
+   :members:
+   :undoc-members:
+
+.. autoclass:: conin.algorithms.inference.results.TerminationCondition
+   :members:
+   :undoc-members:
+
+.. autodata:: conin.algorithms.inference.results.STATUS_OF
+   :no-value:
+
+.. autodata:: conin.algorithms.inference.results.NO_SOLUTION
+   :no-value:
+
+.. autodata:: conin.algorithms.inference.results.DEFAULT_MESSAGES
+   :no-value:
+
+.. autofunction:: conin.algorithms.inference.results.has_no_solution
+
 Available Methods
 -----------------
 

@@ -81,8 +81,15 @@ Results
 ^^^^^^^
 
 Every method returns the same keys: ``solution`` (the best solution),
-``solutions`` (best first), ``termination_condition`` (``"ok"``, or why the
-search stopped) and ``solvetime``. Each solution has
+``solutions`` (best first), ``status``, ``termination_condition``,
+``termination_message`` and ``solvetime``. As in Pyomo, ``status`` says
+whether the answer can be trusted (``"ok"``, ``"warning"``, ``"aborted"`` or
+``"error"``) and ``termination_condition`` why the query stopped
+(``"optimal"``, ``"infeasible"``, ``"insufficient_solutions"``,
+``"max_time"``, ...); ``termination_message`` gives the details, for
+example how many solutions were asked for and found. The status follows
+from the termination condition
+(:data:`~conin.algorithms.inference.results.STATUS_OF`). Each solution has
 
 - ``states``: the MAP assignment, ``{node: state}``, or the hidden states of
   an HMM;
@@ -110,9 +117,15 @@ search stopped) and ``solvetime``. Each solution has
    -3.9684 None
 
 If the evidence or the constraints exclude every assignment, there is no
-solution: every method then returns ``solution=None``, ``solutions=[]`` and
-``termination_condition="infeasible"``. (The integer program with
-``solver="or_topas"`` raises instead.) Here the hidden state ``"y"``
+solution: every method then returns ``solution=None``, ``solutions=[]``,
+``status="ok"`` and a termination condition in
+:data:`~conin.algorithms.inference.results.NO_SOLUTION`:
+``"infeasible"``, ``"zero_probability"``, or
+``"infeasible_or_zero_probability"`` when the method cannot tell the two
+apart (the integer program and toulbar2 drop the zero-probability
+assignments from their models, so for them a zero is a constraint).
+:func:`~conin.algorithms.inference.results.has_no_solution` tests for all
+three. Here the hidden state ``"y"``
 cannot be left and only ``"y"`` emits ``"b"``, so ``"b"`` cannot come before
 ``"a"``:
 
@@ -126,11 +139,13 @@ cannot be left and only ``"y"`` emits ``"b"``, so ``"b"`` cannot come before
        emission_probs={("x", "a"): 1.0, ("y", "b"): 1.0},
    )
    results = map_query(absorbing, method="viterbi", evidence=["b", "a"])
-   print(results.solution, results.termination_condition)
+   print(results.solution, results.status, results.termination_condition)
+   print(results.termination_message)
 
 .. testoutput::
 
-   None infeasible
+   None ok zero_probability
+   Every hidden sequence has probability zero with the observations.
 
 Optimization and Toulbar2 inference on HMMs
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

@@ -349,8 +349,8 @@ def test_c5_lazy_cut_loop_reaches_the_full_model_optimum(seed, density):
     gen = common.C5LazyCutGenerator(model)
     opt = pyo.SolverFactory(other_mip_solver)
     for _ in range(100):
-        _, infeasible = solve_model(opt, model)
-        assert not infeasible
+        _, tc, _ = solve_model(opt, model)
+        assert tc == "optimal"
         cb = FakeCallback()
         gen(None, cb, FAKE_GRB.Callback.MIPSOL)
         if not cb.lazy:

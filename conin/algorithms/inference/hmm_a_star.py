@@ -31,7 +31,7 @@ import munch
 import numpy as np
 
 from conin.algorithms.inference.results import (
-    INFEASIBLE,
+    TerminationCondition,
     map_results,
     map_solution,
 )
@@ -189,7 +189,8 @@ def hmm_a_star(
 
     iteration = 0
     n_infeasible = 0
-    termination_condition = "unknown"
+    termination_condition = TerminationCondition.unknown
+    limit = ""
     output: list[munch.Munch] = []
     while open_set:
         item = heapq.heappop(open_set)
@@ -212,7 +213,7 @@ def hmm_a_star(
                 soln.log_potential = np.float64(-item.priority)
                 output.append(soln)
                 if len(output) == num_solutions:
-                    termination_condition = "ok"
+                    termination_condition = TerminationCondition.optimal
                     break
             else:
                 n_infeasible += 1
@@ -239,19 +240,22 @@ def hmm_a_star(
 
         iteration += 1
         if (max_iterations is not None) and (iteration >= max_iterations):
-            termination_condition = f"max_iterations: {iteration}"
+            termination_condition = TerminationCondition.max_iterations
+            limit = f"max_iterations={max_iterations} iterations"
             break
 
         curr_time = time.time()
         if (max_time is not None) and ((curr_time - start_time) > max_time):
-            termination_condition = f"max_time: {curr_time - start_time}"
+            termination_condition = TerminationCondition.max_time
+            limit = f"max_time={max_time} s (after {curr_time - start_time:.3g} s)"
             break
 
         if (max_prefixes is not None) and (len(open_set) > max_prefixes):
             # The open set is what grows without bound when the constraint
             # keeps rejecting complete sequences; stop before it exhausts
             # the memory.
-            termination_condition = f"max_prefixes: {len(open_set)}"
+            termination_condition = TerminationCondition.max_prefixes
+            limit = f"max_prefixes={max_prefixes} open prefixes"
             break
 
         if debug:
@@ -263,13 +267,34 @@ def hmm_a_star(
                 print(f"  ninfeas:   {n_infeasible}")
                 print(f"  time:      {curr_time - start_time}")
 
-    if termination_condition == "unknown":
+    found = len(output)
+    message = None
+    if termination_condition == TerminationCondition.unknown:
         # The search space is exhausted.  (If max_iterations, max_time or
         # max_prefixes stopped the search, termination_condition says so.)
-        termination_condition = "ok" if output else INFEASIBLE
+        constrained = feasible is not None or feasible_partial is not None
+        if found:
+            termination_condition = TerminationCondition.insufficient_solutions
+            message = (
+                f"Asked for {num_solutions} solutions, but only {found} exist: "
+                "every other hidden sequence "
+                + ("is infeasible or " if constrained else "")
+                + "has probability zero."
+            )
+        elif constrained:
+            termination_condition = TerminationCondition.infeasible_or_zero_probability
+        else:
+            termination_condition = TerminationCondition.zero_probability
+            message = "Every hidden sequence has probability zero."
+    elif termination_condition != TerminationCondition.optimal:
+        message = (
+            f"Found {found} of the {num_solutions} solutions asked for before "
+            f"the search stopped at {limit}; more (or better) solutions may exist."
+        )
 
     return map_results(
         output,
         solvetime=time.time() - start_time,
         termination_condition=termination_condition,
+        termination_message=message,
     )

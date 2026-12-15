@@ -15,7 +15,6 @@ from conin.config import mip_solver
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.exceptions import (
     InfeasibleQueryError,
-    InsufficientSolutionsError,
     InvalidInputError,
 )
 from conin.graphical_models import HiddenMarkovModel
@@ -28,6 +27,7 @@ from conin.algorithms.inference.results import (
     map_results,
     map_solution,
     no_solution_results,
+    TerminationCondition,
     score_hmm_solutions,
 )
 
@@ -151,9 +151,13 @@ def _lp_inference(
     timer.tic(None)
     try:
         M, data = repn.create_model(observed=observed)
-    except InfeasibleQueryError:
+    except InfeasibleQueryError as e:
         # The observations have probability zero: there is no hidden path.
-        return no_solution_results(timer.toc(None))
+        return no_solution_results(
+            timer.toc(None),
+            TerminationCondition.zero_probability,
+            str(e),
+        )
     if debug:
         toc("Generating Model - STOP")
     if debug:
@@ -161,11 +165,16 @@ def _lp_inference(
     opt = _solver_factory(solver, solver_options)
 
     timer.tic(None)
-    res, infeasible = solve_model(opt, M, tee=not quiet)
+    res, tc, message = solve_model(opt, M, tee=not quiet)
     solvetime = timer.toc(None)
 
-    if infeasible:
-        return no_solution_results(solvetime)
+    if tc != TerminationCondition.optimal:
+        return map_results(
+            [],
+            solvetime=solvetime,
+            termination_condition=tc,
+            termination_message=message,
+        )
     if debug:
         toc("Optimizing Model - STOP")
 
@@ -231,8 +240,7 @@ def ip_inference(
         ``solver_objective`` (the IP objective) and ``variables`` (the
         nonzero model variables).  See :mod:`conin.algorithms.inference.results`.
         If the observations or the constraints exclude every hidden
-        sequence, there is no solution (``solution`` is ``None``), except
-        with ``solver="or_topas"``, which raises.
+        sequence, there is no solution (``solution`` is ``None``).
     """
     return _ip_inference(
         hmm.representation("pyomo_network_flow"),
@@ -263,12 +271,11 @@ def _ip_inference(
         M, data = repn.create_model(observed=observed)
     except InfeasibleQueryError as e:
         # The observations have probability zero: there is no hidden path.
-        if solver == "or_topas":
-            raise InsufficientSolutionsError(
-                "No solutions found by the 'or_topas' solver: the observations "
-                "have probability zero"
-            ) from e
-        return no_solution_results(build_timer.toc(None))
+        return no_solution_results(
+            build_timer.toc(None),
+            TerminationCondition.zero_probability,
+            str(e),
+        )
     T = len(observed)
     if debug:
         toc("Generating Model - STOP")
@@ -276,7 +283,9 @@ def _ip_inference(
         if debug:
             tic("Optimizing Model with OR_TOPAS - START")
 
-        aos_solutions, solvetime = solve_with_or_topas(M, solver_options, tee=not quiet)
+        aos_solutions, solvetime, tc, message = solve_with_or_topas(
+            M, solver_options, tee=not quiet
+        )
 
         if debug:
             toc("Optimizing Model with OR_TOPAS - STOP")
@@ -295,11 +304,16 @@ def _ip_inference(
 
         timer = TicTocTimer()
         timer.tic(None)
-        res, infeasible = solve_model(opt, M, tee=not quiet)
+        res, tc, message = solve_model(opt, M, tee=not quiet)
         solvetime = timer.toc(None)
 
-        if infeasible:
-            return no_solution_results(solvetime)
+        if tc != TerminationCondition.optimal:
+            return map_results(
+                [],
+                solvetime=solvetime,
+                termination_condition=tc,
+                termination_message=message,
+            )
         if debug:
             toc("Optimizing Model - STOP")
 
@@ -323,7 +337,12 @@ def _ip_inference(
         print(f"T: {len(data.T)}")
         print(f"A: {len(data.hmm.A)}")
 
-    results = map_results(solutions, solvetime=solvetime)
+    results = map_results(
+        solutions,
+        solvetime=solvetime,
+        termination_condition=tc,
+        termination_message=message,
+    )
     return score_hmm_solutions(results, hmm, observed)
 
 

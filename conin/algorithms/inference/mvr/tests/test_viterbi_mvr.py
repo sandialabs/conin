@@ -392,7 +392,9 @@ def test_map_query_method_mvr_viterbi_matches_the_function(hmm, observed):
         "solution",
         "solutions",
         "solvetime",
+        "status",
         "termination_condition",
+        "termination_message",
     ]
     assert sorted(results.solution) == [
         "augmented",
@@ -410,7 +412,7 @@ def test_map_query_method_mvr_viterbi_matches_the_function(hmm, observed):
     assert results.solution.solver_objective is None
     assert results.solution.augmented == augmented
     assert results.solutions == [results.solution]
-    assert results.termination_condition == "ok"
+    assert results.termination_condition == "optimal"
     assert "B" not in results.solution.states
 
 
@@ -491,7 +493,8 @@ def test_map_query_mvr_viterbi_errors(hmm, observed):
         evidence=observed,
     )
     assert results.solution is None and results.solutions == []
-    assert results.termination_condition == "infeasible"
+    assert results.termination_condition == "infeasible_or_zero_probability"
+    assert "No feasible augmented path" in results.termination_message
 
 
 # ===========================

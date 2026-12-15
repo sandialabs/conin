@@ -12,6 +12,7 @@ from conin.algorithms.inference.results import (
     map_results,
     map_solution,
     no_solution_results,
+    TerminationCondition,
 )
 from conin.algorithms.util.variable_elimination import max_product
 from conin.io import save_model
@@ -48,10 +49,10 @@ def solve_variable_elimination_map_query_model(
     munch.Munch
         ``solution`` (``states``, a dict; ``log_potential`` and
         ``solver_objective`` are ``None``), ``solutions`` (``[solution]``),
-        ``termination_condition`` (``"ok"``) and ``solvetime``; see
+        ``status``, ``termination_condition`` and ``solvetime``; see
         :mod:`conin.algorithms.inference.results`.  If the evidence (with the
         constraint factors) has probability zero, there is no solution
-        (:func:`~conin.algorithms.inference.results.no_solution_results`).
+        (``infeasible_or_zero_probability``: constraint factors are zeros too).
 
     Raises
     ------
@@ -66,7 +67,12 @@ def solve_variable_elimination_map_query_model(
     )
     solvetime = solver_timer.toc(None)
     if value == -math.inf:
-        return no_solution_results(solvetime)
+        return no_solution_results(
+            solvetime,
+            TerminationCondition.infeasible_or_zero_probability,
+            "Every assignment consistent with the evidence has probability zero "
+            "(a zero of a factor, or a constraint factor that excludes it).",
+        )
     return map_results([map_solution(states)], solvetime=solvetime)
 
 

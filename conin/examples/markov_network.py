@@ -63,6 +63,51 @@ def abc_mn() -> DiscreteMarkovNetwork:
     return _abc([1, 1, 2], [1, 1, 3], [1, 2, 1])
 
 
+def _abc_binary(ab: dict, bc: dict, ac: dict) -> DiscreteMarkovNetwork:
+    """Three binary nodes with uniform unary factors and the given pairwise ones."""
+    factors = [
+        DiscreteFactor(nodes=["A"], values=[1.0, 1.0]),
+        DiscreteFactor(nodes=["B"], values=[1.0, 1.0]),
+        DiscreteFactor(nodes=["C"], values=[1.0, 1.0]),
+        DiscreteFactor(nodes=["A", "B"], values=ab),
+        DiscreteFactor(nodes=["B", "C"], values=bc),
+        DiscreteFactor(nodes=["A", "C"], values=ac),
+    ]
+    return DiscreteMarkovNetwork(
+        states={"A": [0, 1], "B": [0, 1], "C": [0, 1]},
+        edges=[("A", "B"), ("B", "C"), ("A", "C")],
+        factors=factors,
+    )
+
+
+def abc_zero_mn() -> DiscreteMarkovNetwork:
+    """Three binary nodes whose pairwise factors have zeros.
+
+    The zeros leave only A=0, B=0, C=0 with a nonzero probability (A=B=C=1,
+    the largest product elsewhere, has a zero in the A_C factor), so that is
+    the MAP solution although the A_B and B_C factors prefer 1.
+    """
+    return _abc_binary(
+        ab={(0, 0): 1.0, (1, 0): 0.0, (0, 1): 0.0, (1, 1): 4.0},
+        bc={(0, 0): 1.0, (1, 0): 0.0, (0, 1): 0.0, (1, 1): 4.0},
+        ac={(0, 0): 1.0, (1, 0): 0.0, (0, 1): 0.0, (1, 1): 0.0},
+    )
+
+
+def abc_impossible_mn() -> DiscreteMarkovNetwork:
+    """Three binary nodes where every assignment has probability zero.
+
+    As :func:`abc_zero_mn`, but A=0, B=0 has a zero in the A_B factor too.
+    There is no MAP solution: a query reports ``zero_probability`` or
+    ``infeasible_or_zero_probability``.
+    """
+    return _abc_binary(
+        ab={(0, 0): 0.0, (1, 0): 0.0, (0, 1): 0.0, (1, 1): 4.0},
+        bc={(0, 0): 1.0, (1, 0): 0.0, (0, 1): 0.0, (1, 1): 4.0},
+        ac={(0, 0): 1.0, (1, 0): 0.0, (0, 1): 0.0, (1, 1): 0.0},
+    )
+
+
 def abc_ranked_mn() -> DiscreteMarkovNetwork:
     """Like ``abc_mn``, with unary factors that rank the solutions.
 

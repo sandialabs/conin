@@ -58,6 +58,7 @@ from .results import (
     map_results,
     map_solution,
     no_solution_results,
+    TerminationCondition,
     score_hmm_solutions,
     score_solutions,
 )
@@ -280,11 +281,16 @@ def map_query(
     munch.Munch
         The same keys for every method (see :mod:`conin.algorithms.inference.results`):
         ``solution`` (the best solution), ``solutions`` (best first),
-        ``termination_condition`` (``"ok"`` or why the search stopped) and
+        ``status`` (``"ok"``, ``"warning"``, ``"aborted"`` or ``"error"``),
+        ``termination_condition`` (``"optimal"`` or why the query stopped),
+        ``termination_message`` (the details, for a person) and
         ``solvetime``.  If the evidence or the constraints exclude every
-        assignment, ``solution`` is ``None``, ``solutions`` is empty and
-        ``termination_condition`` is ``"infeasible"``, for every method
-        (``integer_program`` with ``solver="or_topas"`` raises instead).
+        assignment (or leave only assignments of probability zero),
+        ``solution`` is ``None``, ``solutions`` is empty and
+        ``termination_condition`` is ``"infeasible"``,
+        ``"zero_probability"`` or ``"infeasible_or_zero_probability"``
+        (:func:`~conin.algorithms.inference.results.has_no_solution`), for
+        every method.
         Each solution has ``states`` (``{node: state}``; for an HMM, the hidden states as a
         list, or a dict keyed by time step if the evidence was a dict),
         ``log_potential`` (:func:`conin.algorithms.scoring.log_potential` of the
@@ -502,8 +508,13 @@ def _solve_map_query(repn: MVRHMMRepresentation, q):
             return_augmented=True,
             **q.options,
         )
-    except InfeasibleQueryError:
-        return no_solution_results(timer.toc(None))
+    except InfeasibleQueryError as e:
+        return no_solution_results(
+            timer.toc(None),
+            TerminationCondition.infeasible_or_zero_probability,
+            f"{e} (the constraints exclude every path, or the allowed ones "
+            "have probability zero)",
+        )
     solvetime = timer.toc(None)
     states = dict(enumerate(hidden)) if isinstance(evidence, dict) else hidden
     results = map_results(

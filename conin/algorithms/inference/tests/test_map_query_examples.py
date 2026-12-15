@@ -20,6 +20,7 @@ from conin.examples.tests.builders import (
     example_cases,
     skip_if_too_big_for_solver,
 )
+from conin.algorithms.inference.results import has_no_solution
 from conin.examples.tests.expected import EXPECTED
 
 # Check for available MIP solver
@@ -156,7 +157,11 @@ def _no_evidence_cases():
 def test_example_every_method(builder, family, method, options, evidence, expected):
     kwargs, solution = EXPECTED[builder.__name__]
     results = _solve(builder, family, method, options, **kwargs)
-    assert results.solution.states == solution
+    if solution is None:
+        assert results.solutions == [] and has_no_solution(results)
+        assert results.status == "ok" and results.termination_message
+    else:
+        assert results.solution.states == solution
     assert type(results.solvetime) is float
 
 
@@ -319,4 +324,9 @@ def test_example_solution(builder, family):
     if method == "toulbar2" and not pytoulbar2_available:
         pytest.skip("pytoulbar2 not installed")
     results = map_query(model, method=method, **kwargs)
-    assert results.solution.states == expected
+    if expected is None:
+        assert results.solutions == [] and has_no_solution(results)
+        assert results.status == "ok"
+    else:
+        assert results.solution.states == expected
+        assert results.termination_condition == "optimal"

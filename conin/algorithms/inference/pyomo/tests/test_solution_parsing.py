@@ -19,7 +19,7 @@ import conin.examples.markov_network as mex
 from conin.config import default_mip_solver
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints.pyomo import PyomoConstraint
-from conin.exceptions import InsufficientSolutionsError, InvalidInputError
+from conin.exceptions import InvalidInputError
 from conin.algorithms.inference import map_query
 from conin.algorithms.inference.pyomo import ip_inference, solve_pyomo_map_query_model
 from conin.algorithms.inference.pyomo.solve import (
@@ -284,7 +284,7 @@ def test_solve_pyomo_map_query_model_or_topas_solutions(monkeypatch):
     assert results.solution is results.solutions[0]
     assert [s.solver_objective for s in results.solutions] == [0.0, -1.0]
     assert [s.log_potential for s in results.solutions] == [None, None]
-    assert results.termination_condition == "ok"
+    assert results.termination_condition == "optimal"
 
 
 @pytest.mark.parametrize(
@@ -299,10 +299,13 @@ def test_solve_pyomo_map_query_model_or_topas_solutions(monkeypatch):
     ],
     ids=["solve_pyomo_map_query_model", "ip_inference"],
 )
-def test_or_topas_without_solutions_raises(monkeypatch, solve):
+def test_or_topas_without_solutions_has_no_solution(monkeypatch, solve):
+    # No solution is a result, as for every other method.
     _use_aos(monkeypatch, lambda model: [])
-    with pytest.raises(InsufficientSolutionsError, match="No solutions"):
-        solve()
+    results = solve()
+    assert results.solutions == [] and results.solution is None
+    assert results.termination_condition == "infeasible_or_zero_probability"
+    assert results.status == "ok"
 
 
 def test_or_topas_not_installed_raises_import_error(monkeypatch):

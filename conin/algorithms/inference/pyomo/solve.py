@@ -12,12 +12,12 @@ import pyomo.environ as pe
 from pyomo.common.timing import TicTocTimer
 
 from conin.config import mip_solver
-from conin.exceptions import InsufficientSolutionsError, InvalidInputError
+from conin.exceptions import InvalidInputError
 from conin.algorithms.inference.query_checks import reject_partial_query
 from conin.algorithms.inference.results import (
     map_results,
     map_solution,
-    no_solution_results,
+    TerminationCondition,
 )
 from conin.representations.methods import reject_options_not_taken
 from conin.representations.pyomo.common import (
@@ -36,48 +36,58 @@ _INFEASIBLE = (
     pe.TerminationCondition.infeasibleOrUnbounded,
 )
 
+_LIMITS = {
+    pe.TerminationCondition.maxTimeLimit: TerminationCondition.max_time,
+    pe.TerminationCondition.maxIterations: TerminationCondition.max_iterations,
+}
 
-def is_infeasible(res: Any) -> bool:
-    """Return whether the solver proved the model infeasible; raise unless optimal.
 
-    The MAP integer programs are bounded (binary variables), so
-    ``infeasibleOrUnbounded`` means infeasible.
+def termination_of(res: Any) -> tuple[TerminationCondition, str | None]:
+    """Return the conin termination condition of the Pyomo solver results ``res``.
 
-    Raises
-    ------
-    RuntimeError
-        If the solver neither proved infeasibility nor found an optimal
-        solution (``pyomo.environ.assert_optimal_termination``).
+    The MAP integer programs drop the zero-probability rows of the factors
+    and are bounded (binary variables), so an infeasible (or
+    ``infeasibleOrUnbounded``) model is ``infeasible_or_zero_probability``.
+    A time or iteration limit is ``max_time`` or ``max_iterations`` (the
+    incumbent is not loaded), any other non-optimal termination
+    ``solver_error``.  The second element is the message (``None`` for the
+    default).
     """
-    if res.solver.termination_condition in _INFEASIBLE:
-        return True
-    pe.assert_optimal_termination(res)
-    return False
+    tc = res.solver.termination_condition
+    if tc in _INFEASIBLE:
+        return TerminationCondition.infeasible_or_zero_probability, None
+    if pe.check_optimal_termination(res):
+        return TerminationCondition.optimal, None
+    detail = f"status {res.solver.status}, termination condition {tc}"
+    if tc in _LIMITS:
+        return _LIMITS[tc], f"The MIP solver stopped at a limit ({detail})."
+    message = getattr(res.solver, "message", None)
+    return TerminationCondition.solver_error, (
+        f"The MIP solver failed ({detail})" + (f": {message}" if message else ".")
+    )
 
 
-def solve_model(opt: Any, model: Any, *, tee: bool = False) -> tuple[Any, bool]:
+def solve_model(
+    opt: Any, model: Any, *, tee: bool = False
+) -> tuple[Any, TerminationCondition, str | None]:
     """Solve ``model`` with the (non-persistent) solver ``opt``.
 
-    Returns ``(results, infeasible)``.  The solution is loaded into ``model``
-    only if it is optimal: the newer Pyomo interfaces (``"highs"``,
+    Returns ``(results, termination_condition, message)``
+    (:func:`termination_of`).  The solution is loaded into ``model`` only if
+    it is optimal: the newer Pyomo interfaces (``"highs"``,
     ``"appsi_highs"``) raise when asked to load the solution of an
     infeasible model, so it is not loaded during the solve.
-
-    Raises
-    ------
-    RuntimeError
-        As :func:`is_infeasible`.
     """
     res = opt.solve(model, tee=tee, load_solutions=False)
-    if is_infeasible(res):
-        return res, True
-    model.solutions.load_from(res)
-    return res, False
+    tc, message = termination_of(res)
+    if tc == TerminationCondition.optimal:
+        model.solutions.load_from(res)
+    return res, tc, message
 
 
 def solve_with_or_topas(
     model: Any, solver_options: Mapping[str, Any] | None, *, tee: bool = False
-) -> tuple[list[Any], float]:
+) -> tuple[list[Any], float, TerminationCondition, str | None]:
     """Enumerate solutions of the Pyomo ``model`` with or_topas.
 
     ``solver_options`` are the or_topas options, plus ``topas_method``:
@@ -88,8 +98,13 @@ def solve_with_or_topas(
     Returns
     -------
     tuple
-        ``(solutions, solvetime)``: the or_topas solutions (not empty) and
-        the time spent in or_topas.
+        ``(solutions, solvetime, termination_condition, message)``: the
+        or_topas solutions and the time spent in or_topas.  The condition is
+        ``infeasible_or_zero_probability`` if or_topas finds no solution,
+        ``insufficient_solutions`` if it finds fewer than the
+        ``num_solutions`` given in ``solver_options``, ``solver_error`` if
+        its first solve is not optimal for another reason, else
+        ``optimal``.
 
     Raises
     ------
@@ -97,10 +112,6 @@ def solve_with_or_topas(
         If or_topas is not installed.
     InvalidInputError
         For an unknown ``topas_method``.
-    InsufficientSolutionsError
-        If or_topas finds no solution (e.g. the model is infeasible).
-    RuntimeError
-        If the solver fails otherwise.
     """
     if not or_topas_available:
         raise ImportError("solver='or_topas' needs or_topas, which is not installed")
@@ -123,15 +134,35 @@ def solve_with_or_topas(
         # optimal ("No-good cut analysis cannot be applied, ...").
         if type(e) is not Exception or "cannot be applied" not in str(e):
             raise
+        solvetime = solver_timer.toc(None)
         if "TerminationCondition = infeasible" in str(e):
-            raise InsufficientSolutionsError(
-                "No solutions found by the 'or_topas' solver: the model is infeasible"
-            ) from e
-        raise RuntimeError(f"The 'or_topas' solver failed: {e}") from e
+            return (
+                [],
+                solvetime,
+                TerminationCondition.infeasible_or_zero_probability,
+                None,
+            )
+        return (
+            [],
+            solvetime,
+            TerminationCondition.solver_error,
+            f"The 'or_topas' solver failed: {e}",
+        )
     solvetime = solver_timer.toc(None)
-    if not aos_pm.solutions:
-        raise InsufficientSolutionsError("No solutions found by the 'or_topas' solver")
-    return aos_pm.solutions, solvetime
+    solutions = list(aos_pm.solutions)
+    if not solutions:
+        return [], solvetime, TerminationCondition.infeasible_or_zero_probability, None
+    asked = solver_options.get("num_solutions")
+    if asked is not None and len(solutions) < asked:
+        return (
+            solutions,
+            solvetime,
+            TerminationCondition.insufficient_solutions,
+            f"Asked or_topas for {asked} solutions, but it found only "
+            f"{len(solutions)}: every other assignment is infeasible, has "
+            "probability zero, or is outside the requested optimality gap.",
+        )
+    return solutions, solvetime, TerminationCondition.optimal, None
 
 
 def _solve_pyomo(repn: PyomoFactorRepresentation, q: munch.Munch) -> munch.Munch:
@@ -190,10 +221,12 @@ def solve_pyomo_map_query_model(
     other solvers, the c5 constraints are added to the model before solving.
 
     If the solver proves the model infeasible (the evidence or the
-    constraints exclude every assignment), the result has no solution
-    (:func:`~conin.algorithms.inference.results.no_solution_results`); other solver
-    failures raise ``RuntimeError``.  ``solver="or_topas"`` raises for an
-    infeasible model too.
+    constraints exclude every assignment, or leave only zero-probability
+    rows of the factors), the result has no solution and the termination
+    condition ``infeasible_or_zero_probability``.  A solver limit or failure
+    gives no solution either, with ``status`` ``"aborted"`` or ``"error"``
+    and the solver's termination in ``termination_message``
+    (:func:`termination_of`).
     """
     solver = mip_solver(solver)
     if timing:  # pragma:nocover
@@ -213,7 +246,9 @@ def solve_pyomo_map_query_model(
         if timing:  # pragma:nocover
             timer.toc("Initialize solver")
 
-        aos_solutions, solvetime = solve_with_or_topas(model, solver_options, tee=tee)
+        aos_solutions, solvetime, tc, message = solve_with_or_topas(
+            model, solver_options, tee=tee
+        )
 
         if timing:  # pragma:nocover
             timer.toc("Completed optimization")
@@ -258,12 +293,18 @@ def solve_pyomo_map_query_model(
         solver_timer.tic(None)
         res = opt.solve(tee=tee, save_results=False)
         solvetime = solver_timer.toc(None)
+        tc, message = termination_of(res)
 
         if timing:  # pragma:nocover
             timer.toc("Completed optimization")
 
-        if is_infeasible(res):
-            return no_solution_results(solvetime)
+        if tc != TerminationCondition.optimal:
+            return map_results(
+                [],
+                solvetime=solvetime,
+                termination_condition=tc,
+                termination_message=message,
+            )
         solutions = [parse_model_solution_pyomo_map_query(model)]
         if cut_generator is not None:
             cut_stats = munch.Munch(
@@ -287,14 +328,19 @@ def solve_pyomo_map_query_model(
 
         solver_timer = TicTocTimer()
         solver_timer.tic(None)
-        res, infeasible = solve_model(opt, model, tee=tee)
+        res, tc, message = solve_model(opt, model, tee=tee)
         solvetime = solver_timer.toc(None)
 
         if timing:  # pragma:nocover
             timer.toc("Completed optimization")
 
-        if infeasible:
-            return no_solution_results(solvetime)
+        if tc != TerminationCondition.optimal:
+            return map_results(
+                [],
+                solvetime=solvetime,
+                termination_condition=tc,
+                termination_message=message,
+            )
         solutions = [parse_model_solution_pyomo_map_query(model)]
 
     #
@@ -308,7 +354,12 @@ def solve_pyomo_map_query_model(
     if timing:  # pragma:nocover
         timer.toc("optimize_map_query_model - STOP")
 
-    results = map_results(solutions, solvetime=solvetime)
+    results = map_results(
+        solutions,
+        solvetime=solvetime,
+        termination_condition=tc,
+        termination_message=message,
+    )
     if cut_stats is not None:
         results.cut_stats = cut_stats
         if timing:  # pragma:nocover

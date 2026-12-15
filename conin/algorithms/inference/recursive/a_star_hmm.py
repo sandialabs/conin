@@ -111,5 +111,6 @@ def _recursive_a_star(
         solutions,
         solvetime=ans_.solvetime,
         termination_condition=ans_.termination_condition,
+        termination_message=ans_.termination_message,
     )
     return score_hmm_solutions(results, hmm, observed)

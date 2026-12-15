@@ -8,14 +8,25 @@ functions it dispatches to) returns a ``Munch`` with
     found).
 ``solutions``
     The solutions found, best first.
+``status``
+    A :class:`SolverStatus`: whether the answer can be trusted.  ``"ok"``
+    (the solutions asked for, or a proof that there are none),
+    ``"warning"`` (fewer solutions than asked for), ``"aborted"`` (a limit
+    stopped the search) or ``"error"`` (the solver failed).  It follows
+    from the termination condition (:data:`STATUS_OF`).
 ``termination_condition``
-    ``"ok"``, or why the search stopped (for example
-    ``"max_iterations: 10"``).  :data:`INFEASIBLE` if the query has
-    no solution: the evidence or the constraints exclude every assignment,
-    or leave only assignments of probability zero.  Every method returns
-    :func:`no_solution_results` then (``solution`` is ``None`` and
-    ``solutions`` empty), except the integer program with
-    ``solver="or_topas"``, which raises.
+    A :class:`TerminationCondition`: why the query stopped.  ``"optimal"``
+    if the solutions asked for were found.  If the query has no solution
+    (the evidence or the constraints exclude every assignment, or leave only
+    assignments of probability zero), ``solution`` is ``None``,
+    ``solutions`` is empty and the condition is one of :data:`NO_SOLUTION`:
+    ``"infeasible"``, ``"zero_probability"``, or
+    ``"infeasible_or_zero_probability"`` for the methods that cannot tell
+    the two apart (:func:`has_no_solution` tests for all three).
+    Both enums are string enums, so they compare equal to their strings.
+``termination_message``
+    A sentence about the termination condition for a person: for example
+    how many solutions were asked for and found, or the solver's error.
 ``solvetime``
     The time spent in the solver or the search, in seconds.
 
@@ -48,6 +59,7 @@ decoded augmented path).
 """
 
 import math
+from enum import StrEnum
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
@@ -57,8 +69,72 @@ from conin.graphical_models import HiddenMarkovModel
 from conin.graphical_models.assignments import as_sequence
 from conin.algorithms.scoring.assignment import hmm_path_log_potential, log_potential
 
-INFEASIBLE = "infeasible"
-"""The ``termination_condition`` of a query without a solution."""
+
+class SolverStatus(StrEnum):
+    """Whether a MAP query gave an answer that can be trusted."""
+
+    ok = "ok"
+    """A definitive answer: the best solutions, or a proof that there are none."""
+    warning = "warning"
+    """An answer, but weaker than asked for (fewer solutions than requested)."""
+    aborted = "aborted"
+    """A limit stopped the search; the solutions may be suboptimal or missing."""
+    error = "error"
+    """The solver failed; there is no answer."""
+
+
+class TerminationCondition(StrEnum):
+    """Why a MAP query stopped (see :data:`STATUS_OF`)."""
+
+    optimal = "optimal"
+    infeasible = "infeasible"
+    zero_probability = "zero_probability"
+    infeasible_or_zero_probability = "infeasible_or_zero_probability"
+    insufficient_solutions = "insufficient_solutions"
+    max_iterations = "max_iterations"
+    max_time = "max_time"
+    max_prefixes = "max_prefixes"
+    solver_error = "solver_error"
+    unknown = "unknown"
+
+
+_TC = TerminationCondition
+
+STATUS_OF: dict[TerminationCondition, SolverStatus] = {
+    _TC.optimal: SolverStatus.ok,
+    _TC.infeasible: SolverStatus.ok,
+    _TC.zero_probability: SolverStatus.ok,
+    _TC.infeasible_or_zero_probability: SolverStatus.ok,
+    _TC.insufficient_solutions: SolverStatus.warning,
+    _TC.max_iterations: SolverStatus.aborted,
+    _TC.max_time: SolverStatus.aborted,
+    _TC.max_prefixes: SolverStatus.aborted,
+    _TC.solver_error: SolverStatus.error,
+    _TC.unknown: SolverStatus.error,
+}
+"""The ``status`` of each ``termination_condition``."""
+
+NO_SOLUTION: frozenset[TerminationCondition] = frozenset(
+    {_TC.infeasible, _TC.zero_probability, _TC.infeasible_or_zero_probability}
+)
+"""The termination conditions that prove the query has no solution."""
+
+DEFAULT_MESSAGES: dict[TerminationCondition, str] = {
+    _TC.optimal: "The solutions asked for were found.",
+    _TC.infeasible: "The evidence or the constraints exclude every assignment.",
+    _TC.zero_probability: "Every assignment allowed has probability zero.",
+    _TC.infeasible_or_zero_probability: (
+        "No assignment is allowed: the evidence or the constraints exclude "
+        "every assignment, or the allowed ones have probability zero."
+    ),
+    _TC.insufficient_solutions: "Fewer solutions were found than asked for.",
+    _TC.max_iterations: "The search stopped at max_iterations.",
+    _TC.max_time: "The search stopped at max_time.",
+    _TC.max_prefixes: "The search stopped at max_prefixes.",
+    _TC.solver_error: "The solver failed.",
+    _TC.unknown: "The solver stopped for an unknown reason.",
+}
+"""The ``termination_message`` used when the method gives none."""
 
 
 def map_solution(
@@ -74,38 +150,95 @@ def map_results(
     solutions: Iterable[munch.Munch],
     *,
     solvetime: float,
-    termination_condition: str = "ok",
+    termination_condition: TerminationCondition = TerminationCondition.optimal,
+    termination_message: str | None = None,
+    status: SolverStatus | None = None,
     **extra: Any,
 ) -> munch.Munch:
-    """The result of a MAP query; ``solution`` is the first of ``solutions``."""
+    """The result of a MAP query; ``solution`` is the first of ``solutions``.
+
+    ``status`` defaults to :data:`STATUS_OF` of the termination condition
+    and ``termination_message`` to its :data:`DEFAULT_MESSAGES` entry.
+    """
+    termination_condition = TerminationCondition(termination_condition)
     solutions = list(solutions)
     return munch.Munch(
         solution=solutions[0] if solutions else None,
         solutions=solutions,
+        status=SolverStatus(status or STATUS_OF[termination_condition]),
         termination_condition=termination_condition,
+        termination_message=termination_message
+        or DEFAULT_MESSAGES[termination_condition],
         solvetime=solvetime,
         **extra,
     )
 
 
-def no_solution_results(solvetime: float) -> munch.Munch:
-    """The result of a query without a solution (:data:`INFEASIBLE`)."""
-    return map_results([], solvetime=solvetime, termination_condition=INFEASIBLE)
+def no_solution_results(
+    solvetime: float,
+    termination_condition: TerminationCondition = (
+        TerminationCondition.infeasible_or_zero_probability
+    ),
+    termination_message: str | None = None,
+) -> munch.Munch:
+    """The result of a query proved to have no solution (one of :data:`NO_SOLUTION`)."""
+    if termination_condition not in NO_SOLUTION:
+        raise ValueError(f"{termination_condition!r} is not in NO_SOLUTION")
+    return map_results(
+        [],
+        solvetime=solvetime,
+        termination_condition=termination_condition,
+        termination_message=termination_message,
+    )
+
+
+def solver_error_results(solvetime: float, message: str, **extra: Any) -> munch.Munch:
+    """The result of a query whose solver failed (``status`` ``"error"``)."""
+    return map_results(
+        [],
+        solvetime=solvetime,
+        termination_condition=TerminationCondition.solver_error,
+        termination_message=message,
+        **extra,
+    )
+
+
+def has_no_solution(results: munch.Munch) -> bool:
+    """Whether ``results`` prove that the query has no solution."""
+    return results.termination_condition in NO_SOLUTION
 
 
 def _drop_impossible(results: munch.Munch) -> munch.Munch:
     """Remove the solutions of probability zero (``log_potential == -inf``).
 
-    The results are changed in place: without a solution left, they become
-    :func:`no_solution_results`.
+    The results are changed in place.  Without a solution left, the
+    termination condition becomes ``zero_probability`` (the method found
+    allowed assignments, all of probability zero); with some left, it becomes
+    ``insufficient_solutions``.
     """
     solutions = [s for s in results.solutions if s.log_potential != -math.inf]
-    if len(solutions) == len(results.solutions):
+    dropped = len(results.solutions) - len(solutions)
+    if not dropped:
         return results
     results.solutions = solutions
     results.solution = solutions[0] if solutions else None
-    if not solutions:
-        results.termination_condition = INFEASIBLE
+    if results.termination_condition != TerminationCondition.optimal:
+        return results
+    if solutions:
+        tc = TerminationCondition.insufficient_solutions
+        message = (
+            f"Found {len(solutions) + dropped} solutions, but {dropped} have "
+            f"probability zero and were dropped; {len(solutions)} remain."
+        )
+    else:
+        tc = TerminationCondition.zero_probability
+        message = (
+            "The solver's best assignment has probability zero, so every "
+            "allowed assignment does."
+        )
+    results.termination_condition = tc
+    results.status = STATUS_OF[tc]
+    results.termination_message = message
     return results
 
 

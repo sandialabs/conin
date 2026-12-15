@@ -29,7 +29,8 @@ import pytest
 
 from conin import log_probability_query, map_query
 from conin.config import default_mip_solver
-from conin.exceptions import InsufficientSolutionsError, InvalidInputError
+from conin.algorithms.inference.results import NO_SOLUTION, TerminationCondition
+from conin.exceptions import InvalidInputError
 from conin.graphical_models import create_bn_from_dbn
 from conin.tests.optional import torch_installed as torch_available
 from conin.util import try_import
@@ -182,20 +183,43 @@ def _assignment(c, states):
     return x
 
 
+def _check_status(results, best, k, constrained):
+    """The problems of the status of a result asking for ``k`` solutions."""
+    tc = results.termination_condition
+    if not best:
+        allowed = set(NO_SOLUTION)
+        if constrained:
+            # The constraints may be what excludes everything.
+            allowed.discard(TerminationCondition.zero_probability)
+        expected_status = "ok"
+    elif len(best) < k:
+        allowed = {TerminationCondition.insufficient_solutions}
+        expected_status = "warning"
+    else:
+        allowed = {TerminationCondition.optimal}
+        expected_status = "ok"
+    problems = []
+    if tc not in allowed:
+        problems.append(f"termination_condition {tc!r}, expected one of {allowed}")
+    if results.status != expected_status:
+        problems.append(f"status {results.status!r}, expected {expected_status!r}")
+    if not results.termination_message:
+        problems.append("no termination_message")
+    return problems
+
+
 def _check_map(c, results, best, constrained):
     """The problems of a MAP result (an empty list if it agrees with ``best``)."""
     if not best:
         if results.solution is not None or results.solutions:
             return [f"expected no solution, got {results.solution.states}"]
-        if results.termination_condition != "infeasible":
-            return [f"termination_condition {results.termination_condition!r}"]
-        return []
+        return _check_status(results, best, 1, constrained)
     if results.solution is None:
         return [
             f"no solution (termination {results.termination_condition!r}), "
             f"expected {best[0][0]:.6f}"
         ]
-    problems = []
+    problems = _check_status(results, best, 1, constrained)
     soln = results.solution
     if not math.isclose(soln.log_potential, best[0][0], abs_tol=TOL):
         problems.append(
@@ -264,6 +288,7 @@ def test_a_star_top_k_agrees_with_brute_force(kind, i, family):
         assert c.score(x) == pytest.approx(soln.log_potential, abs=TOL)
     # Different assignments
     assert len({tuple(s.states) for s in results.solutions}) == len(got)
+    assert not _check_status(results, best, k, family is not None)
 
 
 @pytest.mark.skipif(not or_topas_available, reason="or_topas is not installed")
@@ -286,17 +311,6 @@ def test_or_topas_top_k_agrees_with_brute_force(kind, i, ip_formulation, family)
     options = {} if ip_formulation == "default" else {"ip_formulation": ip_formulation}
     model = constrained_model(c, family)
     solver_options = dict(num_solutions=k, solver=default_mip_solver)
-    if not best:
-        with pytest.raises(InsufficientSolutionsError, match="No solutions found"):
-            map_query(
-                model,
-                method="integer_program",
-                solver="or_topas",
-                solver_options=solver_options,
-                **c.query,
-                **options,
-            )
-        return
     results = map_query(
         model,
         method="integer_program",
@@ -317,6 +331,7 @@ def test_or_topas_top_k_agrees_with_brute_force(kind, i, ip_formulation, family)
         assert c.score(x) == pytest.approx(soln.log_potential, abs=TOL)
     # Different assignments
     assert len({tuple(sorted(x.items(), key=str)) for x in xs}) == len(got)
+    assert not _check_status(results, best, k, True)
 
 
 def _random_subset(rng, names, low, high):
