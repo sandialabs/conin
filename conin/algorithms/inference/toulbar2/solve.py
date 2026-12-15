@@ -98,8 +98,9 @@ def solve_toulbar2_map_query_model(
     munch.Munch
         ``solution`` (``states``, ``{node: state}``; ``solver_objective``,
         the CFN's primal bound, an integer cost; ``log_potential`` is
-        ``None``), ``solutions`` (``[solution]``), ``termination_condition``
-        (``"optimal"``) and ``solvetime``; see :mod:`conin.algorithms.inference.results`.
+        ``None``), ``solutions`` (``[solution]``), ``status``,
+        ``termination_condition`` (``"optimal"``), ``termination_message`` and
+        ``solvetime``; see :mod:`conin.algorithms.inference.results`.
         If the CFN has no solution (the constraints or the evidence exclude
         every assignment), ``solution`` is ``None``, ``solutions`` is empty
         and ``termination_condition`` is ``"infeasible_or_zero_probability"``.

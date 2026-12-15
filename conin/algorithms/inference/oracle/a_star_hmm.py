@@ -40,7 +40,8 @@ def a_star_(
 
     Returns:
         munch.Munch: ``solution`` (``None`` if no solution was found),
-        ``solutions``, ``termination_condition`` and ``solvetime`` (see
+        ``solutions``, ``status``, ``termination_condition``,
+        ``termination_message`` and ``solvetime`` (see
         :mod:`conin.algorithms.inference.results`); the ``states`` of the solutions are
         tuples of internal indices and their ``log_potential`` is the search
         score.
@@ -97,12 +98,14 @@ def a_star(
         expanded, ``max_time`` the time in seconds, and ``max_prefixes`` the
         number of prefixes kept in the open set, which bounds the memory the
         search uses; ``termination_condition`` names the limit that stopped
-        the search (e.g. ``"max_prefixes: 1000001"``).
+        the search (e.g. ``"max_prefixes"``, status ``"aborted"``), and
+        ``termination_message`` its value and the solutions found.
 
     Returns
     -------
     munch.Munch
-        ``solution``, ``solutions``, ``termination_condition`` and
+        ``solution``, ``solutions``, ``status``, ``termination_condition``,
+        ``termination_message`` and
         ``solvetime``; each solution has ``states`` (the hidden states),
         ``log_potential`` (``log P(hidden, observed)``) and
         ``solver_objective`` (``None``).  See :mod:`conin.algorithms.inference.results`.

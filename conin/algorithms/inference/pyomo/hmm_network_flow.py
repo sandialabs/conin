@@ -108,7 +108,8 @@ def lp_inference(
     Returns
     -------
     munch.Munch
-        ``solution``, ``solutions``, ``termination_condition`` and
+        ``solution``, ``solutions``, ``status``, ``termination_condition``,
+        ``termination_message`` and
         ``solvetime``; the solution has ``states`` (the hidden states),
         ``log_potential`` (``log P(hidden, observed)``) and
         ``solver_objective`` (the LP objective).  See
@@ -234,7 +235,8 @@ def ip_inference(
     Returns
     -------
     munch.Munch
-        ``solution``, ``solutions``, ``termination_condition`` and
+        ``solution``, ``solutions``, ``status``, ``termination_condition``,
+        ``termination_message`` and
         ``solvetime``; each solution has ``states`` (the hidden states),
         ``log_potential`` (``log P(hidden, observed)``),
         ``solver_objective`` (the IP objective) and ``variables`` (the

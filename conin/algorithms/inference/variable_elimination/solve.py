@@ -49,7 +49,8 @@ def solve_variable_elimination_map_query_model(
     munch.Munch
         ``solution`` (``states``, a dict; ``log_potential`` and
         ``solver_objective`` are ``None``), ``solutions`` (``[solution]``),
-        ``status``, ``termination_condition`` and ``solvetime``; see
+        ``status``, ``termination_condition``, ``termination_message`` and
+        ``solvetime``; see
         :mod:`conin.algorithms.inference.results`.  If the evidence (with the
         constraint factors) has probability zero, there is no solution
         (``infeasible_or_zero_probability``: constraint factors are zeros too).
