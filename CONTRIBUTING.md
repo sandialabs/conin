@@ -272,7 +272,8 @@ its results and/or effects.
   the tests that need Gurobi (listed in ``.github/workflows/pytest.yml``)
   with the size-limited license of the ``gurobipy`` wheel, so their models
   must stay under 2000 variables and constraints; add a new Gurobi test file
-  to that job.
+  to that job. Its ``-k`` filter leaves out the constrained wide BN examples
+  by name, so update it when renaming them or adding a larger example.
 - Random tests pass a seeded generator as ``rng=``; ``np.random.seed`` has no
   effect on conin's samplers.
 - MAP results include a solve time, so compare ``results.solutions``, not
