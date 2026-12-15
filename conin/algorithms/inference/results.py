@@ -30,7 +30,7 @@ import dataclasses
 import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Self
 
 from conin.graphical_models import HiddenMarkovModel
 from conin.graphical_models.assignments import as_sequence
@@ -114,7 +114,7 @@ class MapSolution:
     variables: dict[Any, Any] | None = None
     augmented: Any = None
 
-    def replace(self, **changes: Any) -> "MapSolution":
+    def replace(self, **changes: Any) -> Self:
         """A copy with ``changes`` (:func:`dataclasses.replace`)."""
         return dataclasses.replace(self, **changes)
 
@@ -135,7 +135,8 @@ class MapQueryResults(AlgorithmResults):
         MAP_TERMINATION_CONDITIONS
     )
 
-    solutions: tuple[MapSolution, ...] = ()
+    solutions: Sequence[MapSolution] = ()
+    """A tuple (a sequence passed in is converted)."""
     num_requested: int = 1
     cut_stats: CutStats | None = None
 

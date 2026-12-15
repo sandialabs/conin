@@ -27,7 +27,6 @@ import time
 from collections.abc import Callable, Sequence
 from typing import Any
 
-import munch
 import numpy as np
 
 from conin.algorithms.inference.results import (
@@ -130,7 +129,7 @@ def hmm_a_star(
 
     Returns
     -------
-    munch.Munch
+    MapQueryResults
         :func:`conin.algorithms.inference.results.map_results` with ``states`` as tuples
         of internal indices and ``log_potential`` the search score
         (``log P(hidden, observed)``, a ``numpy.float64``).
@@ -192,7 +191,7 @@ def hmm_a_star(
     n_infeasible = 0
     termination_condition = TerminationCondition.unknown
     limit = ""
-    output: list[munch.Munch] = []
+    output: list[MapSolution] = []
     while open_set:
         item = heapq.heappop(open_set)
         seq = item.seq

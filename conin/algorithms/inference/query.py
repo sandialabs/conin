@@ -279,9 +279,9 @@ def map_query(
 
     Returns
     -------
-    munch.Munch
-        The same keys for every method (see :mod:`conin.algorithms.inference.results`):
-        ``solution`` (the best solution), ``solutions`` (best first),
+    MapQueryResults
+        The same for every method (see :mod:`conin.algorithms.inference.results`):
+        ``solution`` (the best solution), ``solutions`` (a tuple, best first),
         ``status`` (``"ok"``, ``"warning"``, ``"aborted"`` or ``"error"``),
         ``termination_condition`` (``"optimal"`` or why the query stopped),
         ``termination_message`` (the details, for a person) and

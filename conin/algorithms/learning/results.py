@@ -57,7 +57,7 @@ class LearningResults(AlgorithmResults):
     )
 
     model: Any
-    history: tuple[float, ...] = ()
+    history: Sequence[float] = ()
     iterations: int = 0
 
     def __post_init__(self) -> None:

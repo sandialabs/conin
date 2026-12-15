@@ -33,7 +33,7 @@ def viterbi_(
             (``representation("matvec")`` of the HMM).
 
     Returns:
-        munch.Munch: The result (see :mod:`conin.algorithms.inference.results`); the
+        MapQueryResults: The result (see :mod:`conin.algorithms.inference.results`); the
         ``states`` of the solution are internal indices and its
         ``log_potential`` is the Viterbi score.  If every hidden sequence has
         probability zero with the observations, there is no solution
@@ -114,7 +114,7 @@ def viterbi(
             (otherwise ``InvalidInputError`` is raised).
 
     Returns:
-        munch.Munch: ``solution``, ``solutions``, ``status``, ``termination_condition``,
+        MapQueryResults: ``solution``, ``solutions``, ``status``, ``termination_condition``,
         ``termination_message`` and ``solvetime``; the solution has ``states``
         (the hidden states),
         ``log_potential`` (``log P(hidden, observed)``) and

@@ -47,9 +47,9 @@ def solve_variable_elimination_map_query_model(
 
     Returns
     -------
-    munch.Munch
+    MapQueryResults
         ``solution`` (``states``, a dict; ``log_potential`` and
-        ``solver_objective`` are ``None``), ``solutions`` (``[solution]``),
+        ``solver_objective`` are ``None``), ``solutions`` (``(solution,)``),
         ``status``, ``termination_condition``, ``termination_message`` and
         ``solvetime``; see
         :mod:`conin.algorithms.inference.results`.  If the evidence (with the

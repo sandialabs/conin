@@ -32,7 +32,7 @@ equal to their strings (``results.status == "ok"``).
 import dataclasses
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Self
 
 import munch
 
@@ -169,7 +169,7 @@ class AlgorithmResults:
         """:data:`STATUS_OF` the termination condition."""
         return STATUS_OF[self.termination_condition]
 
-    def replace(self, **changes: Any) -> "AlgorithmResults":
+    def replace(self, **changes: Any) -> Self:
         """A copy with ``changes`` (:func:`dataclasses.replace`), checked again.
 
         Changing the termination condition without a ``termination_message``

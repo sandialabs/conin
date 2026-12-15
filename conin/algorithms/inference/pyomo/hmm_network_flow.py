@@ -112,7 +112,7 @@ def lp_inference(
 
     Returns
     -------
-    munch.Munch
+    MapQueryResults
         ``solution``, ``solutions``, ``status``, ``termination_condition``,
         ``termination_message`` and
         ``solvetime``; the solution has ``states`` (the hidden states),
@@ -239,7 +239,7 @@ def ip_inference(
 
     Returns
     -------
-    munch.Munch
+    MapQueryResults
         ``solution``, ``solutions``, ``status``, ``termination_condition``,
         ``termination_message`` and
         ``solvetime``; each solution has ``states`` (the hidden states),

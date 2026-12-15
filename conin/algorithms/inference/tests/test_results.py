@@ -898,3 +898,14 @@ def test_map_results_extra_and_to_dict():
     results.extra.status = "mine"
     with pytest.raises(ValueError, match="shadows"):
         results.to_dict()
+
+
+def test_to_dict_of_real_results_is_json():
+    # Experiments write results.to_dict() with json (conin_scaling_experiments).
+    import json
+
+    results = map_query(hex_.sticky_hmm(), method="viterbi", evidence=OBSERVED)
+    results.extra.total_time = 0.25
+    d = json.loads(json.dumps(results.to_dict()))
+    assert d["solutions"][0]["states"] == ["h0"] * 5
+    assert d["status"] == "ok" and d["total_time"] == 0.25

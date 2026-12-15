@@ -53,7 +53,7 @@ def recursive_a_star(
 
     Returns
     -------
-    munch.Munch
+    MapQueryResults
         ``solution`` (``None`` if no solution was found), ``solutions``,
         ``status``, ``termination_condition``, ``termination_message`` and
         ``solvetime``; each solution has

@@ -168,7 +168,9 @@ def solve_with_or_topas(
 
 
 def requested_solutions(
-    solver: str, solver_options: dict[str, Any] | None, tc: TerminationCondition
+    solver: str | None,
+    solver_options: Mapping[str, Any] | None,
+    tc: TerminationCondition,
 ) -> int | None:
     """The ``num_requested`` of the results: or_topas's ``num_solutions``.
 

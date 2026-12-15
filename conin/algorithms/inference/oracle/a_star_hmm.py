@@ -38,7 +38,7 @@ def a_star_(
             (``representation("matvec")`` of the HMM; ``oracle.hmm`` if omitted)
 
     Returns:
-        munch.Munch: ``solution`` (``None`` if no solution was found),
+        MapQueryResults: ``solution`` (``None`` if no solution was found),
         ``solutions``, ``status``, ``termination_condition``,
         ``termination_message`` and ``solvetime`` (see
         :mod:`conin.algorithms.inference.results`); the ``states`` of the solutions are
@@ -102,7 +102,7 @@ def a_star(
 
     Returns
     -------
-    munch.Munch
+    MapQueryResults
         ``solution``, ``solutions``, ``status``, ``termination_condition``,
         ``termination_message`` and
         ``solvetime``; each solution has ``states`` (the hidden states),
