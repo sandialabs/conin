@@ -228,7 +228,7 @@ def test_map_query_a_star_without_a_solution():
 
 @pytest.mark.parametrize("T", [11, 12, 13, 14])
 @pytest.mark.parametrize("num_solutions", [1, 3])
-def test_chmm1_oracle_matches_brute_force(T, num_solutions):
+def test_sticky_h0_count_hmm_oracle_matches_brute_force(T, num_solutions):
     cmodel = tc.sticky_h0_count_hmm(family="oracle")
     observed = (["o1", "o0", "o1"] * 5)[:T]
     results = a_star(observed=observed, hmm=cmodel, num_solutions=num_solutions)

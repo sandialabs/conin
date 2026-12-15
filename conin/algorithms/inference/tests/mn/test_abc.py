@@ -1,6 +1,7 @@
 import pyomo.opt
 import pytest
 
+from conin.config import default_mip_solver
 from conin.examples.tests.expected import SECOND_BEST, expected_states
 from conin.util import try_import
 from conin.examples import markov_network as examples
@@ -12,8 +13,7 @@ with try_import() as pytoulbar2_available:
 with try_import() as or_topas_available:
     import or_topas  # noqa: F401
 
-mip_solver = pyomo.opt.check_available_solvers("gurobi", "highs", "glpk")
-mip_solver = mip_solver[0] if mip_solver else None
+mip_solver = default_mip_solver
 gurobi_available = len(pyomo.opt.check_available_solvers("gurobi")) > 0
 
 
@@ -39,7 +39,7 @@ skipif_toulbar2_not_available = pytest.mark.skipif(
 
 
 @skipif_no_mip_solvers
-def test2_ABC_mip():
+def test_abc_mn_mip_evidence():
     """
     Testing abc_mn with Pyomo MIP solvers
     Specifying evidence.
@@ -67,7 +67,7 @@ def test2_ABC_mip():
 
 
 @skipif_no_mip_solvers
-def test_ABC_constrained_pyomo_mip():
+def test_abc_all_different_mn_pyomo_mip():
     """
     Testing abc_mn with Pyomo MIP solvers
     Constrain the inference to ensure that all variables have different values.
@@ -96,7 +96,7 @@ def test_ABC_constrained_pyomo_mip():
 
 
 @skipif_toulbar2_not_available
-def test2_ABC_toulbar2():
+def test_abc_mn_toulbar2_evidence():
     """
     Testing abc_mn with toulbar2 solver
     Specifying evidence.
@@ -126,7 +126,7 @@ def test2_ABC_toulbar2():
 
 
 @skipif_toulbar2_not_available
-def test_ABC_constrained_toulbar2():
+def test_abc_all_different_mn_toulbar2():
     """
     Testing abc_mn with toulbar2 solver
     Constrain the inference to ensure that all variables have different values.
@@ -160,7 +160,7 @@ def test_ABC_constrained_toulbar2():
 
 @skipif_no_mip_solvers
 @skipif_ortopas_not_available
-def test_ABC_topas_balas_ask_1_solution():
+def test_abc_mn_topas_balas_ask_1_solution():
     example = examples.abc_mn()
     q = expected_states("abc_mn")
 
@@ -186,7 +186,7 @@ def test_ABC_topas_balas_ask_1_solution():
 
 @skipif_gurobi_not_available
 @skipif_ortopas_not_available
-def test_ABC_topas_gurobi_ask_1_solution():
+def test_abc_mn_topas_gurobi_ask_1_solution():
     example = examples.abc_mn()
     q = expected_states("abc_mn")
 
@@ -211,7 +211,7 @@ def test_ABC_topas_gurobi_ask_1_solution():
 
 @skipif_no_mip_solvers
 @skipif_ortopas_not_available
-def test_ABC2_topas_balas_ask_2_solution():
+def test_abc_ranked_mn_topas_balas_ask_2_solution():
     example = examples.abc_ranked_mn()
     q = expected_states("abc_ranked_mn")
 
@@ -239,7 +239,7 @@ def test_ABC2_topas_balas_ask_2_solution():
 
 @skipif_gurobi_not_available
 @skipif_ortopas_not_available
-def test_ABC2_topas_gurobi_ask_2_solution():
+def test_abc_ranked_mn_topas_gurobi_ask_2_solution():
     example = examples.abc_ranked_mn()
     solver_options = dict(
         num_solutions=2,
@@ -264,7 +264,7 @@ def test_ABC2_topas_gurobi_ask_2_solution():
 
 @skipif_gurobi_not_available
 @skipif_ortopas_not_available
-def test_ABC2_topas_gurobi_ask_2_with_opt_gap_solution():
+def test_abc_ranked_mn_topas_gurobi_ask_2_with_opt_gap_solution():
     example = examples.abc_ranked_mn()
     solver_options = dict(
         num_solutions=2,
@@ -288,7 +288,7 @@ def test_ABC2_topas_gurobi_ask_2_with_opt_gap_solution():
 
 @skipif_ortopas_not_available
 @skipif_no_mip_solvers
-def test_ABC_constrained_pyomo_topas_balas_ask_1_solution():
+def test_abc_ranked_all_different_mn_topas_balas_ask_1_solution():
     example = examples.abc_ranked_all_different_mn(family="pyomo")
     solver_options = dict(
         num_solutions=1,
@@ -312,7 +312,7 @@ def test_ABC_constrained_pyomo_topas_balas_ask_1_solution():
 
 @skipif_gurobi_not_available
 @skipif_ortopas_not_available
-def test_ABC2_constrained_pyomo_topas_balas_ask_2_solution():
+def test_abc_ranked_all_different_mn_topas_balas_ask_2_solution():
     example = examples.abc_ranked_all_different_mn(family="pyomo")
     solver_options = dict(
         num_solutions=2,
@@ -337,7 +337,7 @@ def test_ABC2_constrained_pyomo_topas_balas_ask_2_solution():
 
 @skipif_gurobi_not_available
 @skipif_ortopas_not_available
-def test_ABC2_constrained_pyomo_topas_gurobi_ask_1_solution():
+def test_abc_ranked_all_different_mn_topas_gurobi_ask_1_solution():
     example = examples.abc_ranked_all_different_mn(family="pyomo")
     solver_options = dict(
         num_solutions=1,
@@ -361,7 +361,7 @@ def test_ABC2_constrained_pyomo_topas_gurobi_ask_1_solution():
 
 @skipif_gurobi_not_available
 @skipif_ortopas_not_available
-def test_ABC2_constrained_pyomo_topas_gurobi_ask_2_solution():
+def test_abc_ranked_all_different_mn_topas_gurobi_ask_2_solution():
     example = examples.abc_ranked_all_different_mn(family="pyomo")
     solver_options = dict(
         num_solutions=2,

@@ -1,6 +1,6 @@
-import pyomo.opt
 import pytest
 
+from conin.config import default_mip_solver
 from conin.examples.tests.expected import expected_states
 from conin.util import try_import
 from conin.examples import bayesian_network as examples
@@ -11,8 +11,7 @@ from conin.algorithms.inference import map_query
 with try_import() as pytoulbar2_available:
     import pytoulbar2  # noqa: F401
 
-mip_solver = pyomo.opt.check_available_solvers("gurobi", "highs", "glpk")
-mip_solver = mip_solver[0] if mip_solver else None
+mip_solver = default_mip_solver
 
 
 skipif_no_mip_solvers = pytest.mark.skipif(

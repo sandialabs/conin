@@ -1,8 +1,8 @@
 from math import log
 
 import pytest
-import pyomo.opt
 
+from conin.config import default_mip_solver
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.representations.pyomo.factor_repn import (
     extract_factor_representation,
@@ -10,8 +10,7 @@ from conin.representations.pyomo.factor_repn import (
 )
 from conin.examples import markov_network as examples
 
-mip_solver = pyomo.opt.check_available_solvers("gurobi", "highs", "glpk")
-mip_solver = mip_solver[0] if mip_solver else None
+mip_solver = default_mip_solver
 
 
 #
@@ -135,7 +134,7 @@ def test_factors_over_the_same_nodes_keep_their_rows():
     assert v["A#2", 1, "A"] == State(1)
 
 
-def test_example6_factor_representation():
+def test_two_nodes_mn_factor_representation():
     """
     The factor representation of two_nodes_mn (Obbens, p.18).
 
@@ -180,7 +179,7 @@ def test_example6_factor_representation():
     assert w == w_
 
 
-def test_ABC_factor_representation():
+def test_abc_mn_factor_representation():
     """
     Three variables with pair-wise interactions of equal weights: the factor
     representation of the abc_mn example.
@@ -313,7 +312,7 @@ def test_ABC_factor_representation():
     assert w == w_
 
 
-def test_ABC_constrained_factor_representation():
+def test_abc_all_different_mn_factor_representation():
     """
     The factor representation of the model of the constrained abc_mn example
     (the constraint is not part of it).

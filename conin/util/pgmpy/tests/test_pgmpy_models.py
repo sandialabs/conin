@@ -32,13 +32,23 @@ from . import pgmpy_models
 pytestmark = needs_pgmpy
 
 
-def _twin(name):
-    module, function = pgmpy_models.CONIN_TWINS[name].split(".")
-    return getattr(importlib.import_module(f"conin.examples.{module}"), function)()
+_MODULES = {
+    "mn": "markov_network",
+    "bn": "bayesian_network",
+    "dbn": "dynamic_bayesian_network",
+}
 
 
 def _twin_name(name):
-    return pgmpy_models.CONIN_TWINS[name].split(".")[1]
+    """The conin example a pgmpy model describes (``<example>_pgmpy``)."""
+    return name.removesuffix("_pgmpy")
+
+
+def _twin(name):
+    example = _twin_name(name)
+    kind = example.rsplit("_", 1)[1]
+    module = importlib.import_module(f"conin.examples.{_MODULES[kind]}")
+    return getattr(module, example)()
 
 
 def _assignments(pgm, rng, limit=500):
@@ -52,7 +62,7 @@ def _assignments(pgm, rng, limit=500):
             yield {n: rng.choice(pgm.states[n]) for n in nodes}
 
 
-@pytest.mark.parametrize("name", sorted(pgmpy_models.CONIN_TWINS))
+@pytest.mark.parametrize("name", sorted(pgmpy_models.TWINS))
 def test_converted_model_matches_its_conin_twin(name):
     converted = convert_pgmpy_to_conin(getattr(pgmpy_models, name)())
     expected = _twin(name)
@@ -74,8 +84,8 @@ def test_converted_model_matches_its_conin_twin(name):
     "name",
     [
         name
-        for name in sorted(pgmpy_models.CONIN_TWINS)
-        if "DDBN" not in name and "weather" not in name
+        for name in sorted(pgmpy_models.TWINS)
+        if not _twin_name(name).endswith("_dbn")
     ],
 )
 def test_converted_model_has_the_map_solution(name):
@@ -97,6 +107,6 @@ def test_converted_model_has_the_map_solution(name):
     ids=["map_query", "log_probability_query", "log_potential", "log_probability"],
 )
 def test_pgmpy_models_are_rejected(query):
-    pgm = pgmpy_models.cancer1_BN_pgmpy()
+    pgm = pgmpy_models.cancer_bn_pgmpy()
     with pytest.raises(TypeError, match="convert them with conin.util.pgmpy"):
         query(pgm)

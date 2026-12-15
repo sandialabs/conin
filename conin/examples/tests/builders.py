@@ -65,3 +65,25 @@ def build(builder, family):
     if family == "smoek" and not smoek_available:
         pytest.skip("smoek not installed")
     return builder(family=family) if family else builder()
+
+
+#: The examples whose integer program is over the 2000 variables and
+#: constraints of the license that comes with the gurobipy wheel (the
+#: gurobi-tests CI job): 2087 variables.
+TOO_BIG_FOR_GUROBI_TRIAL = {
+    "wide_bn",
+    "wide_last_two_not_both_one_bn",
+    "wide_no_adjacent_ones_bn",
+}
+
+
+def skip_if_too_big_for_solver(builder, solver):
+    """Skip an integer program test of a wide example when solving with Gurobi.
+
+    The gurobipy wheel's license is limited to 2000 variables and constraints,
+    which the wide examples exceed; a full Gurobi license would solve them.
+    """
+    if solver == "gurobi" and builder.__name__ in TOO_BIG_FOR_GUROBI_TRIAL:
+        pytest.skip(
+            f"{builder.__name__} is too big for the size-limited Gurobi license"
+        )

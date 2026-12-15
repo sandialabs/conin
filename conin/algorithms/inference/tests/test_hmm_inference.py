@@ -1,6 +1,6 @@
 import pytest
-import pyomo.opt
 
+from conin.config import default_mip_solver
 from conin.util import try_import
 
 with try_import() as or_topas_available:
@@ -19,8 +19,7 @@ from conin.algorithms.inference.pyomo import ip_inference
 
 import conin.examples.hidden_markov_model as tc
 
-mip_solver = pyomo.opt.check_available_solvers("gurobi", "highs", "glpk")
-mip_solver = mip_solver[0] if mip_solver else None
+mip_solver = default_mip_solver
 
 # TODO IP Testing
 # TODO Viterbi/LP Testing

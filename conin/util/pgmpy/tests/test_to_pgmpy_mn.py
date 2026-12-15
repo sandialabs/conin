@@ -46,7 +46,7 @@ def check_values(factor, values):
 
 
 @require_pgmpy
-def test_ABC():
+def test_abc_mn():
     conin_pgm = conin.examples.markov_network.abc_mn()
 
     # Convert to pgmpy
@@ -84,7 +84,7 @@ def test_ABC():
 
 
 @require_pgmpy
-def test_ABC2():
+def test_abc_ranked_mn():
     conin_pgm = conin.examples.markov_network.abc_ranked_mn()
 
     # Convert to pgmpy

@@ -1,6 +1,6 @@
 import pytest
-import pyomo.opt
 
+from conin.config import default_mip_solver
 from conin.examples.tests.expected import expected_states
 from conin.util import try_import
 
@@ -10,8 +10,7 @@ from conin.algorithms.inference import map_query
 with try_import() as pytoulbar2_available:
     import pytoulbar2  # noqa: F401
 
-mip_solver = pyomo.opt.check_available_solvers("gurobi", "highs", "glpk")
-mip_solver = mip_solver[0] if mip_solver else None
+mip_solver = default_mip_solver
 
 
 # ===============================================================================
@@ -24,7 +23,7 @@ mip_solver = mip_solver[0] if mip_solver else None
 
 
 @pytest.mark.skipif(not mip_solver, reason="No mip solver installed")
-def test_holmes0_pyomo():
+def test_holmes_bn_pyomo():
     example = examples.holmes_bn()
     variables = None
     evidence = None
@@ -48,7 +47,7 @@ def test_holmes0_pyomo():
 
 
 @pytest.mark.skipif(not pytoulbar2_available, reason="pytoulbar2 not installed")
-def test_holmes0_toulbar2():
+def test_holmes_bn_toulbar2():
     example = examples.holmes_bn()
     variables = None
     evidence = None
@@ -79,7 +78,7 @@ def test_holmes0_toulbar2():
         (["B"], {"R": "r", "W": "-w"}, {"B": "-b"}),
     ],
 )
-def test_holmes_variable_elimination(variables, evidence, expected):
+def test_holmes_bn_variable_elimination(variables, evidence, expected):
     results = map_query(
         examples.holmes_bn(),
         method="variable_elimination",
