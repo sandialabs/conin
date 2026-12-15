@@ -1,7 +1,6 @@
 from collections.abc import Sequence
 from typing import Any
 
-import munch
 import numpy as np
 from pyomo.common.timing import TicTocTimer
 
@@ -9,16 +8,20 @@ from conin.constrained_models import ConstrainedGraphicalModel
 from conin.graphical_models import HiddenMarkovModel
 from conin.graphical_models.assignments import TimeSequence, as_sequence
 from conin.algorithms.inference.results import (
+    replace_states,
     map_results,
-    map_solution,
+    MapQueryResults,
+    MapSolution,
     no_solution_results,
-    TerminationCondition,
     score_hmm_solutions,
+    TerminationCondition,
 )
 from conin.representations.matvec import MatVecHMMRepresentation
 
 
-def viterbi_(*, observed: Sequence[int], hmm: MatVecHMMRepresentation) -> munch.Munch:
+def viterbi_(
+    *, observed: Sequence[int], hmm: MatVecHMMRepresentation
+) -> MapQueryResults:
     """
     Performs the Viterbi algorithm to find the most likely sequence of hidden states.
 
@@ -90,8 +93,7 @@ def viterbi_(*, observed: Sequence[int], hmm: MatVecHMMRepresentation) -> munch.
     for t in range(time_steps - 2, -1, -1):
         hidden[t] = backpointer[hidden[t + 1], t + 1]
 
-    soln = map_solution(hidden)
-    soln.log_potential = max_prob
+    soln = MapSolution(states=hidden, log_potential=max_prob)
     return map_results([soln], solvetime=timer.toc(None))
 
 
@@ -99,7 +101,7 @@ def viterbi(
     *,
     observed: TimeSequence,
     hmm: HiddenMarkovModel | ConstrainedGraphicalModel,
-) -> munch.Munch:
+) -> MapQueryResults:
     """
     Performs the Viterbi algorithm to find the most likely sequence of hidden states.
 
@@ -129,21 +131,14 @@ def viterbi(
     )
 
 
-def _viterbi(repn: MatVecHMMRepresentation, *, observed: list[Any]) -> munch.Munch:
+def _viterbi(repn: MatVecHMMRepresentation, *, observed: list[Any]) -> MapQueryResults:
     """:func:`viterbi` on a ``"matvec"`` representation (external labels)."""
     hmm = repn.model
     observed_ = [repn.observable_to_internal[o] for o in observed]
     ans_ = viterbi_(observed=observed_, hmm=repn)
 
     # Convert internal indices back to external labels
-    solutions = [
-        map_solution([repn.hidden_states[h] for h in sol.states])
-        for sol in ans_.solutions
-    ]
-    results = map_results(
-        solutions,
-        solvetime=ans_.solvetime,
-        termination_condition=ans_.termination_condition,
-        termination_message=ans_.termination_message,
+    results = replace_states(
+        ans_, lambda sol: [repn.hidden_states[h] for h in sol.states]
     )
     return score_hmm_solutions(results, hmm, observed)

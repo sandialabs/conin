@@ -31,9 +31,10 @@ import munch
 import numpy as np
 
 from conin.algorithms.inference.results import (
-    TerminationCondition,
     map_results,
-    map_solution,
+    MapQueryResults,
+    MapSolution,
+    TerminationCondition,
 )
 from conin.representations.matvec import MatVecHMMRepresentation
 
@@ -101,7 +102,7 @@ def hmm_a_star(
     max_time: float | None = None,
     max_prefixes: int | None = None,
     debug: bool = False,
-) -> munch.Munch:
+) -> MapQueryResults:
     """A* search for the ``num_solutions`` most likely feasible hidden sequences.
 
     Parameters
@@ -209,8 +210,7 @@ def hmm_a_star(
 
         if t == time_steps:
             if feasible is None or feasible(state, seq):
-                soln = map_solution(seq)
-                soln.log_potential = np.float64(-item.priority)
+                soln = MapSolution(states=seq, log_potential=np.float64(-item.priority))
                 output.append(soln)
                 if len(output) == num_solutions:
                     termination_condition = TerminationCondition.optimal
@@ -297,4 +297,5 @@ def hmm_a_star(
         solvetime=time.time() - start_time,
         termination_condition=termination_condition,
         termination_message=message,
+        num_requested=num_solutions,
     )

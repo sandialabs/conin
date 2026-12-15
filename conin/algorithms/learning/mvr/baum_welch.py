@@ -8,6 +8,7 @@ is the ordinary exact, closed-form, monotone EM on log P(y, constraints | theta)
 """
 
 import math
+import time
 import warnings
 from collections.abc import Iterable, Sequence
 from typing import Any, Literal, cast, overload
@@ -20,6 +21,7 @@ from conin.constrained_models import ConstrainedGraphicalModel
 from conin.exceptions import InvalidInputError
 
 from conin.graphical_models import HiddenMarkovModel
+from conin.algorithms.learning.results import LearningResults, em_termination
 from conin.algorithms.util.mvr_kernels import (
     ACCUM_DTYPE,
     Device,
@@ -393,7 +395,7 @@ def mvr_baum_welch(
     dtype: torch.dtype = torch.float64,
     device: Device = "cpu",
     verbose: bool = False,
-) -> tuple[HiddenMarkovModel, list[float]]:
+) -> LearningResults:
     """Fit an HMM by EM, conditioning on the MVR constraints being satisfied.
 
     Maximizes ``sum_i log P(y_i, constraints satisfied | theta)`` over a batch
@@ -437,14 +439,20 @@ def mvr_baum_welch(
 
     Returns
     -------
-    hmm : HiddenMarkovModel
-        Fitted model, with the label indexing of the input preserved.
-    history : list[float]
-        Total log-likelihood at the **start** of each iteration, so ``history[0]``
-        scores the model passed in. On convergence ``history[-1]`` scores the
-        returned model exactly; if the loop hit ``max_iter`` instead, one further
-        update was applied and the model is a step ahead of ``history[-1]``.
+    LearningResults
+        ``model``: the fitted HMM, with the label indexing of the input
+        preserved.  ``history``: the total log-likelihood at the **start** of
+        each iteration, so ``history[0]`` scores the model passed in.
+        ``iterations``: the number of M steps applied.  The termination
+        condition is ``"converged"`` (``history[-1]`` scores the returned
+        model exactly), ``"iteration_limit"`` (``tol <= 0``: the ``max_iter``
+        iterations asked for were run) or ``"max_iterations"`` (status
+        ``"aborted"``: ``max_iter`` stopped EM before it reached ``tol``).
+        After ``max_iter`` iterations one further update was applied, so the
+        model is a step ahead of ``history[-1]``.  See
+        :mod:`conin.algorithms.learning.results`.
     """
+    start_time = time.perf_counter()
     unknown = set(update) - {"start", "transition", "emission"}
 
     if unknown:
@@ -469,6 +477,7 @@ def mvr_baum_welch(
     static_cache: dict[int, dict[str, Any]] = {}
     history: list[float] = []
     converged = False
+    iterations = 0
 
     for iteration in range(max_iter):
         init_counts = torch.zeros(K, dtype=ACCUM_DTYPE, device=device)
@@ -533,18 +542,19 @@ def mvr_baum_welch(
             pseudocount,
             update,
         )
+        iterations += 1
 
-    # tol <= 0 asks for exactly max_iter iterations, so exhausting them is intended.
-    if tol > 0 and not converged and len(history) > 1:
-        warnings.warn(
-            f"EM stopped at max_iter={max_iter} without reaching tol={tol}; the "
-            f"last change was {abs(history[-1] - history[-2]):.3e}. The returned "
-            f"model has had one more update than history records.",
-            UserWarning,
-            stacklevel=2,
-        )
-
-    return hmm, history
+    tc, message = em_termination(
+        name="EM", converged=converged, history=history, max_iter=max_iter, tol=tol
+    )
+    return LearningResults(
+        model=hmm,
+        history=history,
+        iterations=iterations,
+        termination_condition=tc,
+        termination_message=message,
+        solvetime=time.perf_counter() - start_time,
+    )
 
 
 def _resolve_time_horizons(

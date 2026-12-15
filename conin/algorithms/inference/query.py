@@ -56,11 +56,12 @@ from conin.representations.variable_elimination import (
 from .hmm_results import key_solutions_by_time, solve_unrolled_hmm
 from .results import (
     map_results,
-    map_solution,
+    MapQueryResults,
+    MapSolution,
     no_solution_results,
-    TerminationCondition,
     score_hmm_solutions,
     score_solutions,
+    TerminationCondition,
 )
 from conin.representations.methods import (
     MAP_METHODS,
@@ -207,7 +208,7 @@ def map_query(
     start: int = 0,
     stop: int | None = None,
     **options: Any,
-) -> munch.Munch:
+) -> MapQueryResults:
     """Compute a MAP assignment
 
     The model is normalised to a constrained model (a bare model is used with
@@ -384,7 +385,7 @@ def map_query(
 
 def _factor_solve(
     solve: Callable[[Any, munch.Munch], munch.Munch], repn: Any, q: munch.Munch
-) -> munch.Munch:
+) -> MapQueryResults:
     """Solve an MN, BN or DBN query; score the solutions on the (unrolled) model."""
     results = solve(repn, q)
     return score_solutions(results, repn.pgm, evidence=q.evidence, nodes=repn.nodes)
@@ -395,7 +396,7 @@ def _unrolled_hmm_solve(
     method: str,
     repn: Any,
     q: munch.Munch,
-) -> munch.Munch:
+) -> MapQueryResults:
     """Solve an HMM query as its unrolled DBN; score the solutions on the HMM.
 
     ``solution_with_evidence`` raises ``TypeError``: the solutions hold only
@@ -448,14 +449,14 @@ def _solve_map_query(repn: VariableEliminationHMMRepresentation, q):
 
 def _hmm_search(
     search: Callable[..., munch.Munch], repn: Any, q: munch.Munch, **options: Any
-) -> munch.Munch:
+) -> MapQueryResults:
     """Run an HMM search on the observations; key the solutions by time for dict evidence."""
     reject_options_not_taken(
         search, options, "map_query(method='a_star')", passed=("observed",)
     )
     results = search(repn, observed=q.observed, **options)
     if isinstance(q.evidence, dict):
-        key_solutions_by_time(results)
+        results = key_solutions_by_time(results)
     return results
 
 
@@ -518,7 +519,7 @@ def _solve_map_query(repn: MVRHMMRepresentation, q):
     solvetime = timer.toc(None)
     states = dict(enumerate(hidden)) if isinstance(evidence, dict) else hidden
     results = map_results(
-        [map_solution(states, augmented=augmented)], solvetime=solvetime
+        [MapSolution(states=states, augmented=augmented)], solvetime=solvetime
     )
     # The observations may be sparse ({time: label}); an unobserved time
     # contributes its transition only, as in the MVR Viterbi's own score.

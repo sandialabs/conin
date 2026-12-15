@@ -196,7 +196,7 @@ def test_or_topas_errors(monkeypatch, error, expected, match):
     if isinstance(expected, str):
         # A failed first solve is a result, not an exception.
         results = _solve_mn(None)
-        assert results.solutions == []
+        assert results.solutions == ()
         assert results.termination_condition == expected
         if match is not None:
             assert re.search(match, results.termination_message)

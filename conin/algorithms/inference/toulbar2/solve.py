@@ -12,7 +12,8 @@ from pyomo.common.timing import TicTocTimer
 from conin.algorithms.inference.query_checks import reject_partial_query
 from conin.algorithms.inference.results import (
     map_results,
-    map_solution,
+    MapQueryResults,
+    MapSolution,
     no_solution_results,
 )
 from conin.util import try_import
@@ -27,7 +28,9 @@ with try_import() as pytoulbar2_available:
     import pytoulbar2  # noqa: F401
 
 
-def _solve_toulbar2(repn: Toulbar2FactorRepresentation, q: munch.Munch) -> munch.Munch:
+def _solve_toulbar2(
+    repn: Toulbar2FactorRepresentation, q: munch.Munch
+) -> MapQueryResults:
     """Solve a MAP query on a ``"toulbar2"`` representation of an MN, BN or DBN.
 
     ``q`` is the query of :func:`~conin.algorithms.inference.map_query` (``variables``,
@@ -79,7 +82,7 @@ def solve_toulbar2_map_query_model(
     *,
     solution_with_evidence: bool = False,
     timing: bool = False,
-) -> munch.Munch:
+) -> MapQueryResults:
     """Solve a toulbar2 MAP query model.
 
     Parameters
@@ -125,7 +128,7 @@ def solve_toulbar2_map_query_model(
         for name, i in model.V.items()
         if solution_with_evidence or name not in model.V_evidence
     }
-    soln = map_solution(var, solver_objective=primal_bound)
+    soln = MapSolution(states=var, solver_objective=primal_bound)
 
     if timing:  # pragma:nocover
         timer.toc("Completed optimization")

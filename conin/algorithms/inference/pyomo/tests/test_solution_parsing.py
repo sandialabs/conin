@@ -35,6 +35,7 @@ from conin.algorithms.inference.pyomo.hmm_network_flow import (
     parse_aos_solution_pyomo_ip_inference,
     parse_model_solution_pyomo_ip_inference,
 )
+from conin.algorithms.inference.results import MapSolution
 from conin.algorithms.scoring import log_potential, log_probability
 
 solve_module = importlib.import_module("conin.algorithms.inference.pyomo.solve")
@@ -101,7 +102,7 @@ def test_parse_model_solution_reads_the_assignment():
     _set_mn_assignment(model, abc_mn)
     soln = parse_model_solution_pyomo_map_query(model)
     assert soln.states == abc_mn
-    assert set(soln) == {"states", "log_potential", "solver_objective"}
+    assert isinstance(soln, MapSolution) and soln.variables is None
     assert soln.log_potential is None
 
 
@@ -173,7 +174,7 @@ def test_parse_network_flow_model_solution():
     )
     assert soln.states == HIDDEN
     assert soln.solver_objective == -1.5
-    assert set(soln) == {"states", "log_potential", "solver_objective", "variables"}
+    assert isinstance(soln, MapSolution) and soln.variables is not None
 
 
 def test_parse_network_flow_aos_solution_has_states():
@@ -187,7 +188,7 @@ def test_parse_network_flow_aos_solution_has_states():
     )
     assert soln.states == HIDDEN
     assert soln.solver_objective == -2.0
-    assert set(soln) == {"states", "log_potential", "solver_objective", "variables"}
+    assert isinstance(soln, MapSolution) and soln.variables is not None
 
 
 def test_parse_network_flow_solution_missing_state_raises():
@@ -308,7 +309,7 @@ def test_or_topas_without_solutions_has_no_solution(monkeypatch, solve):
     # No solution is a result, as for every other method.
     _use_aos(monkeypatch, lambda model: [])
     results = solve()
-    assert results.solutions == [] and results.solution is None
+    assert results.solutions == () and results.solution is None
     assert results.termination_condition == "infeasible_or_zero_probability"
     assert results.status == "ok"
 
@@ -381,7 +382,7 @@ def test_a_mip_solver_that_stops_gives_a_result(
         results = ip_inference(
             hmm=hex_.sticky_h0_count_hmm(family="pyomo"), observed=["o0"] * 15
         )
-    assert results.solutions == [] and results.solution is None
+    assert results.solutions == () and results.solution is None
     assert results.termination_condition == condition
     assert results.status == solver_status
     if solver_status != "ok":
@@ -393,7 +394,7 @@ def test_lp_inference_that_stops_gives_a_result(monkeypatch):
     stub = _StoppingSolver(SolverStatus.aborted, PTC.maxTimeLimit)
     monkeypatch.setattr(flow, "_solver_factory", lambda *args: stub)
     results = lp_inference(hmm=hex_.sticky_hmm(), observed=["o0", "o1"])
-    assert results.solutions == [] and results.termination_condition == "max_time"
+    assert results.solutions == () and results.termination_condition == "max_time"
     assert results.status == "aborted"
 
 

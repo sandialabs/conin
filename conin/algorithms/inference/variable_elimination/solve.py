@@ -10,7 +10,8 @@ from pyomo.common.timing import TicTocTimer
 
 from conin.algorithms.inference.results import (
     map_results,
-    map_solution,
+    MapQueryResults,
+    MapSolution,
     no_solution_results,
     TerminationCondition,
 )
@@ -30,7 +31,7 @@ def solve_variable_elimination_map_query_model(
     *,
     variables: Collection[Any] | None = None,
     evidence: Mapping[Any, Any] | None = None,
-) -> munch.Munch:
+) -> MapQueryResults:
     """MAP query on a Markov network with variable elimination.
 
     Parameters
@@ -74,7 +75,7 @@ def solve_variable_elimination_map_query_model(
             "Every assignment consistent with the evidence has probability zero "
             "(a zero of a factor, or a constraint factor that excludes it).",
         )
-    return map_results([map_solution(states)], solvetime=solvetime)
+    return map_results([MapSolution(states=states)], solvetime=solvetime)
 
 
 def _with_timing(timing: bool, func: Callable[[], R]) -> R:
@@ -93,7 +94,7 @@ def _with_timing(timing: bool, func: Callable[[], R]) -> R:
 
 def _solve_variable_elimination(
     repn: VariableEliminationRepresentation, q: munch.Munch
-) -> munch.Munch:
+) -> MapQueryResults:
     """Solve a MAP query on a ``"variable_elimination"`` representation of an MN, BN or DBN.
 
     ``q`` is the query of :func:`~conin.algorithms.inference.map_query` (``variables``,
@@ -109,7 +110,7 @@ def _solve_variable_elimination(
     solution_with_evidence = options.pop("solution_with_evidence", False)
     reject_unexpected_options(options, "map_query(method='variable_elimination')")
 
-    def _execute() -> munch.Munch:
+    def _execute() -> MapQueryResults:
         if write_uai_file:
             save_model(repn.ve_model, write_uai_file)
         results = solve_variable_elimination_map_query_model(

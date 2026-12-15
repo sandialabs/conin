@@ -1,14 +1,13 @@
 from typing import Any
 
-import munch
 
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.graphical_models import HiddenMarkovModel
 from conin.graphical_models.assignments import TimeSequence, as_sequence
 from conin.algorithms.inference.hmm_a_star import hmm_a_star
 from conin.algorithms.inference.results import (
-    map_results,
-    map_solution,
+    replace_states,
+    MapQueryResults,
     score_hmm_solutions,
 )
 from conin.representations.matvec import MatVecHMMRepresentation
@@ -25,7 +24,7 @@ def a_star_(
     max_time: float | None = None,
     max_prefixes: int | None = None,
     debug: bool = False,
-) -> munch.Munch:
+) -> MapQueryResults:
     """A* search on internal indices, with optional oracle feasibility checks.
 
     Parameters:
@@ -79,7 +78,7 @@ def a_star(
     observed: TimeSequence,
     hmm: HiddenMarkovModel | ConstrainedGraphicalModel,
     **kwargs: Any,
-) -> munch.Munch:
+) -> MapQueryResults:
     """A* search for the most likely hidden states of an (oracle-)constrained HMM.
 
     Parameters
@@ -133,7 +132,7 @@ def _a_star(
     max_time: float | None = None,
     max_prefixes: int | None = None,
     debug: bool = False,
-) -> munch.Munch:
+) -> MapQueryResults:
     """:func:`a_star` on an ``"oracle"`` representation (external labels)."""
     matvec = oracle.hmm
     hmm = oracle.model
@@ -152,14 +151,7 @@ def _a_star(
     )
 
     # Convert internal indices back to external labels
-    solutions = [
-        map_solution([matvec.hidden_states[h] for h in sol.states])
-        for sol in ans_.solutions
-    ]
-    results = map_results(
-        solutions,
-        solvetime=ans_.solvetime,
-        termination_condition=ans_.termination_condition,
-        termination_message=ans_.termination_message,
+    results = replace_states(
+        ans_, lambda sol: [matvec.hidden_states[h] for h in sol.states]
     )
     return score_hmm_solutions(results, hmm, observed)

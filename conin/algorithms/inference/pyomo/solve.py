@@ -15,8 +15,10 @@ from conin.config import mip_solver
 from conin.exceptions import InvalidInputError
 from conin.algorithms.inference.query_checks import reject_partial_query
 from conin.algorithms.inference.results import (
+    CutStats,
     map_results,
-    map_solution,
+    MapQueryResults,
+    MapSolution,
     TerminationCondition,
 )
 from conin.representations.methods import reject_options_not_taken
@@ -165,7 +167,23 @@ def solve_with_or_topas(
     return solutions, solvetime, TerminationCondition.optimal, None
 
 
-def _solve_pyomo(repn: PyomoFactorRepresentation, q: munch.Munch) -> munch.Munch:
+def requested_solutions(
+    solver: str, solver_options: dict[str, Any] | None, tc: TerminationCondition
+) -> int | None:
+    """The ``num_requested`` of the results: or_topas's ``num_solutions``.
+
+    ``None`` (the default of :func:`map_results`) for the other solvers, for
+    results without solutions, and when ``num_solutions`` was not given.
+    """
+    if solver != "or_topas" or tc not in (
+        TerminationCondition.optimal,
+        TerminationCondition.insufficient_solutions,
+    ):
+        return None
+    return (solver_options or {}).get("num_solutions")
+
+
+def _solve_pyomo(repn: PyomoFactorRepresentation, q: munch.Munch) -> MapQueryResults:
     """Solve a MAP query on a ``"pyomo"`` representation of an MN, BN or DBN.
 
     ``q`` is the query of :func:`~conin.algorithms.inference.map_query` (``variables``,
@@ -209,7 +227,7 @@ def solve_pyomo_map_query_model(
     c5_user_cuts: bool = False,
     c5_cut_tol: float = 1e-6,
     c5_max_cuts_per_node: int = 100,
-) -> munch.Munch:
+) -> MapQueryResults:
     """Solve a MAP query model.
 
     The solutions leave out the evidence variables (``evidence``, fixed in the
@@ -307,7 +325,7 @@ def solve_pyomo_map_query_model(
             )
         solutions = [parse_model_solution_pyomo_map_query(model)]
         if cut_generator is not None:
-            cut_stats = munch.Munch(
+            cut_stats = CutStats(
                 num_lazy_cuts=cut_generator.num_lazy_cuts,
                 num_user_cuts=cut_generator.num_user_cuts,
             )
@@ -347,9 +365,10 @@ def solve_pyomo_map_query_model(
     # Post-optimization processing
     #
     if evidence and not solution_with_evidence:
-        for soln in solutions:
-            for k in evidence:
-                del soln.states[k]
+        solutions = [
+            s.replace(states={k: v for k, v in s.states.items() if k not in evidence})
+            for s in solutions
+        ]
 
     if timing:  # pragma:nocover
         timer.toc("optimize_map_query_model - STOP")
@@ -359,16 +378,17 @@ def solve_pyomo_map_query_model(
         solvetime=solvetime,
         termination_condition=tc,
         termination_message=message,
+        num_requested=requested_solutions(solver, solver_options, tc),
+        cut_stats=cut_stats,
     )
     if cut_stats is not None:
-        results.cut_stats = cut_stats
         if timing:  # pragma:nocover
             timer.toc(f"cut statistics: {cut_stats}")
 
     return results
 
 
-def parse_model_solution_pyomo_map_query(model: Any) -> munch.Munch:
+def parse_model_solution_pyomo_map_query(model: Any) -> MapSolution:
     """Return the solution of a solved MAP query model, including the evidence.
 
     Every node gets the state whose indicator ``model.V(node, state)`` is 1,
@@ -377,10 +397,10 @@ def parse_model_solution_pyomo_map_query(model: Any) -> munch.Munch:
     """
     var = {r: s.value for r, s in model.V if pe.value(model.V(r, s)) > 0.5}
     assert set(var) == {r for r, _ in model.V}, "Some variables do not have values."
-    return map_solution(var, solver_objective=pe.value(model.o))
+    return MapSolution(states=var, solver_objective=pe.value(model.o))
 
 
-def parse_aos_solution_pyomo_map_query(model: Any, aos_solution: Any) -> munch.Munch:
+def parse_aos_solution_pyomo_map_query(model: Any, aos_solution: Any) -> MapSolution:
     """Return the solution of an or_topas solution of a MAP query model.
 
     As :func:`parse_model_solution_pyomo_map_query`, it includes the evidence.
@@ -396,4 +416,4 @@ def parse_aos_solution_pyomo_map_query(model: Any, aos_solution: Any) -> munch.M
 
     obj_list = aos_solution._objectives
     assert len(obj_list) > 0, "Solution in parse_aos_solution has empty objective list"
-    return map_solution(var, solver_objective=obj_list[0].value)
+    return MapSolution(states=var, solver_objective=obj_list[0].value)

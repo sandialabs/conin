@@ -1,8 +1,9 @@
 """The MAP result shape (conin.algorithms.inference.results) is the same for every method.
 
-Every method returns ``solution``, ``solutions``, ``status``,
-``termination_condition``, ``termination_message`` and ``solvetime``, and every solution has ``states``, ``log_potential`` and
-``solver_objective``.  ``log_potential`` is the score of the assignment with
+Every method returns a ``MapQueryResults`` (``solution``, ``solutions``,
+``status``, ``termination_condition``, ``termination_message``,
+``solvetime``, ...) of ``MapSolution`` objects (``states``,
+``log_potential``, ``solver_objective``, ...).  ``log_potential`` is the score of the assignment with
 the evidence (:func:`conin.algorithms.scoring.log_potential` on the model without its
 constraints), so every method gives the same value for the same assignment.
 Before, the HMM methods returned ``log_likelihood``, the integer program
@@ -10,9 +11,9 @@ Before, the HMM methods returned ``log_likelihood``, the integer program
 path) and toulbar2 ``primal_bound``.
 """
 
+import dataclasses
 import math
 
-import munch
 import pytest
 
 import conin.examples.bayesian_network as bex
@@ -32,9 +33,11 @@ from conin.algorithms.inference.results import (
     SolverStatus,
     TerminationCondition,
     has_no_solution,
+    CutStats,
+    MapQueryResults,
+    MapSolution,
     map_results,
     no_solution_results,
-    map_solution,
     score_hmm_solutions,
     score_solutions,
 )
@@ -46,15 +49,6 @@ from conin.util import try_import
 with try_import() as pytoulbar2_available:
     import pytoulbar2  # noqa: F401
 
-RESULT_KEYS = {
-    "solution",
-    "solutions",
-    "status",
-    "termination_condition",
-    "termination_message",
-    "solvetime",
-}
-SOLUTION_KEYS = {"states", "log_potential", "solver_objective"}
 OBSERVED = ["o0", "o0", "o1", "o0", "o0"]
 
 needs_mip = pytest.mark.skipif(default_mip_solver is None, reason="no MIP solver")
@@ -70,16 +64,20 @@ SOLVERS = [
 ]
 
 
-def _check_shape(results, extra_solution_keys=()):
-    assert set(results) == RESULT_KEYS
+def _check_shape(results, extra_solution_fields=()):
+    """``results`` are MapQueryResults whose optional fields are unset but ``extra_solution_fields``."""
+    assert type(results) is MapQueryResults
     assert results.solution is results.solutions[0]
     assert isinstance(results.solvetime, float) and results.solvetime >= 0
+    assert results.cut_stats is None and not results.extra
     for soln in results.solutions:
-        assert set(soln) == SOLUTION_KEYS | set(extra_solution_keys)
+        assert type(soln) is MapSolution
+        for name in ("variables", "augmented"):
+            assert (getattr(soln, name) is not None) == (name in extra_solution_fields)
 
 
 # ---------------------------------------------------------------------
-# HMMs: every method, the same keys and the same log_potential
+# HMMs: every method, the same shape and the same log_potential
 # ---------------------------------------------------------------------
 
 HMM_METHODS = [
@@ -128,7 +126,7 @@ def test_hmm_results_have_the_same_shape_and_score(
         assert soln.solver_objective is None
     else:
         assert isinstance(soln.solver_objective, float)
-    assert "hidden" not in soln and "log_likelihood" not in soln
+    assert not hasattr(soln, "hidden") and not hasattr(soln, "log_likelihood")
 
 
 @needs_mip
@@ -220,14 +218,14 @@ def test_a_star_k_best_scores_are_sorted():
         )
 
 
-def test_no_solution_has_the_same_keys():
+def test_no_solution_has_the_same_shape():
     results = map_query(
         hex_.sticky_h0_count_hmm(family="recursive"),
         method="a_star",
         evidence=["o0"] * 5,
     )
-    assert set(results) == RESULT_KEYS
-    assert results.solution is None and results.solutions == []
+    assert type(results) is MapQueryResults
+    assert results.solution is None and results.solutions == ()
 
 
 # ---------------------------------------------------------------------
@@ -293,8 +291,8 @@ HMM_NO_SOLUTION_METHODS = [
 
 
 def _check_no_solution(results, condition=None):
-    assert set(results) == RESULT_KEYS
-    assert results.solution is None and results.solutions == []
+    assert type(results) is MapQueryResults
+    assert results.solution is None and results.solutions == ()
     assert has_no_solution(results)
     if condition is not None:
         assert results.termination_condition == condition
@@ -680,23 +678,23 @@ def test_toulbar2_without_pytoulbar2_raises_import_error(monkeypatch):
 
 
 def test_map_results_and_map_solution():
-    soln = map_solution({"A": 1}, solver_objective=2.0, variables={})
-    assert soln == munch.Munch(
+    soln = MapSolution(states={"A": 1}, solver_objective=2.0, variables={})
+    assert soln == MapSolution(
         states={"A": 1}, log_potential=None, solver_objective=2.0, variables={}
     )
     results = map_results([soln], solvetime=0.5)
-    assert results == munch.Munch(
-        solution=soln,
-        solutions=[soln],
-        status="ok",
+    assert results == MapQueryResults(
+        solutions=(soln,),
         termination_condition="optimal",
-        termination_message=DEFAULT_MESSAGES[TerminationCondition.optimal],
         solvetime=0.5,
     )
+    assert results.solution is soln and results.num_requested == 1
+    assert results.status == "ok"
+    assert results.termination_message == DEFAULT_MESSAGES[TerminationCondition.optimal]
     empty = map_results(
         [], solvetime=0.0, termination_condition="max_time", termination_message="x"
     )
-    assert empty.solution is None and empty.solutions == []
+    assert empty.solution is None and empty.solutions == ()
     assert empty.status == SolverStatus.aborted
     assert empty.termination_message == "x"
     with pytest.raises(ValueError):
@@ -723,9 +721,12 @@ def test_status_follows_the_termination_condition():
 def test_score_solutions_restricts_to_the_nodes_and_adds_the_evidence():
     pgm = mex.abc_mn()
     results = map_results(
-        [map_solution({"B": 2, "C": 1}), map_solution({"B": 2})], solvetime=0.0
+        [MapSolution(states={"B": 2, "C": 1}), MapSolution(states={"B": 2})],
+        solvetime=0.0,
     )
-    score_solutions(results, pgm, evidence={"A": 2, "Z": 0}, nodes=("A", "B", "C"))
+    results = score_solutions(
+        results, pgm, evidence={"A": 2, "Z": 0}, nodes=("A", "B", "C")
+    )
     assert results.solutions[0].log_potential == pytest.approx(
         log_potential(pgm, {"A": 2, "B": 2, "C": 1})
     )
@@ -737,49 +738,50 @@ def test_scoring_drops_solutions_of_probability_zero():
         states={"A": [0, 1]}, cpds=[DiscreteCPD(node="A", values=[1.0, 0.0])]
     )
     results = map_results(
-        [map_solution({"A": 1}), map_solution({"A": 0})], solvetime=0.0
+        [MapSolution(states={"A": 1}), MapSolution(states={"A": 0})], solvetime=0.0
     )
-    score_solutions(results, pgm, evidence={}, nodes=("A",))
+    results = score_solutions(results, pgm, evidence={}, nodes=("A",))
     assert [s.states for s in results.solutions] == [{"A": 0}]
     assert results.solution is results.solutions[0]
     assert results.termination_condition == "insufficient_solutions"
     assert results.status == "warning"
     assert "1 have probability zero" in results.termination_message
 
-    results = map_results([map_solution({"A": 1})], solvetime=0.0)
-    score_solutions(results, pgm, evidence={}, nodes=("A",))
+    results = map_results([MapSolution(states={"A": 1})], solvetime=0.0)
+    results = score_solutions(results, pgm, evidence={}, nodes=("A",))
     _check_no_solution(results, "zero_probability")
 
     hmm = _impossible_hmm()
-    results = map_results([map_solution(["x", "x"])], solvetime=0.0)
-    score_hmm_solutions(results, hmm, ["b", "b"])
+    results = map_results([MapSolution(states=["x", "x"])], solvetime=0.0)
+    results = score_hmm_solutions(results, hmm, ["b", "b"])
     _check_no_solution(results, "zero_probability")
 
     # All there is, all of probability zero: no solution.
     results = map_results(
-        [map_solution({"A": 1})],
+        [MapSolution(states={"A": 1})],
         solvetime=0.0,
         termination_condition="insufficient_solutions",
+        num_requested=2,
     )
-    score_solutions(results, pgm, evidence={}, nodes=("A",))
+    results = score_solutions(results, pgm, evidence={}, nodes=("A",))
     _check_no_solution(results, "zero_probability")
 
     # A limit is kept: the dropped solutions say nothing about the others.
     results = map_results(
-        [map_solution({"A": 1})], solvetime=0.0, termination_condition="max_time"
+        [MapSolution(states={"A": 1})], solvetime=0.0, termination_condition="max_time"
     )
-    score_solutions(results, pgm, evidence={}, nodes=("A",))
-    assert results.solutions == [] and results.termination_condition == "max_time"
+    results = score_solutions(results, pgm, evidence={}, nodes=("A",))
+    assert results.solutions == () and results.termination_condition == "max_time"
 
 
 def test_score_hmm_solutions_sparse_observations():
     # A {time: label} dict: an unobserved time contributes its transition only.
     hmm = hex_.sticky_hmm()
     hidden = ["h0", "h1", "h1"]
-    sparse = map_results([map_solution(hidden)], solvetime=0.0)
-    score_hmm_solutions(sparse, hmm, {0: "o0", 2: "o1"})
-    dense = map_results([map_solution(hidden)], solvetime=0.0)
-    score_hmm_solutions(dense, hmm, ["o0", "o1", "o1"])
+    sparse = map_results([MapSolution(states=hidden)], solvetime=0.0)
+    sparse = score_hmm_solutions(sparse, hmm, {0: "o0", 2: "o1"})
+    dense = map_results([MapSolution(states=hidden)], solvetime=0.0)
+    dense = score_hmm_solutions(dense, hmm, ["o0", "o1", "o1"])
     full = log_probability(hmm, hidden, observed=["o0", "o1", "o1"])
     h1, o1 = (
         hmm.representation("matvec").hidden_to_internal["h1"],
@@ -812,3 +814,87 @@ def test_states_are_in_the_order_of_the_model_nodes(method, options):
         bn, method=method, evidence={"B": 1}, solution_with_evidence=True, **options
     )
     assert list(results.solution.states) == list(bn.nodes)
+
+
+# ---------------------------------------------------------------------
+# MapQueryResults: the condition and the solutions must agree
+# ---------------------------------------------------------------------
+
+
+def test_map_results_reject_a_condition_their_solutions_contradict():
+    one = MapSolution(states={"A": 1})
+    for tc in NO_SOLUTION:
+        with pytest.raises(ValueError, match="cannot have solutions"):
+            map_results([one], solvetime=0.0, termination_condition=tc)
+    with pytest.raises(ValueError, match="'optimal' results need the 2"):
+        map_results([one], solvetime=0.0, num_requested=2)
+    with pytest.raises(ValueError, match="'optimal' results need the 1"):
+        map_results([], solvetime=0.0, termination_condition="optimal")
+    for solutions in ([], [one, one]):
+        with pytest.raises(ValueError, match="between 1 and 1 solutions"):
+            map_results(
+                solutions,
+                solvetime=0.0,
+                termination_condition="insufficient_solutions",
+                num_requested=2,
+            )
+    with pytest.raises(ValueError, match="'solver_error' results cannot have"):
+        map_results([one], solvetime=0.0, termination_condition="solver_error")
+    # A learner's condition is not a MAP query's.
+    with pytest.raises(ValueError, match="cannot have termination condition"):
+        map_results([one], solvetime=0.0, termination_condition="converged")
+    with pytest.raises(TypeError, match="MapSolution"):
+        map_results([{"states": {"A": 1}}], solvetime=0.0)
+    # A limit may stop a search with or without solutions.
+    for solutions in ([], [one]):
+        assert map_results(
+            solutions, solvetime=0.0, termination_condition="max_time"
+        ).status == ("aborted")
+
+
+def test_map_results_are_frozen_and_replace_checks_again():
+    soln = MapSolution(states={"A": 1})
+    results = map_results([soln], solvetime=0.0)
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        results.solutions = ()
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        soln.states = {}
+    # The status is derived, so it cannot be set to disagree.
+    with pytest.raises(AttributeError):
+        results.status = "error"
+    # Changing the condition resets the message to the new default ...
+    stopped = results.replace(termination_condition="max_time")
+    assert stopped.status == "aborted"
+    assert (
+        stopped.termination_message == DEFAULT_MESSAGES[TerminationCondition.max_time]
+    )
+    # ... and the copy is checked like new results.
+    with pytest.raises(ValueError, match="cannot have solutions"):
+        results.replace(termination_condition="infeasible")
+    assert results.termination_condition == "optimal"  # unchanged
+
+
+def test_map_results_extra_and_to_dict():
+    soln = MapSolution(states={"A": 1}, log_potential=-1.0)
+    results = map_results(
+        [soln], solvetime=0.5, cut_stats=CutStats(num_lazy_cuts=2, num_user_cuts=0)
+    )
+    results.extra.total_time = 1.5  # what an experiment attaches
+    d = results.to_dict()
+    assert d["status"] == "ok" and d["termination_condition"] == "optimal"
+    assert d["solutions"] == [
+        dict(
+            states={"A": 1},
+            log_potential=-1.0,
+            solver_objective=None,
+            variables=None,
+            augmented=None,
+        )
+    ]
+    assert d["cut_stats"] == dict(num_lazy_cuts=2, num_user_cuts=0)
+    assert d["total_time"] == 1.5 and "extra" not in d
+    # extra does not take part in comparisons
+    assert results == map_results([soln], solvetime=0.5, cut_stats=results.cut_stats)
+    results.extra.status = "mine"
+    with pytest.raises(ValueError, match="shadows"):
+        results.to_dict()

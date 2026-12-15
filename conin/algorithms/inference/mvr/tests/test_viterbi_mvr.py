@@ -4,6 +4,8 @@ import math
 import numpy as np
 import pytest
 
+from conin.algorithms.inference.results import MapQueryResults
+
 from conin.constraints.mvr.tests.mvr_builders import (
     as_obs_map,
     make_end_state_inhom_mvr,
@@ -388,20 +390,8 @@ def test_map_query_method_mvr_viterbi_matches_the_function(hmm, observed):
 
     results = map_query(model, method="mvr_viterbi", evidence=observed)
 
-    assert sorted(results) == [
-        "solution",
-        "solutions",
-        "solvetime",
-        "status",
-        "termination_condition",
-        "termination_message",
-    ]
-    assert sorted(results.solution) == [
-        "augmented",
-        "log_potential",
-        "solver_objective",
-        "states",
-    ]
+    assert isinstance(results, MapQueryResults)
+    assert results.solution.augmented is not None
     assert results.solution.states == path
     # log_potential is log P(hidden, observed) in float64; the MVR score is
     # accumulated from float32 log-weights.
@@ -411,7 +401,7 @@ def test_map_query_method_mvr_viterbi_matches_the_function(hmm, observed):
     )
     assert results.solution.solver_objective is None
     assert results.solution.augmented == augmented
-    assert results.solutions == [results.solution]
+    assert results.solutions == (results.solution,)
     assert results.termination_condition == "optimal"
     assert "B" not in results.solution.states
 
@@ -492,7 +482,7 @@ def test_map_query_mvr_viterbi_errors(hmm, observed):
         method="mvr_viterbi",
         evidence=observed,
     )
-    assert results.solution is None and results.solutions == []
+    assert results.solution is None and results.solutions == ()
     assert results.termination_condition == "infeasible_or_zero_probability"
     assert "No feasible augmented path" in results.termination_message
 

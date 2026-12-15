@@ -525,7 +525,7 @@ class Test_or_topas_map_query:
             evidence=observed,
             **self.options(ip_formulation, 2),
         )
-        assert results.solutions == []
+        assert results.solutions == ()
         assert results.termination_condition in NO_SOLUTION
 
     def test_infeasible_constraint(self, chmm1_pyomo, ip_formulation):
@@ -533,5 +533,5 @@ class Test_or_topas_map_query:
         results = map_query(
             chmm1_pyomo, evidence=["o0"] * 5, **self.options(ip_formulation, 2)
         )
-        assert results.solutions == []
+        assert results.solutions == ()
         assert results.termination_condition == "infeasible_or_zero_probability"

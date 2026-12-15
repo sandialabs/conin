@@ -20,15 +20,20 @@ from conin.exceptions import (
 from conin.graphical_models import HiddenMarkovModel
 from conin.graphical_models.assignments import TimeSequence, as_sequence
 from conin.algorithms.inference.hmm_results import key_solutions_by_time
-from conin.algorithms.inference.pyomo.solve import solve_model, solve_with_or_topas
+from conin.algorithms.inference.pyomo.solve import (
+    requested_solutions,
+    solve_model,
+    solve_with_or_topas,
+)
 from conin.representations.methods import reject_options_not_taken
 from conin.representations.pyomo import PyomoNetworkFlowHMMRepresentation
 from conin.algorithms.inference.results import (
     map_results,
-    map_solution,
+    MapQueryResults,
+    MapSolution,
     no_solution_results,
-    TerminationCondition,
     score_hmm_solutions,
+    TerminationCondition,
 )
 
 import pyomo.environ as pyo
@@ -50,7 +55,7 @@ def _solver_factory(
 
 def _solve_network_flow(
     repn: PyomoNetworkFlowHMMRepresentation, q: munch.Munch
-) -> munch.Munch:
+) -> MapQueryResults:
     """Solve a MAP query on the ``"pyomo_network_flow"`` representation of an HMM.
 
     ``q`` is the query of :func:`~conin.algorithms.inference.map_query`.  Without
@@ -76,7 +81,7 @@ def _solve_network_flow(
     )
     results = infer(repn, observed=q.observed, **options)
     if isinstance(q.evidence, dict):
-        key_solutions_by_time(results)
+        results = key_solutions_by_time(results)
     return results
 
 
@@ -89,7 +94,7 @@ def lp_inference(
     solver_options: Mapping[str, Any] | None = None,
     debug: bool = False,
     quiet: bool = True,
-) -> munch.Munch:
+) -> MapQueryResults:
     """Solve the network-flow model of an unconstrained HMM.
 
     Parameters
@@ -137,7 +142,7 @@ def _lp_inference(
     solver_options: Mapping[str, Any] | None = None,
     debug: bool = False,
     quiet: bool = True,
-) -> munch.Munch:
+) -> MapQueryResults:
     """:func:`lp_inference` on a ``"pyomo_network_flow"`` representation."""
     if num_solutions != 1:
         raise InvalidInputError(
@@ -192,12 +197,12 @@ def _lp_inference(
         ), f"ERROR: Unexpected missing hidden state at time step {t}"
 
     ans = map_results(
-        [map_solution(hidden, solver_objective=objective)], solvetime=solvetime
+        [MapSolution(states=hidden, solver_objective=objective)], solvetime=solvetime
     )
-    score_hmm_solutions(ans, hmm, observed)
+    ans = score_hmm_solutions(ans, hmm, observed)
     if debug:
-        ans.hmm = hmm
-        ans.M = M
+        ans.extra.hmm = hmm
+        ans.extra.M = M
         print(f"E: {len(data.hmm.E)}")
         print(f"F: {len(data.hmm.F)}")
         print(f"G: {len(data.hmm.G)}")
@@ -216,7 +221,7 @@ def ip_inference(
     solver_options: Mapping[str, Any] | None = None,
     debug: bool = False,
     quiet: bool = True,
-) -> munch.Munch:
+) -> MapQueryResults:
     """Solve the network-flow model of a constrained HMM.
 
     Parameters
@@ -262,7 +267,7 @@ def _ip_inference(
     solver_options: Mapping[str, Any] | None = None,
     debug: bool = False,
     quiet: bool = True,
-) -> munch.Munch:
+) -> MapQueryResults:
     """:func:`ip_inference` on a ``"pyomo_network_flow"`` representation."""
     hmm = repn.hidden_markov_model
     if debug:
@@ -344,13 +349,14 @@ def _ip_inference(
         solvetime=solvetime,
         termination_condition=tc,
         termination_message=message,
+        num_requested=requested_solutions(solver, solver_options, tc),
     )
     return score_hmm_solutions(results, hmm, observed)
 
 
 def parse_model_solution_pyomo_ip_inference(
     M: Any, hmm: HiddenMarkovModel, T: int, objective: float, *, data: munch.Munch
-) -> munch.Munch:
+) -> MapSolution:
     hidden: list[Any] = ["__UNKNOWN__"] * T
     for t in range(T):
         for a in data.hmm.A:
@@ -365,12 +371,12 @@ def parse_model_solution_pyomo_ip_inference(
         str(v): pyo.value(v) for v in model_variables if math.fabs(pyo.value(v)) > 1e-3
     }
 
-    return map_solution(hidden, solver_objective=objective, variables=variables)
+    return MapSolution(states=hidden, solver_objective=objective, variables=variables)
 
 
 def parse_aos_solution_pyomo_ip_inference(
     aos_solution: Any, M: Any, hmm: HiddenMarkovModel, T: int, *, data: munch.Munch
-) -> munch.Munch:
+) -> MapSolution:
     obj_list = aos_solution._objectives
     assert len(obj_list) > 0, "Solution in parse_aos_solution has empty objective list"
     # this implicitly forces an assumption that there is only 1 objective
@@ -392,4 +398,4 @@ def parse_aos_solution_pyomo_ip_inference(
         if math.fabs(aos_var.value) > 1e-3
     }
 
-    return map_solution(hidden, solver_objective=objective, variables=variables)
+    return MapSolution(states=hidden, solver_objective=objective, variables=variables)
