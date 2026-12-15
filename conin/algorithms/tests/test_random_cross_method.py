@@ -193,21 +193,24 @@ def _assignment(c, states):
     return x
 
 
-def _check_status(results, best, k, allowed_exist):
+def _check_status(results, best, k, allowed_exist, unconstrained_zero=False):
     """The problems of the status of a result asking for ``k`` solutions.
 
     ``allowed_exist``: whether some assignment satisfies the evidence and the
     constraints, which decides between ``infeasible`` (none does) and
     ``zero_probability`` (some do, all of probability zero).
+    ``unconstrained_zero``: whether every assignment has probability zero
+    even without the constraints; then the observations alone exclude
+    everything, and ``zero_probability`` is right even when the constraints
+    exclude every assignment too.
     """
     tc = results.termination_condition
     if not best:
         allowed = set(NO_SOLUTION)
-        allowed.discard(
-            TerminationCondition.infeasible
-            if allowed_exist
-            else TerminationCondition.zero_probability
-        )
+        if allowed_exist:
+            allowed.discard(TerminationCondition.infeasible)
+        elif not unconstrained_zero:
+            allowed.discard(TerminationCondition.zero_probability)
         expected_status = "ok"
     elif len(best) < k:
         allowed = {TerminationCondition.insufficient_solutions}
@@ -225,18 +228,18 @@ def _check_status(results, best, k, allowed_exist):
     return problems
 
 
-def _check_map(c, results, best, constrained, allowed_exist):
+def _check_map(c, results, best, constrained, allowed_exist, unconstrained_zero):
     """The problems of a MAP result (an empty list if it agrees with ``best``)."""
     if not best:
         if results.solution is not None or results.solutions:
             return [f"expected no solution, got {results.solution.states}"]
-        return _check_status(results, best, 1, allowed_exist)
+        return _check_status(results, best, 1, allowed_exist, unconstrained_zero)
     if results.solution is None:
         return [
             f"no solution (termination {results.termination_condition!r}), "
             f"expected {best[0][0]:.6f}"
         ]
-    problems = _check_status(results, best, 1, allowed_exist)
+    problems = _check_status(results, best, 1, allowed_exist, unconstrained_zero)
     soln = results.solution
     if not math.isclose(soln.log_potential, best[0][0], abs_tol=TOL):
         problems.append(
@@ -288,6 +291,7 @@ def test_map_query_agrees_with_brute_force(kind, i):
                     best,
                     family is not None,
                     any_allowed(kind, i, family is not None),
+                    not scores(kind, i, False),
                 )
             ]
     assert not problems, f"case {kind}-{i} ({c.count}):\n" + "\n".join(problems)
@@ -312,7 +316,9 @@ def test_a_star_top_k_agrees_with_brute_force(kind, i, family):
     # Different assignments
     assert len({tuple(s.states) for s in results.solutions}) == len(got)
     allowed_exist = any_allowed(kind, i, family is not None)
-    assert not _check_status(results, best, k, allowed_exist)
+    assert not _check_status(
+        results, best, k, allowed_exist, not scores(kind, i, False)
+    )
 
 
 @pytest.mark.skipif(not or_topas_available, reason="or_topas is not installed")
@@ -356,7 +362,9 @@ def test_or_topas_top_k_agrees_with_brute_force(kind, i, ip_formulation, family)
     # Different assignments
     assert len({tuple(sorted(x.items(), key=str)) for x in xs}) == len(got)
     allowed_exist = any_allowed(kind, i, family is not None)
-    assert not _check_status(results, best, k, allowed_exist)
+    assert not _check_status(
+        results, best, k, allowed_exist, not scores(kind, i, False)
+    )
 
 
 def _random_subset(rng, names, low, high):
