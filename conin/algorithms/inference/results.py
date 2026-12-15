@@ -83,6 +83,10 @@ MAP_TERMINATION_CONDITIONS: frozenset[TerminationCondition] = NO_SOLUTION | {
 class MapSolution:
     """One solution of a MAP query.
 
+    It is frozen, and its ``states``, ``variables`` and ``augmented`` are
+    read-only copies (``FrozenDict``/``FrozenList``, which compare equal to
+    dicts and lists); derive changed solutions with :meth:`replace`.
+
     Attributes
     ----------
     states
