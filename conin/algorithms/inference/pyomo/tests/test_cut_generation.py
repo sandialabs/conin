@@ -129,11 +129,13 @@ def test_random_gurobi_cut_generation(density, user_cuts):
         ref = solve_pyomo_map_query_model(repn.create_model(), solver=other_mip_solver)
 
         model = repn.create_model(omit_c5=True)
+        # MIPGap=0: with Gurobi's default gap (1e-4) it may stop at a
+        # solution just below the optimum (seed 6, density 1.0, user cuts).
         results = solve_pyomo_map_query_model(
             model,
             solver="gurobi",
             c5_user_cuts=user_cuts,
-            solver_options=dict(GUROBI_QUIET),
+            solver_options=dict(GUROBI_QUIET, MIPGap=0),
         )
         assert results.solution.solver_objective == pytest.approx(
             ref.solution.solver_objective
