@@ -335,3 +335,54 @@ def test_lp_inference_finds_one_solution():
 
     with pytest.raises(InvalidInputError, match="num_solutions must be 1, got 2"):
         lp_inference(hmm=hex_.sticky_hmm(), observed=["o0"], num_solutions=2)
+
+
+class _StoppingSolver:
+    """A Pyomo solver stand-in whose solve stops with ``termination``."""
+
+    def __init__(self, status, termination):
+        self.status, self.termination = status, termination
+        self.options = {}
+
+    def solve(self, model, **kwargs):
+        from pyomo.opt import SolverResults
+
+        res = SolverResults()
+        res.solver.status = self.status
+        res.solver.termination_condition = self.termination
+        return res
+
+
+@pytest.mark.parametrize(
+    "status, termination, condition, solver_status",
+    [
+        ("aborted", "maxTimeLimit", "max_time", "aborted"),
+        ("aborted", "maxIterations", "max_iterations", "aborted"),
+        ("error", "error", "solver_error", "error"),
+        ("warning", "infeasible", "infeasible_or_zero_probability", "ok"),
+    ],
+)
+@pytest.mark.parametrize("formulation", ["factor", "network_flow"])
+def test_a_mip_solver_that_stops_gives_a_result(
+    monkeypatch, status, termination, condition, solver_status, formulation
+):
+    # A limit or a failure is reported in the result; it raised RuntimeError.
+    from pyomo.opt import SolverStatus, TerminationCondition as PTC
+
+    stub = _StoppingSolver(SolverStatus(status), PTC(termination))
+    if formulation == "factor":
+        monkeypatch.setattr(solve_module.pe, "SolverFactory", lambda name: stub)
+        results = solve_pyomo_map_query_model(_abc_model(), solver="glpk")
+    else:
+        flow = importlib.import_module(
+            "conin.algorithms.inference.pyomo.hmm_network_flow"
+        )
+        monkeypatch.setattr(flow, "_solver_factory", lambda *args: stub)
+        results = ip_inference(
+            hmm=hex_.sticky_h0_count_hmm(family="pyomo"), observed=["o0"] * 15
+        )
+    assert results.solutions == [] and results.solution is None
+    assert results.termination_condition == condition
+    assert results.status == solver_status
+    if solver_status != "ok":
+        assert termination in results.termination_message

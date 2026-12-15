@@ -152,20 +152,19 @@ def map_results(
     solvetime: float,
     termination_condition: TerminationCondition = TerminationCondition.optimal,
     termination_message: str | None = None,
-    status: SolverStatus | None = None,
     **extra: Any,
 ) -> munch.Munch:
     """The result of a MAP query; ``solution`` is the first of ``solutions``.
 
-    ``status`` defaults to :data:`STATUS_OF` of the termination condition
-    and ``termination_message`` to its :data:`DEFAULT_MESSAGES` entry.
+    ``status`` is :data:`STATUS_OF` of the termination condition, and
+    ``termination_message`` defaults to its :data:`DEFAULT_MESSAGES` entry.
     """
     termination_condition = TerminationCondition(termination_condition)
     solutions = list(solutions)
     return munch.Munch(
         solution=solutions[0] if solutions else None,
         solutions=solutions,
-        status=SolverStatus(status or STATUS_OF[termination_condition]),
+        status=STATUS_OF[termination_condition],
         termination_condition=termination_condition,
         termination_message=termination_message
         or DEFAULT_MESSAGES[termination_condition],
@@ -192,17 +191,6 @@ def no_solution_results(
     )
 
 
-def solver_error_results(solvetime: float, message: str, **extra: Any) -> munch.Munch:
-    """The result of a query whose solver failed (``status`` ``"error"``)."""
-    return map_results(
-        [],
-        solvetime=solvetime,
-        termination_condition=TerminationCondition.solver_error,
-        termination_message=message,
-        **extra,
-    )
-
-
 def has_no_solution(results: munch.Munch) -> bool:
     """Whether ``results`` prove that the query has no solution."""
     return results.termination_condition in NO_SOLUTION
@@ -211,10 +199,12 @@ def has_no_solution(results: munch.Munch) -> bool:
 def _drop_impossible(results: munch.Munch) -> munch.Munch:
     """Remove the solutions of probability zero (``log_potential == -inf``).
 
-    The results are changed in place.  Without a solution left, the
-    termination condition becomes ``zero_probability`` (the method found
-    allowed assignments, all of probability zero); with some left, it becomes
-    ``insufficient_solutions``.
+    The results are changed in place.  If the method had found everything
+    asked for (``optimal``) or all there is (``insufficient_solutions``),
+    the termination condition becomes ``zero_probability`` without a solution
+    left (the method found allowed assignments, all of probability zero), and
+    ``insufficient_solutions`` with some left.  A limit is kept: the dropped
+    solutions say nothing about those not found.
     """
     solutions = [s for s in results.solutions if s.log_potential != -math.inf]
     dropped = len(results.solutions) - len(solutions)
@@ -222,7 +212,10 @@ def _drop_impossible(results: munch.Munch) -> munch.Munch:
         return results
     results.solutions = solutions
     results.solution = solutions[0] if solutions else None
-    if results.termination_condition != TerminationCondition.optimal:
+    if results.termination_condition not in (
+        TerminationCondition.optimal,
+        TerminationCondition.insufficient_solutions,
+    ):
         return results
     if solutions:
         tc = TerminationCondition.insufficient_solutions

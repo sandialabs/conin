@@ -34,7 +34,6 @@ from conin.algorithms.inference.results import (
     has_no_solution,
     map_results,
     no_solution_results,
-    solver_error_results,
     map_solution,
     score_hmm_solutions,
     score_solutions,
@@ -715,10 +714,10 @@ def test_status_follows_the_termination_condition():
         assert has_no_solution(no_solution_results(0.0, tc))
     with pytest.raises(ValueError, match="NO_SOLUTION"):
         no_solution_results(0.0, TerminationCondition.optimal)
-    failed = solver_error_results(1.0, "the solver crashed")
-    assert failed.status == "error" and failed.termination_condition == "solver_error"
-    assert failed.termination_message == "the solver crashed"
-    assert not has_no_solution(failed)
+    failed = map_results(
+        [], solvetime=1.0, termination_condition="solver_error", termination_message="x"
+    )
+    assert failed.status == "error" and not has_no_solution(failed)
 
 
 def test_score_solutions_restricts_to_the_nodes_and_adds_the_evidence():
@@ -754,6 +753,15 @@ def test_scoring_drops_solutions_of_probability_zero():
     hmm = _impossible_hmm()
     results = map_results([map_solution(["x", "x"])], solvetime=0.0)
     score_hmm_solutions(results, hmm, ["b", "b"])
+    _check_no_solution(results, "zero_probability")
+
+    # All there is, all of probability zero: no solution.
+    results = map_results(
+        [map_solution({"A": 1})],
+        solvetime=0.0,
+        termination_condition="insufficient_solutions",
+    )
+    score_solutions(results, pgm, evidence={}, nodes=("A",))
     _check_no_solution(results, "zero_probability")
 
     # A limit is kept: the dropped solutions say nothing about the others.
