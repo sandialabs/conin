@@ -3,7 +3,6 @@
 import munch
 import pyomo.environ as pyo
 import pytest
-import pyomo.opt
 
 import conin.examples.hidden_markov_model as hex_
 import conin.examples.markov_network as mex
@@ -172,9 +171,6 @@ def test_network_flow_constraint_reads_the_application_data():
     assert results.solution.states.count(0) == 3
 
 
-mip_solver = pyomo.opt.check_available_solvers("gurobi", "highs", "glpk")
-
-
 def _two_factors_over_a():
     from conin.graphical_models import DiscreteFactor, DiscreteMarkovNetwork
 
@@ -196,7 +192,7 @@ def test_factors_over_the_same_nodes_map_query():
 
 
 @pytest.mark.skipif(not default_mip_solver, reason="No mip solver installed")
-def test_example6():
+def test_two_nodes_mn():
     # Obbens, p.18: two_nodes_mn documents no solution states
     model = (
         ConstrainedGraphicalModel(mex.two_nodes_mn())

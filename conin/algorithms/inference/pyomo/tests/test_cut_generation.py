@@ -9,6 +9,7 @@ import pytest
 import pyomo.environ as pyo
 import pyomo.opt
 
+from conin.config import default_mip_solver
 from conin.examples import markov_network as examples
 from conin.graphical_models import random_mn
 from conin.constrained_models import ConstrainedGraphicalModel
@@ -19,8 +20,7 @@ from conin.representations.pyomo.common import has_omitted_c5
 from conin.algorithms.inference.pyomo.solve import solve_model
 from conin.algorithms.inference import map_query
 
-mip_solver = pyomo.opt.check_available_solvers("gurobi", "highs", "glpk")
-mip_solver = mip_solver[0] if mip_solver else None
+mip_solver = default_mip_solver
 other_mip_solver = pyomo.opt.check_available_solvers("highs", "glpk")
 other_mip_solver = other_mip_solver[0] if other_mip_solver else None
 try:
@@ -97,7 +97,7 @@ def test_examples_gurobi_cut_generation(builder, user_cuts):
 
 
 @skipif_gurobi_not_available
-def test_ABC_evidence_gurobi_cut_generation():
+def test_abc_mn_evidence_gurobi_cut_generation():
     example = examples.abc_mn()
     results = map_query(
         example,

@@ -1,8 +1,8 @@
 """pgmpy models for the converter tests (they need pgmpy).
 
 Each ``*_pgmpy`` function returns a pgmpy model (``pgmpy_issue_1177_pgmpy``
-a fitted one).  :data:`CONIN_TWINS` names the CONIN
-example that describes the same model.
+a fitted one).  ``<example>_pgmpy`` describes the same model as the CONIN
+example ``<example>``; :data:`TWINS` lists them.
 """
 
 import importlib
@@ -57,7 +57,7 @@ def _estimator():
         return MaximumLikelihoodEstimator
 
 
-def example6_pgmpy():
+def two_nodes_mn_pgmpy():
     """
     See Obbens, p.18
 
@@ -75,7 +75,7 @@ def example6_pgmpy():
     return pgm
 
 
-def ABC_pgmpy():
+def abc_mn_pgmpy():
     """
     Three variables with pair-wise interactions.
 
@@ -100,7 +100,7 @@ def ABC_pgmpy():
     return pgm
 
 
-def cancer1_BN_pgmpy():
+def cancer_bn_pgmpy():
     """
     Cancer example using pgmpy
     """
@@ -151,7 +151,7 @@ def cancer1_BN_pgmpy():
     return cancer_model
 
 
-def simple1_BN_pgmpy():
+def simple1_bn_pgmpy():
     G = pgmpy_DiscreteBayesianNetwork()
     G.add_nodes_from(["A", "B"])
     G.add_edge("A", "B")
@@ -168,7 +168,7 @@ def simple1_BN_pgmpy():
     return G
 
 
-def DBDA_5_1_pgmpy():
+def dbda_5_1_bn_pgmpy():
     """
     Model used in exercise 5.1 from "Doing Bayesian Data Analysis" by John K. Kruschke:
     https://sites.google.com/site/doingbayesiandataanalysis/exercises
@@ -281,7 +281,7 @@ def pgmpy_issue_1177_pgmpy():
     return model
 
 
-def tb2_BN_pgmpy():
+def tb2_bn_pgmpy():
     G = pgmpy_DiscreteBayesianNetwork()
     G.add_nodes_from(["A", "B", "C"])
     G.add_edge("A", "B")
@@ -313,7 +313,7 @@ def tb2_BN_pgmpy():
     return G
 
 
-def simple0_DDBN1_pgmpy():
+def simple0_dbn_pgmpy():
     G = pgmpy_DynamicBayesianNetwork()
     G.add_edges_from([(("Z", 0), ("Z", 1))])
     z_start_cpd = TabularCPD(("Z", 0), 2, [[0.5], [0.5]])
@@ -332,7 +332,7 @@ def simple0_DDBN1_pgmpy():
     return G
 
 
-def simple1_DDBN_pgmpy():
+def simple1_dbn_pgmpy():
     G = pgmpy_DynamicBayesianNetwork()
     G.add_nodes_from(["A", "B"])
     G.add_edge(("A", 0), ("B", 0))
@@ -359,11 +359,11 @@ def simple1_DDBN_pgmpy():
     return G
 
 
-def weather1_pgmpy():
+def weather_dbn_pgmpy():
     """
-    A DDBN example adapted from pgmpy documentation.
+    A dynamic Bayesian network adapted from the pgmpy documentation.
     """
-    # Initialize a simple DDBN model modeling the Weather (W), Rain (O),
+    # A simple dynamic Bayesian network of the Weather (W), Rain (O),
     # Temperature (T), and Humidity (H).
 
     dbn = pgmpy_DynamicBayesianNetwork()
@@ -520,21 +520,22 @@ def weather1_pgmpy():
         },
     )
 
-    # Add CPDs to the DDBN
     dbn.add_cpds(cpd_w_0, cpd_w_1, cpd_t_0, cpd_t_1, cpd_o, cpd_h)
 
     return dbn
 
 
-CONIN_TWINS = {
-    "example6_pgmpy": "markov_network.two_nodes_mn",
-    "ABC_pgmpy": "markov_network.abc_mn",
-    "cancer1_BN_pgmpy": "bayesian_network.cancer_bn",
-    "simple1_BN_pgmpy": "bayesian_network.simple1_bn",
-    "DBDA_5_1_pgmpy": "bayesian_network.dbda_5_1_bn",
-    "tb2_BN_pgmpy": "bayesian_network.tb2_bn",
-    "simple0_DDBN1_pgmpy": "dynamic_bayesian_network.simple0_dbn",
-    "simple1_DDBN_pgmpy": "dynamic_bayesian_network.simple1_dbn",
-    "weather1_pgmpy": "dynamic_bayesian_network.weather_dbn",
-}
+#: The pgmpy models that describe a conin example: ``<example>_pgmpy`` is a
+#: pgmpy version of the conin example ``<example>``.
+TWINS = [
+    "two_nodes_mn_pgmpy",
+    "abc_mn_pgmpy",
+    "cancer_bn_pgmpy",
+    "simple1_bn_pgmpy",
+    "dbda_5_1_bn_pgmpy",
+    "tb2_bn_pgmpy",
+    "simple0_dbn_pgmpy",
+    "simple1_dbn_pgmpy",
+    "weather_dbn_pgmpy",
+]
 """``*_pgmpy`` builder -> the CONIN example (module.function) of the same model."""
