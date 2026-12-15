@@ -1,7 +1,7 @@
 """The MAP result shape (conin.algorithms.inference.results) is the same for every method.
 
-Every method returns ``solution``, ``solutions``, ``termination_condition``
-and ``solvetime``, and every solution has ``states``, ``log_potential`` and
+Every method returns ``solution``, ``solutions``, ``status``,
+``termination_condition``, ``termination_message`` and ``solvetime``, and every solution has ``states``, ``log_potential`` and
 ``solver_objective``.  ``log_potential`` is the score of the assignment with
 the evidence (:func:`conin.algorithms.scoring.log_potential` on the model without its
 constraints), so every method gives the same value for the same assignment.
@@ -26,7 +26,14 @@ from conin.algorithms.inference.oracle import a_star
 from conin.algorithms.inference.pyomo import ip_inference, lp_inference
 from conin.algorithms.inference.recursive import recursive_a_star
 from conin.algorithms.inference.results import (
+    DEFAULT_MESSAGES,
+    NO_SOLUTION,
+    STATUS_OF,
+    SolverStatus,
+    TerminationCondition,
+    has_no_solution,
     map_results,
+    no_solution_results,
     map_solution,
     score_hmm_solutions,
     score_solutions,
@@ -39,7 +46,14 @@ from conin.util import try_import
 with try_import() as pytoulbar2_available:
     import pytoulbar2  # noqa: F401
 
-RESULT_KEYS = {"solution", "solutions", "termination_condition", "solvetime"}
+RESULT_KEYS = {
+    "solution",
+    "solutions",
+    "status",
+    "termination_condition",
+    "termination_message",
+    "solvetime",
+}
 SOLUTION_KEYS = {"states", "log_potential", "solver_objective"}
 OBSERVED = ["o0", "o0", "o1", "o0", "o0"]
 
@@ -101,7 +115,7 @@ def test_hmm_results_have_the_same_shape_and_score(
     # (The network-flow integer program adds "variables" only with
     # constraints, where it solves the IP instead of the LP.)
     _check_shape(results)
-    assert results.termination_condition == "ok"
+    assert results.termination_condition == "optimal"
     soln = results.solution
     expected = ["h0"] * 5
     assert soln.states == (dict(enumerate(expected)) if dict_evidence else expected)
@@ -278,10 +292,14 @@ HMM_NO_SOLUTION_METHODS = [
 ]
 
 
-def _check_no_solution(results):
+def _check_no_solution(results, condition=None):
     assert set(results) == RESULT_KEYS
     assert results.solution is None and results.solutions == []
-    assert results.termination_condition == "infeasible"
+    assert has_no_solution(results)
+    if condition is not None:
+        assert results.termination_condition == condition
+    assert results.status == "ok"
+    assert results.termination_message
     assert isinstance(results.solvetime, float) and results.solvetime >= 0
 
 
@@ -373,7 +391,7 @@ def test_hmm_with_possible_observations_is_unchanged(method, options):
         _impossible_hmm(), method=method, evidence=["a", "a"], **options
     )
     assert results.solution.states == ["x", "x"]
-    assert results.termination_condition == "ok"
+    assert results.termination_condition == "optimal"
 
 
 def _abc_constrained(constraint):
@@ -495,26 +513,41 @@ def test_no_solution_errors_are_invalid_input_errors():
     assert issubclass(InfeasibleQueryError, InvalidInputError)
 
 
-def test_is_infeasible_raises_for_other_solver_failures():
-    # Only a proof of infeasibility means "no solution"; a solver that stops
-    # for another reason is an error, as before.
-    from pyomo.opt import SolverResults, SolverStatus, TerminationCondition
+def test_termination_of_pyomo_results():
+    # Only a proof of infeasibility means "no solution"; a limit is
+    # "aborted" and any other solver failure "error", with the details.
+    from pyomo.opt import SolverResults, SolverStatus, TerminationCondition as PTC
 
-    from conin.algorithms.inference.pyomo.solve import is_infeasible
+    from conin.algorithms.inference.pyomo.solve import termination_of
 
-    def results(status, condition):
+    def results(status, condition, message=None):
         res = SolverResults()
         res.solver.status = status
         res.solver.termination_condition = condition
+        if message:
+            res.solver.message = message
         return res
 
-    assert is_infeasible(results(SolverStatus.warning, TerminationCondition.infeasible))
-    assert is_infeasible(
-        results(SolverStatus.warning, TerminationCondition.infeasibleOrUnbounded)
+    no_solution = TerminationCondition.infeasible_or_zero_probability
+    assert termination_of(results(SolverStatus.warning, PTC.infeasible)) == (
+        no_solution,
+        None,
     )
-    assert not is_infeasible(results(SolverStatus.ok, TerminationCondition.optimal))
-    with pytest.raises(RuntimeError, match="maxTimeLimit"):
-        is_infeasible(results(SolverStatus.aborted, TerminationCondition.maxTimeLimit))
+    assert termination_of(results(SolverStatus.warning, PTC.infeasibleOrUnbounded)) == (
+        no_solution,
+        None,
+    )
+    assert termination_of(results(SolverStatus.ok, PTC.optimal)) == (
+        TerminationCondition.optimal,
+        None,
+    )
+    tc, message = termination_of(results(SolverStatus.aborted, PTC.maxTimeLimit))
+    assert tc == TerminationCondition.max_time
+    assert "maxTimeLimit" in message
+    tc, message = termination_of(results(SolverStatus.error, PTC.error, "boom"))
+    assert tc == TerminationCondition.solver_error
+    assert STATUS_OF[tc] == "error"
+    assert "boom" in message and "error" in message
 
 
 # ---------------------------------------------------------------------
@@ -653,10 +686,38 @@ def test_map_results_and_map_solution():
     )
     results = map_results([soln], solvetime=0.5)
     assert results == munch.Munch(
-        solution=soln, solutions=[soln], termination_condition="ok", solvetime=0.5
+        solution=soln,
+        solutions=[soln],
+        status="ok",
+        termination_condition="optimal",
+        termination_message=DEFAULT_MESSAGES[TerminationCondition.optimal],
+        solvetime=0.5,
     )
-    empty = map_results([], solvetime=0.0, termination_condition="max_time: 1")
+    empty = map_results(
+        [], solvetime=0.0, termination_condition="max_time", termination_message="x"
+    )
     assert empty.solution is None and empty.solutions == []
+    assert empty.status == SolverStatus.aborted
+    assert empty.termination_message == "x"
+    with pytest.raises(ValueError):
+        map_results([], solvetime=0.0, termination_condition="max_time: 1")
+
+
+def test_status_follows_the_termination_condition():
+    assert set(STATUS_OF) == set(TerminationCondition)
+    assert set(DEFAULT_MESSAGES) == set(TerminationCondition)
+    assert all(STATUS_OF[tc] == "ok" for tc in NO_SOLUTION)
+    # String enums: comparisons with plain strings keep working.
+    assert TerminationCondition.infeasible == "infeasible"
+    assert SolverStatus.ok == "ok"
+    for tc in NO_SOLUTION:
+        assert has_no_solution(no_solution_results(0.0, tc))
+    with pytest.raises(ValueError, match="NO_SOLUTION"):
+        no_solution_results(0.0, TerminationCondition.optimal)
+    failed = map_results(
+        [], solvetime=1.0, termination_condition="solver_error", termination_message="x"
+    )
+    assert failed.status == "error" and not has_no_solution(failed)
 
 
 def test_score_solutions_restricts_to_the_nodes_and_adds_the_evidence():
@@ -681,16 +742,34 @@ def test_scoring_drops_solutions_of_probability_zero():
     score_solutions(results, pgm, evidence={}, nodes=("A",))
     assert [s.states for s in results.solutions] == [{"A": 0}]
     assert results.solution is results.solutions[0]
-    assert results.termination_condition == "ok"
+    assert results.termination_condition == "insufficient_solutions"
+    assert results.status == "warning"
+    assert "1 have probability zero" in results.termination_message
 
     results = map_results([map_solution({"A": 1})], solvetime=0.0)
     score_solutions(results, pgm, evidence={}, nodes=("A",))
-    _check_no_solution(results)
+    _check_no_solution(results, "zero_probability")
 
     hmm = _impossible_hmm()
     results = map_results([map_solution(["x", "x"])], solvetime=0.0)
     score_hmm_solutions(results, hmm, ["b", "b"])
-    _check_no_solution(results)
+    _check_no_solution(results, "zero_probability")
+
+    # All there is, all of probability zero: no solution.
+    results = map_results(
+        [map_solution({"A": 1})],
+        solvetime=0.0,
+        termination_condition="insufficient_solutions",
+    )
+    score_solutions(results, pgm, evidence={}, nodes=("A",))
+    _check_no_solution(results, "zero_probability")
+
+    # A limit is kept: the dropped solutions say nothing about the others.
+    results = map_results(
+        [map_solution({"A": 1})], solvetime=0.0, termination_condition="max_time"
+    )
+    score_solutions(results, pgm, evidence={}, nodes=("A",))
+    assert results.solutions == [] and results.termination_condition == "max_time"
 
 
 def test_score_hmm_solutions_sparse_observations():

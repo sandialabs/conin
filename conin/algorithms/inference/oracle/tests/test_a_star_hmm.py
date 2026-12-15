@@ -79,7 +79,7 @@ def test_pruning_rejects_the_extended_prefix_not_its_parent():
     cmodel = ConstrainedGraphicalModel(tc.sticky_hmm(), counter.constraint)
     observed = ["o0"] * 6
     results = a_star(observed=observed, hmm=cmodel)
-    assert results.termination_condition == "ok"
+    assert results.termination_condition == "optimal"
     assert results.solution.states == ["h1"] * 6
 
     # The extensions are checked (prefixes of length 1..T), not the parents.
@@ -116,7 +116,10 @@ def test_no_solution_within_max_iterations_is_reported():
     results = a_star(observed=["o0"] * 20, hmm=cmodel, max_iterations=505)
     assert results.solution is None
     assert results.solutions == []
-    assert results.termination_condition == "max_iterations: 505"
+    assert results.termination_condition == "max_iterations"
+    assert results.status == "aborted"
+    assert "Found 0 of the 1 solutions" in results.termination_message
+    assert "max_iterations=505" in results.termination_message
     assert results.solvetime >= 0
 
 
@@ -124,14 +127,15 @@ def test_max_time_stops_the_search():
     cmodel = tc.sticky_h0_count_hmm(family="oracle")
     results = a_star(observed=["o0"] * 20, hmm=cmodel, max_time=0)
     assert results.solution is None
-    assert results.termination_condition.startswith("max_time: ")
+    assert results.termination_condition == "max_time"
+    assert results.status == "aborted"
 
 
 def test_max_prefixes_stops_the_search():
     cmodel = tc.sticky_h0_count_hmm(family="oracle")
     results = a_star(observed=["o0"] * 20, hmm=cmodel, max_prefixes=50)
     assert results.solution is None
-    assert results.termination_condition == "max_prefixes: 51"
+    assert results.termination_condition == "max_prefixes"
 
 
 def test_max_prefixes_through_map_query():
@@ -139,7 +143,7 @@ def test_max_prefixes_through_map_query():
 
     cmodel = tc.sticky_h0_count_hmm(family="oracle")
     results = map_query(cmodel, method="a_star", evidence=["o0"] * 20, max_prefixes=50)
-    assert results.termination_condition == "max_prefixes: 51"
+    assert results.termination_condition == "max_prefixes"
 
 
 def test_a_partial_check_prunes_without_changing_the_result():
@@ -177,7 +181,7 @@ def test_limits_that_are_not_reached_do_not_change_the_result():
         max_prefixes=10**6,
     )
     assert results.solutions == expected.solutions
-    assert results.termination_condition == "ok"
+    assert results.termination_condition == "optimal"
 
 
 def test_debug_prints_progress(capsys):
@@ -193,7 +197,7 @@ def test_infeasible_model_is_reported():
     results = a_star(observed=["o0"] * 5, hmm=cmodel)
     assert results.solution is None
     assert results.solutions == []
-    assert results.termination_condition == "infeasible"
+    assert results.termination_condition == "infeasible_or_zero_probability"
 
 
 @pytest.mark.parametrize("num_solutions", [1, 3])
@@ -203,7 +207,7 @@ def test_no_solution_is_an_error_for_any_num_solutions(num_solutions):
     cmodel = tc.sticky_h0_count_hmm(family="oracle")
     results = a_star(observed=["o0"] * 5, hmm=cmodel, num_solutions=num_solutions)
     assert results.solutions == []
-    assert results.termination_condition == "infeasible"
+    assert results.termination_condition == "infeasible_or_zero_probability"
 
 
 def test_fewer_solutions_than_asked_for_are_returned():
@@ -213,7 +217,11 @@ def test_fewer_solutions_than_asked_for_are_returned():
     results = a_star(observed=["o0"] * 3, hmm=cmodel, num_solutions=3)
     assert [s.states for s in results.solutions] == [["h0"] * 3]
     assert results.solution == results.solutions[0]
-    assert results.termination_condition == "ok"
+    assert results.termination_condition == "insufficient_solutions"
+    assert results.status == "warning"
+    assert results.termination_message.startswith(
+        "Asked for 3 solutions, but only 1 exist"
+    )
 
 
 def test_map_query_a_star_without_a_solution():
@@ -223,7 +231,7 @@ def test_map_query_a_star_without_a_solution():
         tc.sticky_h0_count_hmm(family="oracle"), method="a_star", evidence=["o0"] * 5
     )
     assert results.solution is None and results.solutions == []
-    assert results.termination_condition == "infeasible"
+    assert results.termination_condition == "infeasible_or_zero_probability"
 
 
 @pytest.mark.parametrize("T", [11, 12, 13, 14])

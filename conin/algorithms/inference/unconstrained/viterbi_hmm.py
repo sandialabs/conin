@@ -12,6 +12,7 @@ from conin.algorithms.inference.results import (
     map_results,
     map_solution,
     no_solution_results,
+    TerminationCondition,
     score_hmm_solutions,
 )
 from conin.representations.matvec import MatVecHMMRepresentation
@@ -77,7 +78,11 @@ def viterbi_(*, observed: Sequence[int], hmm: MatVecHMMRepresentation) -> munch.
 
     if max_prob == -np.inf:
         # Every path has probability zero; the backpointers are meaningless.
-        return no_solution_results(timer.toc(None))
+        return no_solution_results(
+            timer.toc(None),
+            TerminationCondition.zero_probability,
+            "Every hidden sequence has probability zero with the observations.",
+        )
 
     # Path backtracking
     hidden = [0] * time_steps
@@ -107,8 +112,9 @@ def viterbi(
             (otherwise ``InvalidInputError`` is raised).
 
     Returns:
-        munch.Munch: ``solution``, ``solutions``, ``termination_condition``
-        and ``solvetime``; the solution has ``states`` (the hidden states),
+        munch.Munch: ``solution``, ``solutions``, ``status``, ``termination_condition``,
+        ``termination_message`` and ``solvetime``; the solution has ``states``
+        (the hidden states),
         ``log_potential`` (``log P(hidden, observed)``) and
         ``solver_objective`` (``None``).  See :mod:`conin.algorithms.inference.results`.
         If the observations have probability zero, ``solution`` is ``None``,
@@ -138,5 +144,6 @@ def _viterbi(repn: MatVecHMMRepresentation, *, observed: list[Any]) -> munch.Mun
         solutions,
         solvetime=ans_.solvetime,
         termination_condition=ans_.termination_condition,
+        termination_message=ans_.termination_message,
     )
     return score_hmm_solutions(results, hmm, observed)

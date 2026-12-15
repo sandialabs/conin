@@ -66,7 +66,11 @@ def _solve_toulbar2(repn: Toulbar2FactorRepresentation, q: munch.Munch) -> munch
     except Contradiction:
         # toulbar2 found while the model was built (a constraint that the
         # evidence or the other constraints contradict) that it has no solution.
-        return no_solution_results(solver_timer.toc(None))
+        return no_solution_results(
+            solver_timer.toc(None),
+            termination_message="toulbar2 found a contradiction while building the "
+            "model: the evidence or the constraints exclude every assignment.",
+        )
     return solve_toulbar2_map_query_model(model, timing=q.timing, **options)
 
 
@@ -94,11 +98,12 @@ def solve_toulbar2_map_query_model(
     munch.Munch
         ``solution`` (``states``, ``{node: state}``; ``solver_objective``,
         the CFN's primal bound, an integer cost; ``log_potential`` is
-        ``None``), ``solutions`` (``[solution]``), ``termination_condition``
-        (``"ok"``) and ``solvetime``; see :mod:`conin.algorithms.inference.results`.
+        ``None``), ``solutions`` (``[solution]``), ``status``,
+        ``termination_condition`` (``"optimal"``), ``termination_message`` and
+        ``solvetime``; see :mod:`conin.algorithms.inference.results`.
         If the CFN has no solution (the constraints or the evidence exclude
         every assignment), ``solution`` is ``None``, ``solutions`` is empty
-        and ``termination_condition`` is ``"infeasible"``, as for A*.
+        and ``termination_condition`` is ``"infeasible_or_zero_probability"``.
     """
     if timing:  # pragma:nocover
         timer = TicTocTimer()

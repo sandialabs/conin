@@ -105,7 +105,7 @@ def test_infeasible_leaves_are_skipped():
     cmodel = ConstrainedGraphicalModel(tc.sticky_hmm(), no_partial)
     observed = ["o0"] * 4
     results = recursive_a_star(hmm=cmodel, observed=observed, num_solutions=3)
-    assert results.termination_condition == "ok"
+    assert results.termination_condition == "optimal"
     assert len(results.solutions) == 3
     assert all(s.states.count("h0") == 2 for s in results.solutions)
     _check_solutions(cmodel, observed, results, 3)
@@ -173,7 +173,8 @@ def test_more_solutions_than_sequences():
     cmodel = ConstrainedGraphicalModel(tc.sticky_hmm(), _accept_all())
     results = recursive_a_star(hmm=cmodel, observed=["o0"] * 3, num_solutions=10)
     assert len(results.solutions) == 8
-    assert results.termination_condition == "ok"
+    assert results.termination_condition == "insufficient_solutions"
+    assert "Asked for 10 solutions, but only 8 exist" in results.termination_message
     _check_solutions(cmodel, observed=["o0"] * 3, results=results, num_solutions=10)
 
 
@@ -231,14 +232,14 @@ def test_max_iterations_stops_the_search():
     cmodel = ConstrainedGraphicalModel(tc.sticky_hmm(), _num_h0(10, 12))
     results = recursive_a_star(hmm=cmodel, observed=["o1"] * 20, max_iterations=3)
     assert results.solutions == []
-    assert results.termination_condition == "max_iterations: 3"
+    assert results.termination_condition == "max_iterations"
 
 
 def test_max_time_stops_the_search():
     cmodel = ConstrainedGraphicalModel(tc.sticky_hmm(), _num_h0(10, 12))
     results = recursive_a_star(hmm=cmodel, observed=["o1"] * 20, max_time=0)
     assert results.solutions == []
-    assert results.termination_condition.startswith("max_time: ")
+    assert results.termination_condition == "max_time"
 
 
 def test_limits_that_are_not_reached_do_not_change_the_result():
@@ -249,7 +250,7 @@ def test_limits_that_are_not_reached_do_not_change_the_result():
         hmm=cmodel, observed=observed, max_iterations=10**6, max_time=10**6
     )
     assert results.solutions == expected.solutions
-    assert results.termination_condition == "ok"
+    assert results.termination_condition == "optimal"
 
 
 def test_debug_prints_progress(capsys):

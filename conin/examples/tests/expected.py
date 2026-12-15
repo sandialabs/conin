@@ -16,11 +16,13 @@ _WIDE_ONES = {("A", i): 1 for i in range(10)}
 
 #: Example name -> (map_query keyword arguments, solution).  The solutions
 #: are the ones the examples' docstrings give; every family of a
-#: constrained example has the same solution.
+#: constrained example has the same solution.  ``None``: no solution.
 EXPECTED = {
     "two_nodes_mn": ({}, {"A": 0, "B": 1}),
     "abc_mn": ({}, {"A": 2, "B": 2, "C": 1}),
     "abc_ranked_mn": ({}, {"A": 2, "B": 2, "C": 1}),
+    "abc_zero_mn": ({}, {"A": 0, "B": 0, "C": 0}),
+    "abc_impossible_mn": ({}, None),
     "abc_all_different_mn": ({}, {"A": 0, "B": 2, "C": 1}),
     "abc_ranked_all_different_mn": ({}, {"A": 0, "B": 2, "C": 1}),
     "cancer_bn": (
@@ -93,6 +95,8 @@ EXPECTED = {
 def expected_states(name):
     """The MAP solution of example ``name`` (a copy)."""
     states = EXPECTED[name][1]
+    if states is None:
+        return None
     return dict(states) if isinstance(states, dict) else list(states)
 
 

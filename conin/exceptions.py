@@ -13,9 +13,13 @@
 * ``NotImplementedError`` (a ``RuntimeError``): the input is valid, but
   CONIN does not support it, e.g. a partial MAP query with a method other
   than variable elimination, or feasibility checks for Pyomo constraints.
-* ``RuntimeError``: a computation failed, e.g. the MIP solver failed, no MIP
-  solver is installed, or a sampler gave up
-  (:class:`InsufficientSolutionsError` for or_topas).
+* ``RuntimeError``: a computation failed, e.g. no MIP solver is installed,
+  or a sampler gave up.
+
+A MAP query whose solver fails, stops at a limit or finds fewer solutions
+than asked for does not raise: its result says so (``status``,
+``termination_condition`` and ``termination_message``, see
+:mod:`conin.algorithms.inference.results`).
 
 :mod:`conin.io` raises :class:`ModelFileError` for a file whose content is
 malformed or invalid, and ``FileNotFoundError`` for a missing file.
@@ -50,7 +54,3 @@ class ModelFileError(InvalidInputError):
     raised before), so callers that caught either still do.  A missing file
     raises ``FileNotFoundError``.
     """
-
-
-class InsufficientSolutionsError(RuntimeError):
-    """A solver found fewer solutions than asked for (or_topas found none)."""

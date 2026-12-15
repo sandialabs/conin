@@ -56,7 +56,8 @@ def recursive_a_star(
     -------
     munch.Munch
         ``solution`` (``None`` if no solution was found), ``solutions``,
-        ``termination_condition`` and ``solvetime``; each solution has
+        ``status``, ``termination_condition``, ``termination_message`` and
+        ``solvetime``; each solution has
         ``states`` (the hidden states), ``log_potential``
         (``log P(hidden, observed)``) and ``solver_objective`` (``None``).
         See :mod:`conin.algorithms.inference.results`.
@@ -111,5 +112,6 @@ def _recursive_a_star(
         solutions,
         solvetime=ans_.solvetime,
         termination_condition=ans_.termination_condition,
+        termination_message=ans_.termination_message,
     )
     return score_hmm_solutions(results, hmm, observed)

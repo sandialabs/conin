@@ -46,7 +46,6 @@ PUBLIC = {
     conin.io: ["load_model", "save_model"],
     conin.exceptions: [
         "InvalidInputError",
-        "InsufficientSolutionsError",
         "ModelFileError",
     ],
 }
@@ -108,7 +107,6 @@ def test_exception_hierarchy():
     assert issubclass(conin.InvalidInputError, ValueError)
     assert issubclass(conin.ModelFileError, conin.InvalidInputError)
     assert issubclass(conin.exceptions.InfeasibleQueryError, conin.InvalidInputError)
-    assert issubclass(conin.InsufficientSolutionsError, RuntimeError)
 
 
 # The torch MVR modules import their names on first access (see
