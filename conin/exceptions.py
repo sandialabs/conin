@@ -54,13 +54,3 @@ class ModelFileError(InvalidInputError):
     raised before), so callers that caught either still do.  A missing file
     raises ``FileNotFoundError``.
     """
-
-
-class InsufficientSolutionsError(RuntimeError):
-    """A solver found fewer solutions than asked for.
-
-    No longer raised by CONIN: a MAP query reports it in its result
-    (``termination_condition`` ``"insufficient_solutions"``, or one of
-    :data:`~conin.algorithms.inference.results.NO_SOLUTION`).  Kept so that
-    code catching it still imports.
-    """

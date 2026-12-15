@@ -506,11 +506,25 @@ Inference
   returned a result with termination_condition "pytoulbar2 not available"); a
   partial variables query raises RuntimeError (it was ignored);
   write_uai_file writes exactly that file.
+- Every MAP result has a status and a termination condition, as in Pyomo
+  (conin.algorithms.inference.results): status (SolverStatus: "ok",
+  "warning", "aborted" or "error") says whether the answer can be trusted
+  and follows from termination_condition (TerminationCondition: "optimal",
+  "infeasible", "zero_probability", "infeasible_or_zero_probability",
+  "insufficient_solutions", "max_iterations", "max_time", "max_prefixes",
+  "solver_error" or "unknown"; STATUS_OF), and termination_message gives
+  the details, e.g. "Asked for 5 solutions, but only 2 exist: ...". A
+  successful query has termination_condition "optimal" (it was "ok"), and
+  A* asked for more solutions than exist reports "insufficient_solutions"
+  with status "warning".
 - A query without a solution (the evidence or the constraints exclude every
-  assignment) has the same result for every method: solution=None,
-  solutions=[] and termination_condition "infeasible"
-  (conin.algorithms.inference.results.INFEASIBLE,
-  no_solution_results), as A* already returned. Before, viterbi and
+  assignment, or leave only assignments of probability zero) has the same
+  result for every method: solution=None, solutions=[], status "ok" and a
+  termination condition in NO_SOLUTION (has_no_solution): "infeasible",
+  "zero_probability", or "infeasible_or_zero_probability" for the methods
+  that cannot tell the two apart (integer_program, toulbar2,
+  variable_elimination, constrained a_star, mvr_viterbi). A* already
+  returned no solution. Before, viterbi and
   variable_elimination returned an arbitrary assignment with log_potential
   -inf (or a finite one, for constraints) and termination_condition "ok";
   toulbar2 raised TypeError ("cannot unpack non-iterable NoneType object"),
@@ -576,8 +590,8 @@ Inference
   solve_toulbar2_map_query_model, solve_variable_elimination_map_query_model,
   lp_inference and ip_inference stay.
 - Every MAP result has the same keys for every method
-  (conin.algorithms.inference.results): solution, solutions,
-  termination_condition and solvetime (viterbi, a_star, recursive_a_star and
+  (conin.algorithms.inference.results): solution, solutions, status,
+  termination_condition, termination_message and solvetime (viterbi, a_star, recursive_a_star and
   mvr_viterbi had no solvetime; variable_elimination had no solutions or
   termination_condition; the HMM methods returned observed;
   recursive_a_star had no solution). Every solution has states,
@@ -735,8 +749,10 @@ Errors
     RuntimeError).
   - DynamicDiscreteBayesianNetwork.states_of/card of an unknown node raise
     KeyError (was ValueError), as for the other models.
-  - InsufficientSolutionsError is a RuntimeError.
   - ModelFileError is unchanged (an InvalidInputError, so a ValueError).
+  - InsufficientSolutionsError is removed: a MAP query reports too few
+    solutions in its result (termination_condition "insufficient_solutions"
+    or one of NO_SOLUTION).
 
 Configuration
 
@@ -835,15 +851,16 @@ Bug fixes
   num_solutions best prefixes. A* and recursive A* share one search
   (conin.algorithms.inference.hmm_a_star); recursive A* also runs on the
   matvec arrays instead of dicts. When the search finds no solution, both report
-  termination_condition="infeasible" for every
+  no solution for every
   num_solutions (it was "ok" for num_solutions > 1, except when recursive
   A*'s first step was already infeasible).
-- A* and recursive A* report "max_iterations: N" or "max_time: ..." in
-  termination_condition when a limit stops the search (it was overwritten
-  with "infeasible"). The new limit max_prefixes (also an option of
-  map_query(method="a_star")) bounds the number of prefixes in the open set,
-  and so the memory of the search, which max_time does not: it reports
-  "max_prefixes: N".
+- A* and recursive A* report "max_iterations" or "max_time" in
+  termination_condition (status "aborted", the limit and the number of
+  solutions found in termination_message) when a limit stops the search
+  (it was overwritten with "infeasible"). The new limit max_prefixes (also
+  an option of map_query(method="a_star")) bounds the number of prefixes in
+  the open set, and so the memory of the search, which max_time does not:
+  it reports "max_prefixes".
 - generate_hidden, generate_observed and rejection_sample_hidden with
   time_steps=0 return an empty list (they returned one state).
 - Invalid user input raises an exception instead of failing an assert (the
@@ -856,7 +873,6 @@ Bug fixes
     observations that no hidden state can emit in the network-flow model,
     lp_inference with num_solutions != 1, and supervised_learning/mcem without
     hidden or observable states raise InvalidInputError;
-  - or_topas without solutions raises InsufficientSolutionsError;
   - a mixed list of pyomo or toulbar2 constraints raises TypeError;
   - a UAI file with an inconsistent function table raises ModelFileError, a
     missing UAI file FileNotFoundError (as for CFN files), and MapCPD
@@ -910,12 +926,16 @@ Bug fixes
   numbered them 0, 1, ..., so a Markov network whose states are labels
   (e.g. "e", "-e") came back from convert_pgmpy_to_conin with other
   states.
-- integer_program with solver="or_topas" raises InsufficientSolutionsError
-  for an infeasible model, as documented: or_topas raised a bare Exception
-  ("No-good cut analysis cannot be applied"), and the other failures of its
-  first solve now raise RuntimeError. With ip_formulation="network_flow",
-  observations of probability zero raise InsufficientSolutionsError too
-  (they gave a result without a solution), and an HMM without constraints
+- integer_program with solver="or_topas" returns no solution
+  ("infeasible_or_zero_probability") for an infeasible model, as the other
+  methods do: or_topas raised a bare Exception ("No-good cut analysis
+  cannot be applied"). The other failures of its first solve give status
+  "error" (termination_condition "solver_error", or_topas's message in
+  termination_message), and fewer solutions than num_solutions give
+  "insufficient_solutions". A MIP solver that stops at a time or
+  iteration limit, or fails, gives status "aborted" or "error" with
+  Pyomo's termination in termination_message (it raised RuntimeError).
+  With ip_formulation="network_flow", an HMM without constraints
   is solved as an integer program, which or_topas can enumerate (the LP it
   was solved as failed with "Attempting to use an unavailable solver").
 - mcem samples the hidden sequences of its E-step from their posterior

@@ -70,5 +70,3 @@ Exceptions
 .. autoexception:: conin.exceptions.InfeasibleQueryError
 
 .. autoexception:: conin.exceptions.ModelFileError
-
-.. autoexception:: conin.exceptions.InsufficientSolutionsError

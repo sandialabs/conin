@@ -43,7 +43,6 @@ Model files
 
 Exceptions
    :exc:`~conin.exceptions.InvalidInputError`,
-   :exc:`~conin.exceptions.InsufficientSolutionsError`,
    :exc:`~conin.exceptions.ModelFileError`
 
 Everything else is in the subpackages, which ``import conin`` also loads:
