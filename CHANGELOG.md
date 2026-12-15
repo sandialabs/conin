@@ -96,6 +96,17 @@ Migration table (old -> new)
                                     -> conin.graphical_models.random_mn(
                                        num_nodes=, num_factors=,
                                        num_states=, ..., rng=)
+  conin.algorithms.mvr (namespace of the MVR algorithms)
+                                    -> their packages:
+                                       conin.algorithms.inference.mvr
+                                       (mvr_viterbi, mvr_marginal_map),
+                                       .other_queries.mvr
+                                       (mvr_satisfaction_probability,
+                                       mvr_satisfaction_time),
+                                       .sampling.mvr (mvr_sample,
+                                       mvr_stopped_sample), .learning.mvr
+                                       (mvr_forward_backward,
+                                       mvr_baum_welch, mvr_generalized_em)
   data.hmm.T (time steps in the data of HMM constraint functions)
                                     -> data.T (as for DBNs)
   conin.constraints.factor_oracle   -> conin.constraints.oracle
