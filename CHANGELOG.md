@@ -517,9 +517,31 @@ Inference
   successful query has termination_condition "optimal" (it was "ok"), and
   A* asked for more solutions than exist reports "insufficient_solutions"
   with status "warning".
+- Results are frozen dataclasses on one base,
+  conin.algorithms.results.AlgorithmResults (termination_condition, status,
+  termination_message, solvetime, extra), which now also holds
+  SolverStatus, TerminationCondition, STATUS_OF and DEFAULT_MESSAGES. MAP
+  queries return MapQueryResults (solutions is a tuple of MapSolution;
+  num_requested, cut_stats as CutStats) instead of a Munch, and check when
+  they are made that their solutions agree with the termination condition.
+  status is derived from the condition and cannot be set. Derive changed
+  results with .replace(...); attach your own values to results.extra and
+  use results.to_dict() where results.toDict() was used. map_solution is
+  replaced by MapSolution(states=...); the scoring helpers
+  (score_solutions, score_hmm_solutions, key_solutions_by_time,
+  hidden_states_from_unrolled) return new results instead of changing
+  them.
+- mvr_baum_welch, mvr_generalized_em and mcem return LearningResults
+  (conin.algorithms.learning.results: model, history, iterations and a
+  termination condition "converged", "iteration_limit" for tol <= 0,
+  "max_iterations" or "stalled") instead of (hmm, history), or for mcem the
+  last average log-probability (the fitted HMM was discarded). The
+  "stopped at max_iter without reaching tol" UserWarning and the
+  generalized EM's "backtracking failed" RuntimeWarning are gone: the
+  termination condition and message say so.
 - A query without a solution (the evidence or the constraints exclude every
   assignment, or leave only assignments of probability zero) has the same
-  result for every method: solution=None, solutions=[], status "ok" and a
+  result for every method: solution=None, solutions=(), status "ok" and a
   termination condition in NO_SOLUTION (has_no_solution): "infeasible",
   "zero_probability", or "infeasible_or_zero_probability" for the methods
   that cannot tell the two apart (integer_program, toulbar2,

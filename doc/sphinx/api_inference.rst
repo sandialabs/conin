@@ -19,24 +19,43 @@ Results
 .. automodule:: conin.algorithms.inference.results
    :no-members:
 
-.. autoclass:: conin.algorithms.inference.results.SolverStatus
-   :members:
-   :undoc-members:
+.. autoclass:: conin.algorithms.inference.results.MapQueryResults
+   :members: solution, has_no_solution
 
-.. autoclass:: conin.algorithms.inference.results.TerminationCondition
-   :members:
-   :undoc-members:
+.. autoclass:: conin.algorithms.inference.results.MapSolution
 
-.. autodata:: conin.algorithms.inference.results.STATUS_OF
-   :no-value:
+.. autoclass:: conin.algorithms.inference.results.CutStats
 
 .. autodata:: conin.algorithms.inference.results.NO_SOLUTION
    :no-value:
 
-.. autodata:: conin.algorithms.inference.results.DEFAULT_MESSAGES
+.. autodata:: conin.algorithms.inference.results.MAP_TERMINATION_CONDITIONS
    :no-value:
 
 .. autofunction:: conin.algorithms.inference.results.has_no_solution
+
+Shared by every algorithm
+^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.. automodule:: conin.algorithms.results
+   :no-members:
+
+.. autoclass:: conin.algorithms.results.AlgorithmResults
+   :members: status, replace, to_dict
+
+.. autoclass:: conin.algorithms.results.SolverStatus
+   :members:
+   :undoc-members:
+
+.. autoclass:: conin.algorithms.results.TerminationCondition
+   :members:
+   :undoc-members:
+
+.. autodata:: conin.algorithms.results.STATUS_OF
+   :no-value:
+
+.. autodata:: conin.algorithms.results.DEFAULT_MESSAGES
+   :no-value:
 
 Available Methods
 -----------------

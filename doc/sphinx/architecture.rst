@@ -42,7 +42,7 @@ Package layout
    ``log_probability``), and ``conin.algorithms.feasibility`` checks them
    against the constraints (``is_feasible``, dispatched on the wrapped
    model and then on each constraint's class, and ``partial_is_feasible``
-   for constrained HMMs). ``conin.algorithms.util`` holds the code they
+   for constrained HMMs). ``conin.algorithms.results`` is the base of every result. ``conin.algorithms.util`` holds the code they
    share (the torch MVR kernels and variable elimination). ``map_query`` and ``log_probability_query``
    are the generic entry points.
 ``conin.io``
@@ -68,7 +68,7 @@ Layering
   ``io`` builds constrained models), which is why the registry imports its
   builders on first use.
 - The ``algorithms`` packages sit above the model layer, in the order
-  ``util``, ``feasibility``, ``scoring``, ``inference``, ``other_queries``,
+  ``util``, ``results``, ``feasibility``, ``scoring``, ``inference``, ``other_queries``,
   ``sampling``, ``learning``: each imports only the ones before it. ``examples`` and the
   ``algorithms`` package itself (which imports all of them) come next, and
   the top-level ``conin`` package, which re-exports the public API, is
@@ -143,9 +143,12 @@ Representations and dispatch
   through a search state (``initial``, ``update``, ``feasible_partial``,
   ``feasible``); for oracle constraints the state is the prefix itself, so no
   prefixes are merged.
-- Every MAP result has the shape of ``conin.algorithms.inference.results``:
-  the same top-level keys for every method, and solutions with ``states``,
-  ``log_potential`` and ``solver_objective``. ``log_potential`` is computed
+- Every MAP result is a ``MapQueryResults``
+  (``conin.algorithms.inference.results``) of ``MapSolution`` objects, for
+  every method; it and the learners' ``LearningResults`` are frozen
+  subclasses of ``conin.algorithms.results.AlgorithmResults``, which derives
+  the status from the termination condition and lets each subclass reject
+  the conditions (and condition/answer combinations) it cannot have. ``log_potential`` is computed
   from the assignment by ``conin.algorithms.scoring`` (the factor backends'
   solutions are scored in ``map_query``, the HMM algorithms score their
   own), never read from a solver objective, so it is the same for every

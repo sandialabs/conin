@@ -36,6 +36,16 @@ Learning
 
 ``supervised_learning``, ``mcem``, ``convert_to_simulations`` and
 ``add_unknowns`` (``conin.algorithms.learning``) are documented in :doc:`hmm_learning`.
+The learners return a ``LearningResults``:
+
+.. automodule:: conin.algorithms.learning.results
+   :no-members:
+
+.. autoclass:: conin.algorithms.learning.results.LearningResults
+
+.. autodata:: conin.algorithms.learning.results.LEARNING_TERMINATION_CONDITIONS
+   :no-value:
+
 The MVR learning algorithms (torch):
 
 .. autofunction:: conin.algorithms.learning.mvr.baum_welch.mvr_forward_backward
