@@ -77,7 +77,7 @@ def test_examples_gurobi_cut_generation(builder, user_cuts):
         solver="gurobi",
         solver_options=dict(GUROBI_QUIET),
     )
-    assert "cut_stats" not in full
+    assert full.cut_stats is None
 
     cuts = map_query(
         example,
