@@ -49,8 +49,11 @@ def test_map_query_matches_brute_force(seed, density):
 
 @pytest.mark.parametrize("seed", range(5))
 def test_bn_and_dbn_map_query_run(seed):
-    results = map_query(random_bn(num_nodes=5, rng=seed), method="variable_elimination")
+    results = map_query(
+        random_bn(num_nodes=5, num_states=3, max_parents=2, rng=seed),
+        method="variable_elimination",
+    )
     assert results.termination_condition == "ok"
-    dbn = random_dbn(rng=seed)
+    dbn = random_dbn(num_nodes=3, num_states=2, max_parents=2, rng=seed)
     results = map_query(dbn, method="variable_elimination", start=0, stop=2)
     assert results.termination_condition == "ok"

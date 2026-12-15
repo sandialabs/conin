@@ -50,7 +50,9 @@ Highlights
   is imported the first time a pgmpy converter is called.
 - Random models are generated in one place, conin.graphical_models
   (module random_models): random_mn, random_bn, random_dbn and random_hmm,
-  each with keyword arguments and rng=.
+  each with keyword arguments and rng=. The sizes (num_nodes, num_states,
+  num_factors) are required; max_vars and max_parents default to None (no
+  bound).
 - pgmax, pomegranate and pyagrum support is removed.
 - CONIN has type hints, and a py.typed marker, so type checkers and editors
   see its signatures; CI checks them with mypy. TimeExpression is an

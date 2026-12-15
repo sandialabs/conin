@@ -33,10 +33,10 @@ def _check_count(name: str, value: int, minimum: int) -> None:
 
 def random_mn(
     *,
-    num_nodes: int = 10,
-    num_factors: int = 15,
-    num_states: int = 3,
-    max_vars: int = 3,
+    num_nodes: int,
+    num_factors: int,
+    num_states: int,
+    max_vars: int | None = None,
     density: float = 1.0,
     rng: RngLike = None,
 ) -> DiscreteMarkovNetwork:
@@ -44,7 +44,8 @@ def random_mn(
 
     The network has nodes ``"x0", ..., "x{num_nodes-1}"``, each with states
     ``0, ..., num_states-1``, and ``num_factors`` random factors.  Each factor
-    is over 2 to ``max_vars`` distinct random nodes, ordered by their number,
+    is over 2 to ``max_vars`` (default: all) distinct random nodes, ordered by
+    their number,
     and no two random factors are over the same nodes (a set of nodes that is
     already used is drawn again).  Each factor has a weight for a random
     subset of ``max(2, int(density * n))`` of the ``n`` combinations of their
@@ -57,15 +58,15 @@ def random_mn(
 
     Parameters
     ----------
-    num_nodes : int, optional
-        The number of nodes (at least 2). Defaults to 10.
-    num_factors : int, optional
-        The number of random factors. Defaults to 15.
-    num_states : int, optional
-        The number of states of each node (at least 1). Defaults to 3.
-    max_vars : int, optional
+    num_nodes : int
+        The number of nodes (at least 2).
+    num_factors : int
+        The number of random factors.
+    num_states : int
+        The number of states of each node (at least 1).
+    max_vars : int or None, optional
         The maximum number of nodes of a factor (at least 2; larger values
-        are capped at ``num_nodes``). Defaults to 3.
+        are capped at ``num_nodes``). None (the default) means no bound.
     density : float, optional
         The fraction of the state combinations of a factor that have a
         nonzero weight. Defaults to 1.0.
@@ -84,9 +85,10 @@ def random_mn(
     """
     _check_count("num_nodes", num_nodes, 2)
     _check_count("num_states", num_states, 1)
-    _check_count("max_vars", max_vars, 2)
+    if max_vars is not None:
+        _check_count("max_vars", max_vars, 2)
     rng = as_rng(rng)
-    max_vars = min(max_vars, num_nodes)
+    max_vars = num_nodes if max_vars is None else min(max_vars, num_nodes)
     num_scopes = sum(math.comb(num_nodes, size) for size in range(2, max_vars + 1))
     if num_factors > num_scopes:
         raise InvalidInputError(
@@ -140,18 +142,22 @@ def _random_cpd(
     return DiscreteCPD(node=node, parents=parents, values=values)
 
 
-def _choose(rng: np.random.Generator, candidates: list[Any], max_size: int) -> list:
-    """Up to ``max_size`` of ``candidates`` (a random number, in their order)."""
-    size = int(rng.integers(0, min(max_size, len(candidates)) + 1))
+def _choose(
+    rng: np.random.Generator, candidates: list[Any], max_size: int | None
+) -> list:
+    """Up to ``max_size`` (None: all) of ``candidates``: a random number of
+    them, in their order."""
+    bound = len(candidates) if max_size is None else min(max_size, len(candidates))
+    size = int(rng.integers(0, bound + 1))
     chosen = sorted(int(i) for i in rng.choice(len(candidates), size, False))
     return [candidates[i] for i in chosen]
 
 
 def random_bn(
     *,
-    num_nodes: int = 10,
-    num_states: int = 3,
-    max_parents: int = 2,
+    num_nodes: int,
+    num_states: int,
+    max_parents: int | None = None,
     rng: RngLike = None,
 ) -> DiscreteBayesianNetwork:
     """Generate a random Bayesian network.
@@ -163,12 +169,13 @@ def random_bn(
 
     Parameters
     ----------
-    num_nodes : int, optional
-        The number of nodes (at least 1). Defaults to 10.
-    num_states : int, optional
-        The number of states of each node (at least 1). Defaults to 3.
-    max_parents : int, optional
-        The maximum number of parents of a node (at least 0). Defaults to 2.
+    num_nodes : int
+        The number of nodes (at least 1).
+    num_states : int
+        The number of states of each node (at least 1).
+    max_parents : int or None, optional
+        The maximum number of parents of a node (at least 0). None (the
+        default) means no bound.
     rng : None, int or numpy.random.Generator, optional
         The random generator, or a seed for a new one.
 
@@ -183,7 +190,8 @@ def random_bn(
     """
     _check_count("num_nodes", num_nodes, 1)
     _check_count("num_states", num_states, 1)
-    _check_count("max_parents", max_parents, 0)
+    if max_parents is not None:
+        _check_count("max_parents", max_parents, 0)
     rng = as_rng(rng)
     nodes = [f"x{r}" for r in range(num_nodes)]
     states = {node: list(range(num_states)) for node in nodes}
@@ -196,9 +204,9 @@ def random_bn(
 
 def random_dbn(
     *,
-    num_nodes: int = 3,
-    num_states: int = 2,
-    max_parents: int = 2,
+    num_nodes: int,
+    num_states: int,
+    max_parents: int | None = None,
     rng: RngLike = None,
 ) -> DynamicDiscreteBayesianNetwork:
     """Generate a random dynamic Bayesian network.
@@ -214,12 +222,13 @@ def random_dbn(
 
     Parameters
     ----------
-    num_nodes : int, optional
-        The number of dynamic nodes (at least 1). Defaults to 3.
-    num_states : int, optional
-        The number of states of each node (at least 1). Defaults to 2.
-    max_parents : int, optional
-        The maximum number of parents of a node (at least 0). Defaults to 2.
+    num_nodes : int
+        The number of dynamic nodes (at least 1).
+    num_states : int
+        The number of states of each node (at least 1).
+    max_parents : int or None, optional
+        The maximum number of parents of a node (at least 0). None (the
+        default) means no bound.
     rng : None, int or numpy.random.Generator, optional
         The random generator, or a seed for a new one.
 
@@ -234,7 +243,8 @@ def random_dbn(
     """
     _check_count("num_nodes", num_nodes, 1)
     _check_count("num_states", num_states, 1)
-    _check_count("max_parents", max_parents, 0)
+    if max_parents is not None:
+        _check_count("max_parents", max_parents, 0)
     rng = as_rng(rng)
     t = TimeIndex()
     nodes = [f"x{r}" for r in range(num_nodes)]

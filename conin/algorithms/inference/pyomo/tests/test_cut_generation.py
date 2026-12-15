@@ -109,7 +109,14 @@ def test_ABC_evidence_gurobi_cut_generation():
 @pytest.mark.parametrize("user_cuts", [False, True])
 def test_random_gurobi_cut_generation(density, user_cuts):
     for seed in range(10):
-        pgm = random_mn(rng=seed, density=density)
+        pgm = random_mn(
+            num_nodes=10,
+            num_factors=15,
+            num_states=3,
+            max_vars=3,
+            density=density,
+            rng=seed,
+        )
         repn = ConstrainedGraphicalModel(pgm).representation("pyomo")
         ref = solve_pyomo_map_query_model(repn.create_model(), solver=other_mip_solver)
 
@@ -317,7 +324,14 @@ def test_c5_lazy_cut_loop_reaches_the_full_model_optimum(seed, density):
     # Emulate Gurobi's lazy constraints: solve the model without c5, let the
     # MIPSOL callback add the violated rows, and solve again until the
     # solution violates none.
-    full = random_mn(num_nodes=6, num_factors=8, density=density, rng=seed)
+    full = random_mn(
+        num_nodes=6,
+        num_factors=8,
+        num_states=3,
+        max_vars=3,
+        density=density,
+        rng=seed,
+    )
     repn = build_pyomo_mn_representation(full)
     ref = solve_pyomo_map_query_model(repn.create_model(), solver=other_mip_solver)
 

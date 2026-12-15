@@ -15,6 +15,13 @@ from conin.graphical_models import (
     random_mn,
 )
 
+#: Sizes for the tests that don't care about them.
+SIZES = {
+    random_mn: dict(num_nodes=10, num_factors=15, num_states=3, max_vars=3),
+    random_bn: dict(num_nodes=10, num_states=3, max_parents=2),
+    random_dbn: dict(num_nodes=3, num_states=2, max_parents=2),
+}
+
 
 def _num(node):
     """The number of node ``"x<number>"``."""
@@ -69,7 +76,7 @@ def test_every_scope_used():
 
 def test_too_many_factors():
     with pytest.raises(InvalidInputError, match="only 3 sets of 2 to 2 of the 3 nodes"):
-        random_mn(rng=0, num_nodes=3, num_factors=4, max_vars=2)
+        random_mn(rng=0, num_nodes=3, num_factors=4, num_states=3, max_vars=2)
 
 
 def test_max_vars_larger_than_N():
@@ -127,7 +134,7 @@ def test_bn_structure(seed, num_nodes, num_states, max_parents):
 
 
 def test_bn_max_parents_zero():
-    pgm = random_bn(num_nodes=4, max_parents=0, rng=0)
+    pgm = random_bn(num_nodes=4, num_states=3, max_parents=0, rng=0)
     assert all(not cpd.parents for cpd in pgm.cpds)
 
 
@@ -144,7 +151,8 @@ def test_dbn_structure(seed):
     "make", [random_mn, random_bn, random_dbn], ids=["mn", "bn", "dbn"]
 )
 def test_seed(make):
-    a, b, c = make(rng=7), make(rng=7), make(rng=8)
+    sizes = SIZES[make]
+    a, b, c = make(**sizes, rng=7), make(**sizes, rng=7), make(**sizes, rng=8)
     assert _values(a) == _values(b)
     assert _values(a) != _values(c)
 
@@ -162,14 +170,38 @@ def _values(pgm):
 @pytest.mark.parametrize(
     "make,kwargs",
     [
-        (random_mn, dict(num_nodes=1)),
-        (random_mn, dict(num_states=0)),
-        (random_mn, dict(max_vars=1)),
-        (random_bn, dict(num_nodes=0)),
-        (random_bn, dict(max_parents=-1)),
-        (random_dbn, dict(num_states=0)),
+        (random_mn, dict(SIZES[random_mn], num_nodes=1)),
+        (random_mn, dict(SIZES[random_mn], num_states=0)),
+        (random_mn, dict(SIZES[random_mn], max_vars=1)),
+        (random_bn, dict(SIZES[random_bn], num_nodes=0)),
+        (random_bn, dict(SIZES[random_bn], max_parents=-1)),
+        (random_dbn, dict(SIZES[random_dbn], num_states=0)),
     ],
 )
 def test_invalid_counts(make, kwargs):
     with pytest.raises(InvalidInputError, match="must be at least"):
         make(**kwargs)
+
+
+def test_mn_without_max_vars_uses_scopes_of_every_size():
+    sizes = {
+        len(f.nodes)
+        for seed in range(20)
+        for f in random_mn(num_nodes=4, num_factors=6, num_states=2, rng=seed).factors
+    }
+    assert sizes == {2, 3, 4}
+
+
+def test_bn_without_max_parents_can_have_every_earlier_node_as_a_parent():
+    counts = {
+        len(cpd.parents or [])
+        for seed in range(30)
+        for cpd in random_bn(num_nodes=4, num_states=2, rng=seed).cpds
+    }
+    assert max(counts) == 3
+
+
+@pytest.mark.parametrize("make", [random_mn, random_bn, random_dbn])
+def test_sizes_are_required(make):
+    with pytest.raises(TypeError, match="num_nodes"):
+        make(rng=0)
