@@ -59,3 +59,11 @@ def test_a_subclass_limits_its_conditions():
         solvetime=None,
         value=1.0,
     )
+
+
+def test_replace_gives_the_copy_its_own_extra():
+    results = AlgorithmResults(termination_condition="converged")
+    results.extra.note = "original"
+    copy = results.replace(solvetime=1.0)
+    copy.extra.note = "copy"
+    assert results.extra.note == "original" and copy.extra.note == "copy"

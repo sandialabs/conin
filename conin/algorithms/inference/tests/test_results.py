@@ -909,3 +909,13 @@ def test_to_dict_of_real_results_is_json():
     d = json.loads(json.dumps(results.to_dict()))
     assert d["solutions"][0]["states"] == ["h0"] * 5
     assert d["status"] == "ok" and d["total_time"] == 0.25
+
+
+def test_solution_states_are_read_only():
+    soln = MapSolution(states={"A": 1}, variables={"x": 1.0}, augmented=[0, 1])
+    assert soln.states == {"A": 1} and soln.augmented == [0, 1]
+    for container in (soln.states, soln.variables):
+        with pytest.raises(TypeError, match="read-only"):
+            container["A"] = 2
+    with pytest.raises(TypeError, match="read-only"):
+        soln.augmented.append(2)

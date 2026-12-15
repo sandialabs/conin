@@ -42,6 +42,7 @@ from conin.algorithms.results import (
     TerminationCondition,
 )
 from conin.algorithms.scoring.assignment import hmm_path_log_potential, log_potential
+from conin.util.frozen import freeze
 
 __all__ = [
     "CutStats",
@@ -113,6 +114,12 @@ class MapSolution:
     solver_objective: float | None = None
     variables: dict[Any, Any] | None = None
     augmented: Any = None
+
+    def __post_init__(self) -> None:
+        # Read-only copies (conin.util.frozen): they compare equal to the
+        # lists and dicts passed in.
+        for name in ("states", "variables", "augmented"):
+            object.__setattr__(self, name, freeze(getattr(self, name)))
 
     def replace(self, **changes: Any) -> Self:
         """A copy with ``changes`` (:func:`dataclasses.replace`)."""

@@ -24,8 +24,10 @@ share
     A ``Munch`` for values that a caller attaches to the results (for
     example the timings of an experiment).  CONIN itself does not use it.
 
-The results are frozen dataclasses: derive changed ones with
-:func:`dataclasses.replace`.  Both enums are string enums, so they compare
+The results are frozen dataclasses: derive changed ones with their
+``replace`` method.  The lists and dicts of a MAP solution are read-only
+copies too (``conin.util.frozen``), and a learned model is immutable like
+every model.  Both enums are string enums, so they compare
 equal to their strings (``results.status == "ok"``).
 """
 
@@ -173,10 +175,13 @@ class AlgorithmResults:
         """A copy with ``changes`` (:func:`dataclasses.replace`), checked again.
 
         Changing the termination condition without a ``termination_message``
-        resets the message to the new condition's default.
+        resets the message to the new condition's default.  The copy gets its
+        own ``extra`` (a shallow copy), so values attached to one do not show
+        up on the other.
         """
         if "termination_condition" in changes and "termination_message" not in changes:
             changes["termination_message"] = ""
+        changes.setdefault("extra", munch.Munch(self.extra))
         return dataclasses.replace(self, **changes)
 
     def to_dict(self) -> dict[str, Any]:

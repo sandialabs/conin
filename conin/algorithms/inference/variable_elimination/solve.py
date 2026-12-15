@@ -9,6 +9,7 @@ import munch
 from pyomo.common.timing import TicTocTimer
 
 from conin.algorithms.inference.results import (
+    replace_states,
     map_results,
     MapQueryResults,
     MapSolution,
@@ -117,8 +118,7 @@ def _solve_variable_elimination(
             repn.ve_model, variables=q.variables, evidence=q.evidence
         )
         if solution_with_evidence and q.evidence:
-            for soln in results.solutions:
-                soln.states.update(q.evidence)
+            results = replace_states(results, lambda s: {**s.states, **q.evidence})
         return results
 
     return _with_timing(q.timing, _execute)
