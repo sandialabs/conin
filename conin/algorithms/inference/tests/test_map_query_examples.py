@@ -1,4 +1,4 @@
-import pyomo.opt
+from conin.config import default_mip_solver
 from conin.util import try_import
 from conin.algorithms.inference.query import map_query
 import conin.examples.markov_network
@@ -15,12 +15,15 @@ with try_import() as smoek_available:
 import pytest
 
 from conin.examples import families
-from conin.examples.tests.builders import build, example_cases
+from conin.examples.tests.builders import (
+    build,
+    example_cases,
+    skip_if_too_big_for_solver,
+)
 from conin.examples.tests.expected import EXPECTED
 
 # Check for available MIP solver
-mip_solver = pyomo.opt.check_available_solvers("gurobi", "highs", "glpk")
-mip_solver = mip_solver[0] if mip_solver else None
+mip_solver = default_mip_solver
 
 # Skip conditions
 skipif_toulbar2_not_available = pytest.mark.skipif(
@@ -133,6 +136,7 @@ def _method_cases(builder, family, evidence_cases=None):
 def _solve(builder, family, method, options, **kwargs):
     model = build(builder, family)
     if method == "integer_program":
+        skip_if_too_big_for_solver(builder, mip_solver)
         kwargs["solver"] = mip_solver
     return map_query(model, method=method, **options, **kwargs)
 
@@ -310,6 +314,7 @@ def test_example_solution(builder, family):
     if method == "integer_program":
         if not mip_solver:
             pytest.skip("No mip solver installed")
+        skip_if_too_big_for_solver(builder, mip_solver)
         kwargs = dict(kwargs, solver=mip_solver)
     if method == "toulbar2" and not pytoulbar2_available:
         pytest.skip("pytoulbar2 not installed")

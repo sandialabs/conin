@@ -197,10 +197,9 @@ jobs:
   # The Gurobi paths (the persistent solver, the lazy C5 cuts and or_topas's
   # solution pool) need gurobipy, whose pip wheel comes with a size-limited
   # license (2000 variables and constraints). Gurobi is then the default MIP
-  # solver, so only the tests that need it run here, without the constrained
-  # wide BN examples (2087 variables): the wide_BN tests and the wide_*_bn
-  # cases of test_example_solution. -k matches test ids case-sensitively, so
-  # a new or renamed wide example needs a pattern here.
+  # solver, so only the tests that need it run here. The examples over that
+  # size skip their integer programs on Gurobi
+  # (TOO_BIG_FOR_GUROBI_TRIAL in conin/examples/tests/builders.py).
   gurobi-tests:
     needs: format-check
     runs-on: ubuntu-latest
@@ -212,7 +211,7 @@ jobs:
 
       # Cache the conda environment under a key of its own: gurobipy is
       # installed into it, and the other jobs must not restore it (Gurobi
-      # would become their default MIP solver, and the wide_BN examples
+      # would become their default MIP solver, and the wide examples
       # exceed its license). No other job's restore-keys is a prefix of it.
       - name: Cache conda environment
         uses: actions/cache@v4
@@ -245,7 +244,7 @@ jobs:
 
       - name: Test the Gurobi paths with pytest & coverage
         run: |
-            pytest --cov --cov-branch --cov-report=xml -r s -vv -k "not wide_BN and not wide_" \
+            pytest --cov --cov-branch --cov-report=xml -r s -vv \
               conin/algorithms/inference/tests/mn/test_abc.py \
               conin/algorithms/inference/tests/test_map_query_examples.py \
               conin/algorithms/inference/pyomo/tests/test_cut_generation.py
