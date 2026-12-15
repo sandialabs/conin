@@ -82,7 +82,7 @@ Results
 
 Every method returns the same keys: ``solution`` (the best solution),
 ``solutions`` (best first), ``status``, ``termination_condition``,
-``termination_message`` and ``solvetime``. As in Pyomo, ``status`` says
+``termination_message`` and ``solvetime``. The ``status`` says
 whether the answer can be trusted (``"ok"``, ``"warning"``, ``"aborted"`` or
 ``"error"``) and ``termination_condition`` why the query stopped
 (``"optimal"``, ``"infeasible"``, ``"insufficient_solutions"``,

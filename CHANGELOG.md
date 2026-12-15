@@ -506,7 +506,7 @@ Inference
   returned a result with termination_condition "pytoulbar2 not available"); a
   partial variables query raises RuntimeError (it was ignored);
   write_uai_file writes exactly that file.
-- Every MAP result has a status and a termination condition, as in Pyomo
+- Every MAP result has a status and a termination condition
   (conin.algorithms.inference.results): status (SolverStatus: "ok",
   "warning", "aborted" or "error") says whether the answer can be trusted
   and follows from termination_condition (TerminationCondition: "optimal",
