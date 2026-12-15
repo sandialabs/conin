@@ -12,6 +12,7 @@ import types
 
 import munch
 import pyomo.environ as pyo
+from pyomo.opt import SolverResults, SolverStatus, TerminationCondition as PTC
 import pytest
 
 import conin.examples.hidden_markov_model as hex_
@@ -21,7 +22,11 @@ from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints.pyomo import PyomoConstraint
 from conin.exceptions import InvalidInputError
 from conin.algorithms.inference import map_query
-from conin.algorithms.inference.pyomo import ip_inference, solve_pyomo_map_query_model
+from conin.algorithms.inference.pyomo import (
+    ip_inference,
+    lp_inference,
+    solve_pyomo_map_query_model,
+)
 from conin.algorithms.inference.pyomo.solve import (
     parse_aos_solution_pyomo_map_query,
     parse_model_solution_pyomo_map_query,
@@ -331,7 +336,6 @@ def test_unknown_topas_method_raises(monkeypatch):
 
 def test_lp_inference_finds_one_solution():
     from conin.exceptions import InvalidInputError
-    from conin.algorithms.inference.pyomo import lp_inference
 
     with pytest.raises(InvalidInputError, match="num_solutions must be 1, got 2"):
         lp_inference(hmm=hex_.sticky_hmm(), observed=["o0"], num_solutions=2)
@@ -345,8 +349,6 @@ class _StoppingSolver:
         self.options = {}
 
     def solve(self, model, **kwargs):
-        from pyomo.opt import SolverResults
-
         res = SolverResults()
         res.solver.status = self.status
         res.solver.termination_condition = self.termination
@@ -367,8 +369,6 @@ def test_a_mip_solver_that_stops_gives_a_result(
     monkeypatch, status, termination, condition, solver_status, formulation
 ):
     # A limit or a failure is reported in the result; it raised RuntimeError.
-    from pyomo.opt import SolverStatus, TerminationCondition as PTC
-
     stub = _StoppingSolver(SolverStatus(status), PTC(termination))
     if formulation == "factor":
         monkeypatch.setattr(solve_module.pe, "SolverFactory", lambda name: stub)
@@ -386,3 +386,29 @@ def test_a_mip_solver_that_stops_gives_a_result(
     assert results.status == solver_status
     if solver_status != "ok":
         assert termination in results.termination_message
+
+
+def test_lp_inference_that_stops_gives_a_result(monkeypatch):
+    flow = importlib.import_module("conin.algorithms.inference.pyomo.hmm_network_flow")
+    stub = _StoppingSolver(SolverStatus.aborted, PTC.maxTimeLimit)
+    monkeypatch.setattr(flow, "_solver_factory", lambda *args: stub)
+    results = lp_inference(hmm=hex_.sticky_hmm(), observed=["o0", "o1"])
+    assert results.solutions == [] and results.termination_condition == "max_time"
+    assert results.status == "aborted"
+
+
+def test_or_topas_with_fewer_solutions_than_asked_for(monkeypatch):
+    def solutions_for(model):
+        _set_mn_assignment(model, {"A": 2, "B": 2, "C": 1})
+        return [_AosSolution(model, objective=0.0)]
+
+    _use_aos(monkeypatch, solutions_for)
+    results = solve_pyomo_map_query_model(
+        _abc_model(), solver="or_topas", solver_options={"num_solutions": 3}
+    )
+    assert len(results.solutions) == 1
+    assert results.termination_condition == "insufficient_solutions"
+    assert results.status == "warning"
+    assert results.termination_message.startswith(
+        "Asked or_topas for 3 solutions, but it found only 1"
+    )
