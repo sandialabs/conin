@@ -49,7 +49,7 @@ Shared by every algorithm
    :no-members:
 
 .. autoclass:: conin.algorithms.results.AlgorithmResults
-   :members: status, replace, to_dict
+   :members: status, to_dict
 
 .. autoclass:: conin.algorithms.results.SolverStatus
    :members:

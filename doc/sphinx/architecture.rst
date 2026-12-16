@@ -163,7 +163,10 @@ Representations and dispatch
   only what every MAP method reports (solutions, condition, message,
   ``solvetime``, ``num_requested``, the classes to make); what a method
   alone knows (its labels, its limits, its solver's termination) stays in
-  the method.  ``log_potential`` is computed from the assignment by
+  the method.  ``conin/algorithms/inference/tests/test_results_built_once.py``
+  fails if library code outside ``inference/results.py`` builds a
+  ``MapQueryResults``, a ``MapSolution`` or a subclass directly.
+  ``log_potential`` is computed from the assignment by
   ``conin.algorithms.scoring`` (``model_scorer`` for an MN, BN or DBN,
   ``hmm_scorer`` for an HMM), never read from a solver objective, so it is
   the same for every method. This is why the method table is in ``conin.representations``
