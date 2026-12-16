@@ -519,14 +519,15 @@ Inference
   with status "warning".
 - Results are frozen dataclasses on one base,
   conin.algorithms.results.AlgorithmResults (termination_condition, status,
-  termination_message, solvetime, extra), which now also holds
+  termination_message, solvetime), which now also holds
   SolverStatus, TerminationCondition, STATUS_OF and DEFAULT_MESSAGES. MAP
   queries return MapQueryResults (solutions is a tuple of MapSolution;
   num_requested) instead of a Munch, and check when
   they are made that their solutions agree with the termination condition.
   status is derived from the condition and cannot be set. Derive changed
-  results with .replace(...); attach your own values to results.extra and
-  use results.to_dict() where results.toDict() was used. What only one
+  results with .replace(...) and use results.to_dict() where
+  results.toDict() was used; results take no attributes of your own (keep
+  them next to the results, e.g. {**results.to_dict(), "total_time": t}). What only one
   method reports lives in a subclass next to that method: the integer
   program on an MN, BN or DBN returns IntegerProgramResults (cut_stats, a
   CutStats, from conin.algorithms.inference.pyomo), the network-flow

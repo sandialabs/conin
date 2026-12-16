@@ -216,8 +216,6 @@ def _lp_inference(
     )
     ans = score_hmm_solutions(ans, hmm, observed)
     if debug:
-        ans.extra.hmm = hmm
-        ans.extra.M = M
         print(f"E: {len(data.hmm.E)}")
         print(f"F: {len(data.hmm.F)}")
         print(f"G: {len(data.hmm.G)}")

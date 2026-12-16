@@ -20,23 +20,20 @@ share
     one).
 ``solvetime``
     The time spent in the solver or the search, in seconds.
-``extra``
-    A ``Munch`` for values that a caller attaches to the results (for
-    example the timings of an experiment).  CONIN itself does not use it.
 
 The results are frozen dataclasses: derive changed ones with their
-``replace`` method.  The lists and dicts of a MAP solution are read-only
+``replace`` method.  To report more, subclass them (as the integer program
+does); to record values of your own, keep them next to the results, for
+example ``{**results.to_dict(), "total_time": t}``.  The lists and dicts of a MAP solution are read-only
 copies too (``conin.util.frozen``), and a learned model is immutable like
 every model.  Both enums are string enums, so they compare
 equal to their strings (``results.status == "ok"``).
 """
 
 import dataclasses
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, ClassVar, Self
-
-import munch
 
 
 class SolverStatus(StrEnum):
@@ -145,7 +142,6 @@ class AlgorithmResults:
     termination_condition: TerminationCondition
     termination_message: str = ""
     solvetime: float | None = None
-    extra: munch.Munch = field(default_factory=munch.Munch, compare=False)
 
     def __post_init__(self) -> None:
         try:
@@ -157,8 +153,6 @@ class AlgorithmResults:
         object.__setattr__(self, "termination_condition", tc)
         if not self.termination_message:
             object.__setattr__(self, "termination_message", DEFAULT_MESSAGES[tc])
-        if not isinstance(self.extra, munch.Munch):
-            object.__setattr__(self, "extra", munch.Munch(self.extra))
         self._check()
 
     def _check(self) -> None:
@@ -178,29 +172,21 @@ class AlgorithmResults:
         """A copy with ``changes`` (:func:`dataclasses.replace`), checked again.
 
         Changing the termination condition without a ``termination_message``
-        resets the message to the new condition's default.  The copy gets its
-        own ``extra`` (a shallow copy), so values attached to one do not show
-        up on the other.
+        resets the message to the new condition's default.
         """
         if "termination_condition" in changes and "termination_message" not in changes:
             changes["termination_message"] = ""
-        changes.setdefault("extra", munch.Munch(self.extra))
         return dataclasses.replace(self, **changes)
 
     def to_dict(self) -> dict[str, Any]:
-        """The fields, ``status`` and the ``extra`` values as a plain ``dict``.
+        """The fields and ``status`` as a plain ``dict`` (for JSON, say).
 
-        Nested results and solutions become dicts too; the ``extra`` values
-        are added at the top level (they may not shadow a field).
+        Nested results and solutions become dicts too, and tuples and the
+        read-only containers become lists and dicts.
         """
-        out = {"status": self.status}
+        out: dict[str, Any] = {"status": self.status}
         for f in dataclasses.fields(self):
-            if f.name != "extra":
-                out[f.name] = _plain(getattr(self, f.name))
-        for key, value in self.extra.items():
-            if key in out:
-                raise ValueError(f"extra key {key!r} shadows a field of the results")
-            out[key] = _plain(value)
+            out[f.name] = _plain(getattr(self, f.name))
         return out
 
 

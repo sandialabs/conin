@@ -70,7 +70,7 @@ SOLVERS = [
 
 
 def _check_shape(results, solution_class=MapSolution):
-    """``results`` are MapQueryResults of ``solution_class`` with nothing in ``extra``.
+    """``results`` are MapQueryResults of ``solution_class``.
 
     The integer program on an MN, BN or DBN returns its subclass
     (IntegerProgramResults, with ``cut_stats``).
@@ -83,7 +83,6 @@ def _check_shape(results, solution_class=MapSolution):
     assert type(results) is expected
     assert results.solution is results.solutions[0]
     assert isinstance(results.solvetime, float) and results.solvetime >= 0
-    assert not results.extra
     for soln in results.solutions:
         assert type(soln) is solution_class
 
@@ -886,7 +885,7 @@ def test_map_results_are_frozen_and_replace_checks_again():
     assert results.termination_condition == "optimal"  # unchanged
 
 
-def test_map_results_extra_and_to_dict():
+def test_map_results_to_dict():
     soln = MapSolution(states={"A": 1}, log_potential=-1.0)
     results = IntegerProgramResults.of(
         [soln],
@@ -894,30 +893,29 @@ def test_map_results_extra_and_to_dict():
         cut_stats=CutStats(num_lazy_cuts=2, num_user_cuts=0),
     )
     assert type(results.replace(solvetime=1.0)) is IntegerProgramResults
-    results.extra.total_time = 1.5  # what an experiment attaches
     d = results.to_dict()
     assert d["status"] == "ok" and d["termination_condition"] == "optimal"
     assert d["solutions"] == [
         dict(states={"A": 1}, log_potential=-1.0, solver_objective=None)
     ]
     assert d["cut_stats"] == dict(num_lazy_cuts=2, num_user_cuts=0)
-    assert d["total_time"] == 1.5 and "extra" not in d
-    # extra does not take part in comparisons
-    assert results == IntegerProgramResults.of(
-        [soln], solvetime=0.5, cut_stats=results.cut_stats
-    )
-    results.extra.status = "mine"
-    with pytest.raises(ValueError, match="shadows"):
-        results.to_dict()
+    assert set(d) == {
+        "status",
+        "termination_condition",
+        "termination_message",
+        "solvetime",
+        "solutions",
+        "num_requested",
+        "cut_stats",
+    }
 
 
 def test_to_dict_of_real_results_is_json():
-    # Experiments write results.to_dict() with json (conin_scaling_experiments).
+    # Experiments write the results with json, next to their own values.
     import json
 
     results = map_query(hex_.sticky_hmm(), method="viterbi", evidence=OBSERVED)
-    results.extra.total_time = 0.25
-    d = json.loads(json.dumps(results.to_dict()))
+    d = json.loads(json.dumps({**results.to_dict(), "total_time": 0.25}))
     assert d["solutions"][0]["states"] == ["h0"] * 5
     assert d["status"] == "ok" and d["total_time"] == 0.25
 

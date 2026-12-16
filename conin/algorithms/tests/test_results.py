@@ -3,7 +3,6 @@
 import dataclasses
 from typing import ClassVar
 
-import munch
 import pytest
 
 from conin.algorithms.results import (
@@ -28,7 +27,6 @@ def test_status_message_and_condition_are_checked():
     assert (
         results.termination_message == DEFAULT_MESSAGES[results.termination_condition]
     )
-    assert isinstance(results.extra, munch.Munch)
     with pytest.raises(ValueError, match="'max_iterations: 10' is not a"):
         AlgorithmResults(termination_condition="max_iterations: 10")
     with pytest.raises(TypeError):
@@ -61,9 +59,8 @@ def test_a_subclass_limits_its_conditions():
     )
 
 
-def test_replace_gives_the_copy_its_own_extra():
+def test_results_take_no_undeclared_attributes():
+    # Values of your own go next to the results (to_dict), not on them.
     results = AlgorithmResults(termination_condition="converged")
-    results.extra.note = "original"
-    copy = results.replace(solvetime=1.0)
-    copy.extra.note = "copy"
-    assert results.extra.note == "original" and copy.extra.note == "copy"
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        results.note = "x"

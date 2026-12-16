@@ -4,8 +4,8 @@
 :func:`~conin.algorithms.learning.mvr.mvr_generalized_em` and
 :func:`~conin.algorithms.learning.mcem` return a :class:`LearningResults`, a
 frozen :class:`~conin.algorithms.results.AlgorithmResults`
-(``termination_condition``, ``status``, ``termination_message``,
-``solvetime``, ``extra``) with the learned ``model``, the objective's
+(``termination_condition``, ``status``, ``termination_message`` and
+``solvetime``) with the learned ``model``, the objective's
 ``history`` and the number of ``iterations``.  The termination condition is
 one of :data:`LEARNING_TERMINATION_CONDITIONS`:
 

@@ -3,8 +3,8 @@
 Every MAP query (:func:`~conin.algorithms.inference.map_query` and the search
 and solve functions it dispatches to) returns a :class:`MapQueryResults`, a
 frozen :class:`~conin.algorithms.results.AlgorithmResults` with
-``termination_condition``, ``status``, ``termination_message``, ``solvetime``
-and ``extra`` (see :mod:`conin.algorithms.results`) and
+``termination_condition``, ``status``, ``termination_message`` and
+``solvetime`` (see :mod:`conin.algorithms.results`) and
 
 ``solutions``
     A tuple of :class:`MapSolution`, best first.
@@ -184,7 +184,7 @@ class MapQueryResults(AlgorithmResults):
 
         ``num_requested`` defaults to the number of solutions for
         ``"optimal"`` results and to 1 otherwise; ``fields`` are the other
-        fields (``extra``, and those of a subclass).
+        fields (those of a subclass).
         """
         solutions = tuple(solutions)
         if num_requested is None:
