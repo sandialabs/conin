@@ -12,6 +12,11 @@ from conin.constraints.recursive import RecursiveConstraint
 from .base import LibraryConstraint
 
 
+def _on(node: Any) -> str:
+    """``", node=..."`` for a constraint name, or ``""`` for the default node."""
+    return "" if node == "H" else f", node={node!r}"
+
+
 class SequenceConstraint(LibraryConstraint):
     """A constraint on the states of one node over time, as an automaton.
 
@@ -36,15 +41,15 @@ class SequenceConstraint(LibraryConstraint):
     homogeneous = True
 
     def __init__(
-        self, name: str, node: Any = "H", times: Iterable[int] | None = None
+        self, name: str, node: Any = "H", time_steps: Iterable[int] | None = None
     ) -> None:
         super().__init__(name)
         self.node = node
-        self.times = None if times is None else tuple(times)
+        self.time_steps = None if time_steps is None else tuple(time_steps)
 
     def steps(self, data: Any) -> list[int]:
-        """The time steps of ``node``: :attr:`times`, or else ``data.T``."""
-        return list(data.T) if self.times is None else list(self.times)
+        """The time steps of ``node``: :attr:`time_steps`, or else ``data.T``."""
+        return list(data.T) if self.time_steps is None else list(self.time_steps)
 
     # The automaton
     start: Hashable = None

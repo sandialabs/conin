@@ -24,7 +24,7 @@ from conin.graphical_models import HiddenMarkovModel
 from conin.constraints import OracleConstraint, pyomo_constraint_fn
 from conin.examples.markov_network import abc_mn
 from conin.util import try_import
-from conin.constraints.library import exactly
+from conin.constraints.library import state_count
 
 rejection_module = importlib.import_module(
     "conin.algorithms.sampling.oracle.rejection_hmm"
@@ -446,7 +446,7 @@ def _num_zeros_hmm():
 
 def test_integer_states_oracle_sampling():
     hmm = _num_zeros_hmm()
-    chmm = ConstrainedGraphicalModel(hmm, exactly(0, 10).to("oracle"))
+    chmm = ConstrainedGraphicalModel(hmm, state_count(0, exactly=10).to("oracle"))
     rng = np.random.default_rng(1)
     for _ in range(5):
         hidden = rejection_sample_hidden(chmm, 20, rng=rng)

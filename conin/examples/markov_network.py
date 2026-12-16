@@ -140,7 +140,7 @@ def _all_different(family: str) -> Any:
         {
             "pyomo": pyomo,
             "toulbar2": toulbar2,
-            **library_families(all_different(["A", "B", "C"], [0, 1, 2])),
+            **library_families(all_different(nodes=["A", "B", "C"], states=[0, 1, 2])),
         },
     )
 

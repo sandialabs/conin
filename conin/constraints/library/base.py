@@ -120,21 +120,26 @@ class LibraryConstraint:
 
 
 def bounds_name(lb: int | None, ub: int | None) -> str:
-    """``"==n"``, ``">=lb"``, ``"<=ub"`` or ``">=lb,<=ub"``, for constraint names."""
+    """``"exactly=n"``, ``"at_least=lb"``, ``"at_most=ub"`` or both, for names."""
     if lb == ub:
-        return f"=={lb}"
-    parts = [f">={lb}" if lb is not None else "", f"<={ub}" if ub is not None else ""]
-    return ",".join(p for p in parts if p)
+        return f"exactly={lb}"
+    parts = [
+        f"at_least={lb}" if lb is not None else "",
+        f"at_most={ub}" if ub is not None else "",
+    ]
+    return ", ".join(p for p in parts if p)
 
 
 def check_bounds(lb: int | None, ub: int | None) -> None:
     """Raise ``InvalidInputError`` unless ``0 <= lb <= ub`` (either may be ``None``)."""
     if lb is None and ub is None:
-        raise InvalidInputError("A count needs a lower bound, an upper bound or both")
+        raise InvalidInputError("A count needs at_least=, at_most= or exactly=")
     if (lb is not None and lb < 0) or (ub is not None and ub < 0):
-        raise InvalidInputError(f"Count bounds must not be negative, got {lb}, {ub}")
+        raise InvalidInputError(
+            f"Count bounds must not be negative, got at_least={lb}, at_most={ub}"
+        )
     if lb is not None and ub is not None and lb > ub:
-        raise InvalidInputError(f"The lower bound {lb} is above the upper bound {ub}")
+        raise InvalidInputError(f"at_least={lb} is above at_most={ub}")
 
 
 def bounds_hold(n: int, lb: int | None, ub: int | None) -> bool:

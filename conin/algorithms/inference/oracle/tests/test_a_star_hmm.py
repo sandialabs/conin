@@ -8,7 +8,7 @@ import conin.examples.hidden_markov_model as tc
 from conin.algorithms.feasibility import is_feasible
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints import OracleConstraint
-from conin.constraints.library import in_window, only_in_window
+from conin.constraints.library import occurs_in_window, occurs_only_in_window
 from conin.exceptions import InvalidInputError
 from conin.algorithms.inference.oracle import a_star
 from conin.algorithms.inference.oracle.a_star_hmm import a_star_
@@ -246,10 +246,10 @@ def test_sticky_h0_count_hmm_oracle_matches_brute_force(T, num_solutions):
 @pytest.mark.parametrize(
     "constraint",
     [
-        only_in_window("h0", 2).to("oracle"),
-        only_in_window("h0", 1, 3).to("oracle"),
-        in_window("h1", 3).to("oracle"),
-        in_window("h0", 1, 3).to("oracle"),
+        occurs_only_in_window("h0", start=2).to("oracle"),
+        occurs_only_in_window("h0", start=1, end=3).to("oracle"),
+        occurs_in_window("h1", start=3).to("oracle"),
+        occurs_in_window("h0", start=1, end=3).to("oracle"),
     ],
     ids=[
         "only_lower",
@@ -271,19 +271,19 @@ def test_time_frame_constraints_match_brute_force(constraint):
 
 
 def test_time_frame_partial_functions_accept_completable_prefixes():
-    only = only_in_window("a", 2).to("oracle")
+    only = occurs_only_in_window("a", start=2).to("oracle")
     # The window [2, T) has no upper bound, so "a" may be at any step >= 2.
     assert only.partial_func(4, {0: "b", 1: "b", 2: "a"})
     assert not only.partial_func(4, {0: "a"})
     assert only.partial_func(4, {0: "b", 1: "b", 2: "b", 3: "a"})
     # ... but not after the window's upper bound.
     assert (
-        not only_in_window("a", 1, 3)
+        not occurs_only_in_window("a", start=1, end=3)
         .to("oracle")
         .partial_func(4, {0: "b", 1: "b", 2: "b", 3: "a"})
     )
 
-    at_least = in_window("a", 1).to("oracle")
+    at_least = occurs_in_window("a", start=1).to("oracle")
     assert at_least.partial_func(3, {0: "b", 1: "b"})
     assert not at_least.partial_func(3, {0: "b", 1: "b", 2: "b"})
     assert at_least.partial_func(3, {0: "b", 1: "b", 2: "a"})

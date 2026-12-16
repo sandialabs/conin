@@ -51,7 +51,13 @@ class Logic(LibraryConstraint):
                 )
         if op == "not" and len(parts) != 1:
             raise InvalidInputError("not takes exactly one constraint")
-        super().__init__(f"{op}(" + ",".join(p.name for p in parts) + ")")
+        names = {
+            "and": "all_of",
+            "or": "any_of",
+            "xor": "exactly_one_of",
+            "not": "negate",
+        }
+        super().__init__(f"{names[op]}(" + ", ".join(p.name for p in parts) + ")")
         self.op, self.parts = op, tuple(parts)
         common = [f for f in parts[0].families if all(f in p.families for p in parts)]
         self.families = tuple(f for f in common if f != "smoek" or op == "and")
@@ -192,7 +198,7 @@ def any_of(*constraints: LibraryConstraint) -> Logic:
     return Logic("or", constraints)
 
 
-def one_of(*constraints: LibraryConstraint) -> Logic:
+def exactly_one_of(*constraints: LibraryConstraint) -> Logic:
     """Exactly one of ``constraints`` holds (also ``a ^ b`` for two)."""
     return Logic("xor", constraints)
 
@@ -202,9 +208,9 @@ def negate(constraint: LibraryConstraint) -> Logic:
     return Logic("not", [constraint])
 
 
-def implies(premise: LibraryConstraint, conclusion: LibraryConstraint) -> Logic:
-    """If ``premise`` holds, so does ``conclusion`` (``~premise | conclusion``)."""
-    return Logic("or", [negate(premise), conclusion])
+def implies(*, condition: LibraryConstraint, consequence: LibraryConstraint) -> Logic:
+    """If ``condition`` holds, so does ``consequence`` (``~condition | consequence``)."""
+    return Logic("or", [negate(condition), consequence])
 
 
 COMBINE.append(Logic)

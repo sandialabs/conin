@@ -12,7 +12,7 @@ import pyomo.environ as pe
 
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints import pyomo_constraint_fn, toulbar2_constraint_fn
-from conin.constraints.library import at_most, count
+from conin.constraints.library import state_count
 from conin.graphical_models import HiddenMarkovModel
 
 from ._families import constraints_for, library_families
@@ -163,7 +163,7 @@ def sticky_h0_count_hmm(family: str = "oracle") -> ConstrainedGraphicalModel:
     ``family`` is the constraint family: ``"pyomo"``, ``"smoek"``,
     ``"toulbar2"``, ``"factor_oracle"``, ``"oracle"``, ``"recursive"`` or
     ``"mvr"``; the pyomo and toulbar2 constraints are written out, the others
-    are :func:`conin.constraints.library.count` in that family.
+    are :func:`conin.constraints.library.state_count` in that family.
     """
 
     def pyomo() -> Any:
@@ -198,7 +198,9 @@ def sticky_h0_count_hmm(family: str = "oracle") -> ConstrainedGraphicalModel:
         {
             "pyomo": pyomo,
             "toulbar2": toulbar2,
-            **library_families(count("h0", 10, 12, name="num_h0")),
+            **library_families(
+                state_count("h0", at_least=10, at_most=12, name="num_h0")
+            ),
         },
     )
     return ConstrainedGraphicalModel(sticky_hmm(), constraints=constraints)
@@ -227,7 +229,7 @@ def ranked_h0_cap_hmm(family: str = "pyomo") -> ConstrainedGraphicalModel:
         family,
         {
             "pyomo": pyomo,
-            **library_families(at_most("h0", 12)),
+            **library_families(state_count("h0", at_most=12)),
         },
     )
     return ConstrainedGraphicalModel(ranked_hmm(), constraints=constraints)
@@ -255,7 +257,7 @@ def ranked_three_state_h1_cap_hmm(family: str = "pyomo") -> ConstrainedGraphical
         family,
         {
             "pyomo": pyomo,
-            **library_families(at_most("h1", 12)),
+            **library_families(state_count("h1", at_most=12)),
         },
     )
     return ConstrainedGraphicalModel(ranked_three_state_hmm(), constraints=constraints)

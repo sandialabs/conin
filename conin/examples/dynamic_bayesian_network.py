@@ -13,7 +13,7 @@ import pyomo.environ as pyo
 
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints import pyomo_constraint_fn, toulbar2_constraint_fn
-from conin.constraints.library import all_equal, all_of, exactly
+from conin.constraints.library import all_equal, all_of, state_count
 from conin.graphical_models import (
     DiscreteCPD,
     DynamicDiscreteBayesianNetwork,
@@ -108,8 +108,8 @@ def simple1_steady_dbn(family: str = "pyomo") -> ConstrainedGraphicalModel:
             "toulbar2": toulbar2,
             **library_families(
                 all_of(
-                    all_equal([("A", 0), ("A", 1)], [0, 1]),
-                    all_equal([("B", 0), ("B", 1)], [0, 1]),
+                    all_equal(nodes=[("A", 0), ("A", 1)], states=[0, 1]),
+                    all_equal(nodes=[("B", 0), ("B", 1)], states=[0, 1]),
                 )
             ),
         },
@@ -248,7 +248,7 @@ def weather_two_rainy_dbn(family: str = "pyomo") -> ConstrainedGraphicalModel:
             "pyomo": pyomo,
             "toulbar2": toulbar2,
             **library_families(
-                exactly("Rainy", 2, node="W"), ["smoek", "factor_oracle"]
+                state_count("Rainy", exactly=2, node="W"), ["smoek", "factor_oracle"]
             ),
         },
     )

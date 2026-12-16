@@ -1,7 +1,7 @@
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.graphical_models import HiddenMarkovModel
 import conin.examples.hidden_markov_model as tc
-from conin.constraints.library import distinct
+from conin.constraints.library import no_repeated_states
 from conin.representations.matvec import MatVecHMMRepresentation
 
 
@@ -31,7 +31,7 @@ class Test_Oracle_ConstrainedGraphicalModel:
 
     def test_construct_model3(self):
         pgm = tc.deterministic_hmm()
-        constraints = [distinct().to("oracle")]
+        constraints = [no_repeated_states().to("oracle")]
         repn = ConstrainedGraphicalModel(pgm, constraints).representation("oracle")
         assert isinstance(repn.hmm, MatVecHMMRepresentation)
         assert (

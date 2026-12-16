@@ -9,7 +9,7 @@ from conin.constraints.smoek import SmoekConstraint
 from conin.util.frozen import freeze
 
 from .base import bounds_hold, bounds_name, check_bounds
-from .sequence import SequenceConstraint
+from .sequence import SequenceConstraint, _on
 
 
 def balanced_sum(terms: Iterable[Any]) -> Any:
@@ -57,12 +57,14 @@ class Count(SequenceConstraint):
         ub: int | None,
         *,
         node: Any = "H",
-        times: Any = None,
+        time_steps: Any = None,
         name: str | None = None,
     ) -> None:
         check_bounds(lb, ub)
         super().__init__(
-            name or f"count({node}={state!r},{bounds_name(lb, ub)})", node, times
+            name or f"state_count({state!r}, {bounds_name(lb, ub)}{_on(node)})",
+            node,
+            time_steps,
         )
         self.state, self.lb, self.ub = state, lb, ub
         self.cap: int = ub + 1 if ub is not None else (lb or 0)
@@ -95,8 +97,8 @@ class Count(SequenceConstraint):
             lb,
             ub,
             node=self.node,
-            times=self.times,
-            name=f"not({self.name})",
+            time_steps=self.time_steps,
+            name=f"negate({self.name})",
         )
 
     def _to_smoek(self) -> Constraint:
@@ -129,10 +131,13 @@ class CountNodes(Count):
         check_bounds(lb, ub)
         self.targets = freeze(dict(targets))
         self.lb, self.ub = lb, ub
-        self.name = name or f"count({len(self.targets)} nodes,{bounds_name(lb, ub)})"
+        self.name = (
+            name
+            or f"count_nodes_in_state({len(self.targets)} nodes, {bounds_name(lb, ub)})"
+        )
 
     def _with(self, lb: int | None, ub: int | None) -> "CountNodes":
-        return CountNodes(self.targets, lb, ub, name=f"not({self.name})")
+        return CountNodes(self.targets, lb, ub, name=f"negate({self.name})")
 
     def _to_factor_oracle(self) -> Constraint:
         targets, lb, ub = self.targets, self.lb, self.ub

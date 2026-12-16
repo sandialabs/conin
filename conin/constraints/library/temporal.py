@@ -7,7 +7,9 @@ from conin.constraints.smoek import SmoekConstraint
 from conin.exceptions import InvalidInputError
 
 from .counts import balanced_sum
-from .sequence import SequenceConstraint
+from .sequence import SequenceConstraint, _on
+
+_WINDOW = {"only": "occurs_only_in_window", "at_least_once": "occurs_in_window"}
 
 
 def _smoek(name: str, func: Any) -> Constraint:
@@ -29,12 +31,18 @@ class StateAt(SequenceConstraint):
         t: int,
         *,
         node: Any = "H",
-        times: Any = None,
+        time_steps: Any = None,
         name: str | None = None,
     ) -> None:
         if t < -1:
-            raise InvalidInputError(f"t must be a time step or -1, got {t}")
-        super().__init__(name or f"state_at({node}[{t}]={state!r})", node, times)
+            raise InvalidInputError(
+                f"time_step must be 0 or more, or -1 (the last), got {t}"
+            )
+        super().__init__(
+            name or f"state_at_time({state!r}, time_step={t}{_on(node)})",
+            node,
+            time_steps,
+        )
         self.state, self.t = state, t
         self.homogeneous = t == -1
         if t != -1:
@@ -74,11 +82,14 @@ class ForbidTransition(SequenceConstraint):
         target: Any,
         *,
         node: Any = "H",
-        times: Any = None,
+        time_steps: Any = None,
         name: str | None = None,
     ) -> None:
         super().__init__(
-            name or f"forbid_transition({node}:{source!r}->{target!r})", node, times
+            name
+            or f"forbid_transition(from_state={source!r}, to_state={target!r}{_on(node)})",
+            node,
+            time_steps,
         )
         self.source, self.target = source, target
 
@@ -125,7 +136,7 @@ class InWindow(SequenceConstraint):
         *,
         mode: str = "only",
         node: Any = "H",
-        times: Any = None,
+        time_steps: Any = None,
         name: str | None = None,
     ) -> None:
         if mode not in ("only", "at_least_once"):
@@ -133,7 +144,10 @@ class InWindow(SequenceConstraint):
                 f"mode must be 'only' or 'at_least_once', got {mode!r}"
             )
         super().__init__(
-            name or f"{mode}_in_window({node}={state!r},[{lower},{upper}))", node, times
+            name
+            or f"{_WINDOW[mode]}({state!r}, start={lower}, end={upper}{_on(node)})",
+            node,
+            time_steps,
         )
         self.state, self.lower, self.upper, self.mode = state, lower, upper, mode
 
@@ -196,12 +210,14 @@ class Precedence(SequenceConstraint):
         *,
         kind: str = "always_before",
         node: Any = "H",
-        times: Any = None,
+        time_steps: Any = None,
         name: str | None = None,
     ) -> None:
         if kind not in self.KINDS:
             raise InvalidInputError(f"kind must be one of {self.KINDS}, got {kind!r}")
-        super().__init__(name or f"{kind}({node}:{first!r},{second!r})", node, times)
+        super().__init__(
+            name or f"{kind}({first!r}, {second!r}{_on(node)})", node, time_steps
+        )
         self.first, self.second, self.kind = first, second, kind
 
     # The automaton state is (ok, seen first, seen second); "ok" is the
@@ -278,10 +294,12 @@ class Distinct(SequenceConstraint):
         states: Any = None,
         *,
         node: Any = "H",
-        times: Any = None,
+        time_steps: Any = None,
         name: str | None = None,
     ) -> None:
-        super().__init__(name or f"distinct({node})", node, times)
+        super().__init__(
+            name or f"no_repeated_states({_on(node)[2:]})", node, time_steps
+        )
         self.states = None if states is None else tuple(states)
         if self.states is None:
             self.families: tuple[str, ...] = (
@@ -324,9 +342,11 @@ class Contiguous(SequenceConstraint):
     families: tuple[str, ...] = ("oracle", "factor_oracle", "recursive", "mvr")
 
     def __init__(
-        self, *, node: Any = "H", times: Any = None, name: str | None = None
+        self, *, node: Any = "H", time_steps: Any = None, name: str | None = None
     ) -> None:
-        super().__init__(name or f"contiguous({node})", node, times)
+        super().__init__(
+            name or f"states_in_contiguous_blocks({_on(node)[2:]})", node, time_steps
+        )
 
     start: Any = (frozenset(), None)
 

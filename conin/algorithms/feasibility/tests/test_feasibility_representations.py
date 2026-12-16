@@ -6,7 +6,7 @@ import itertools
 import munch
 import pytest
 
-from conin.constraints.library import exactly
+from conin.constraints.library import state_count
 import conin.examples.hidden_markov_model as tc
 from conin.algorithms.feasibility import is_feasible
 from conin.constrained_models import ConstrainedGraphicalModel
@@ -143,7 +143,7 @@ def _num_zeros_hmm():
 
 def test_integer_states_feasibility():
     hmm = _num_zeros_hmm()
-    chmm = ConstrainedGraphicalModel(hmm, exactly(0, 10).to("oracle"))
+    chmm = ConstrainedGraphicalModel(hmm, state_count(0, exactly=10).to("oracle"))
     assert not is_feasible(chmm, [0] * 9)
     assert is_feasible(chmm, [0] * 10)
     assert not is_feasible(chmm, [0] * 11)

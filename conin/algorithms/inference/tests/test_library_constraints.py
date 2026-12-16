@@ -27,23 +27,26 @@ _O = list(HMM.observable_states)
 OBSERVED = [_O[i % len(_O)] for i in [0, 2, 1, 1, 2]]
 
 CONSTRAINTS = [
-    L.count(A, 1, 2),
-    L.final_state(B),
-    L.state_at(C, 1),
-    L.forbid_transition(B, B),
-    L.in_window(A, 2, 4),
-    L.only_in_window(C, 1, 3),
-    L.always_before(C, A),
-    L.once_before(A, C),
-    L.once_after(A, C),
-    L.distinct(),
-    L.contiguous(),
-    L.at_least(A, 2) | L.final_state(C),
-    L.count(A, 1, 2) & L.forbid_transition(B, B),
-    ~L.at_least(B, 2),
-    ~(L.at_least(A, 2) | L.never(C)),
-    L.one_of(L.never(A), L.never(B), L.never(C)),
-    L.implies(L.appears(A), L.final_state(B)),
+    L.state_count(A, at_least=1, at_most=2),
+    L.final_state_is(B),
+    L.state_at_time(C, time_step=1),
+    L.forbid_transition(from_state=B, to_state=B),
+    L.occurs_in_window(A, start=2, end=4),
+    L.occurs_only_in_window(C, start=1, end=3),
+    L.never_occurs_after(C, after_first=A),
+    L.occurs_before(A, before_first=C),
+    L.occurs_after(A, after_first=C),
+    L.no_repeated_states(),
+    L.states_in_contiguous_blocks(),
+    L.state_count(A, at_least=2) | L.final_state_is(C),
+    L.state_count(A, at_least=1, at_most=2)
+    & L.forbid_transition(from_state=B, to_state=B),
+    ~L.state_count(B, at_least=2),
+    ~(L.state_count(A, at_least=2) | L.state_never_occurs(C)),
+    L.exactly_one_of(
+        L.state_never_occurs(A), L.state_never_occurs(B), L.state_never_occurs(C)
+    ),
+    L.implies(condition=L.state_occurs(A), consequence=L.final_state_is(B)),
 ]
 METHODS = {
     "oracle": ["a_star"],
@@ -101,7 +104,7 @@ def test_distinct_in_smoek(method):
     # Three steps of three states, and evidence that some orders of them
     # can emit.
     observed = [_O[0], _O[0], _O[2]]
-    constraint = L.distinct([A, B, C])
+    constraint = L.no_repeated_states(states=[A, B, C])
     cmodel = ConstrainedGraphicalModel(HMM, constraints=[constraint.to("smoek")])
     states = map_query(cmodel, method=method, evidence=observed).solution.states
     assert sorted(states) == sorted([A, B, C])

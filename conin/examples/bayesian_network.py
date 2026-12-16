@@ -13,7 +13,11 @@ import pyomo.environ as pyo
 
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints import pyomo_constraint_fn, toulbar2_constraint_fn
-from conin.constraints.library import all_different, count_nodes, forbid_transition
+from conin.constraints.library import (
+    all_different,
+    count_nodes_in_state,
+    forbid_transition,
+)
 from conin.graphical_models import DiscreteBayesianNetwork, DiscreteCPD
 
 from ._families import constraints_for, library_families
@@ -102,7 +106,9 @@ def cancer_dyspnoea_xray_differ_bn(family: str = "pyomo") -> ConstrainedGraphica
         {
             "pyomo": pyomo,
             "toulbar2": toulbar2,
-            **library_families(all_different(["Dyspnoea", "Xray"], [0, 1])),
+            **library_families(
+                all_different(nodes=["Dyspnoea", "Xray"], states=[0, 1])
+            ),
         },
     )
     return ConstrainedGraphicalModel(cancer_bn(), constraints=constraints)
@@ -336,7 +342,9 @@ def wide_last_two_not_both_one_bn(family: str = "pyomo") -> ConstrainedGraphical
         {
             "pyomo": pyomo,
             "toulbar2": toulbar2,
-            **library_families(count_nodes({("A", 8): 1, ("A", 9): 1}, ub=1)),
+            **library_families(
+                count_nodes_in_state({("A", 8): 1, ("A", 9): 1}, at_most=1)
+            ),
         },
     )
     return ConstrainedGraphicalModel(wide_bn(), constraints=constraints)
@@ -383,7 +391,9 @@ def wide_no_adjacent_ones_bn(family: str = "pyomo") -> ConstrainedGraphicalModel
             "pyomo": pyomo,
             "toulbar2": toulbar2,
             **library_families(
-                forbid_transition(1, 1, node="A", times=range(WIDE_N)),
+                forbid_transition(
+                    from_state=1, to_state=1, node="A", time_steps=range(WIDE_N)
+                ),
                 ["smoek", "factor_oracle"],
             ),
         },
