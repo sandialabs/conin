@@ -580,6 +580,13 @@ Inference
   "infeasible_or_zero_probability" and a termination_message naming the
   time at which the lattice died (mvr_viterbi raised InfeasibleQueryError,
   mvr_marginal_map InvalidInputError).
+- The other MVR queries raise InfeasibleQueryError (an InvalidInputError, as
+  before) when no path satisfies the constraints, so it can be caught apart
+  from invalid arguments: mvr_satisfaction_probability, mvr_satisfaction_time,
+  mvr_sample, mvr_stopped_sample (also when min_length leaves no stopping
+  time), mvr_forward_backward, mvr_baum_welch and mvr_generalized_em; the
+  learners' "Sequence i: ..." message keeps the type (it was always
+  InvalidInputError).
 - The states of a solution are in the order of the model's nodes (the
   unrolled ones for a DBN) for every MN, BN and DBN method; integer_program
   and variable_elimination returned them in the order of the CPDs, so the

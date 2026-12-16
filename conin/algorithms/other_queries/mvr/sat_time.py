@@ -13,7 +13,7 @@ import torch
 
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints.mvr import BaseMVR
-from conin.exceptions import InvalidInputError
+from conin.exceptions import InfeasibleQueryError, InvalidInputError
 from conin.graphical_models import HiddenMarkovModel
 
 from conin.algorithms.util.mvr_kernels import (
@@ -325,7 +325,7 @@ def mvr_satisfaction_time(
     total = torch.logsumexp(log_w, dim=0)
 
     if not torch.isfinite(total):
-        raise InvalidInputError(
+        raise InfeasibleQueryError(
             f"No feasible path has target constraint {target} satisfied within its "
             f"window [{a}, {b}]. Either the target is never accepted or the "
             f"remaining constraints are infeasible."

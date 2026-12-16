@@ -9,11 +9,12 @@ import pytest
 from conin.constraints.mvr.tests.mvr_builders import (
     as_obs_map,
     make_end_state_inhom_mvr,
+    make_forbid_mvr,
     mvr_accepts,
     score_path,
 )
 from conin.graphical_models import random_hmm
-from conin.exceptions import InvalidInputError
+from conin.exceptions import InfeasibleQueryError, InvalidInputError
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints.mvr import mvr_count, mvr_current_state, mvr_timerange
 
@@ -338,3 +339,15 @@ def test_gem_rejects_invalid_arguments(observations, kwargs):
         match = "must be valid"
     with pytest.raises(InvalidInputError, match=match):
         mvr_generalized_em(model, observations, **kwargs)
+
+
+def test_generalized_em_keeps_the_infeasible_error_of_a_sequence():
+    hmm = random_hmm(hidden_states=["A", "B"], observable_states=["x", "y"], rng=3)
+    mvrs = [
+        make_forbid_mvr(hidden_states=hmm.hidden_states, forbidden_state=h)
+        for h in hmm.hidden_states
+    ]
+    model = ConstrainedGraphicalModel(hmm, mvrs)
+
+    with pytest.raises(InfeasibleQueryError, match="Sequence 0: No feasible"):
+        mvr_generalized_em(model, [["x", "y"], ["y", "x"]], max_iter=1)

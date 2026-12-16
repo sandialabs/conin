@@ -14,7 +14,7 @@ from conin.constraints.mvr.tests.mvr_builders import (
     score_path,
 )
 from conin.graphical_models import random_hmm
-from conin.exceptions import InvalidInputError
+from conin.exceptions import InfeasibleQueryError, InvalidInputError
 from conin.constrained_models import ConstrainedGraphicalModel
 
 # importorskip only catches ImportError; a broken torch install raises OSError.
@@ -180,7 +180,7 @@ def test_sat_prob_answers_for_an_unsatisfiable_target_but_raises_for_the_rest(
     assert prob == 0.0
     assert log_weights[0] == -math.inf
 
-    with pytest.raises(InvalidInputError, match="No feasible augmented path"):
+    with pytest.raises(InfeasibleQueryError, match="No feasible augmented path"):
         mvr_satisfaction_probability(model, observed, target=1)
 
 

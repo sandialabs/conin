@@ -14,7 +14,7 @@ from conin.constraints.mvr.tests.mvr_builders import (
     score_path,
 )
 from conin.graphical_models import random_hmm
-from conin.exceptions import InvalidInputError
+from conin.exceptions import InfeasibleQueryError, InvalidInputError
 from conin.constrained_models import ConstrainedGraphicalModel
 
 # importorskip only catches ImportError; a broken torch install raises OSError.
@@ -240,3 +240,14 @@ def test_ffbs_rejects_bad_arguments(hmm, observed, kwargs, match):
 
     with pytest.raises(InvalidInputError, match=match):
         mvr_sample(model, observed, **kwargs)
+
+
+def test_sample_raises_on_infeasible_constraints(hmm, observed):
+    mvrs = [
+        make_forbid_mvr(hidden_states=hmm.hidden_states, forbidden_state=h)
+        for h in hmm.hidden_states
+    ]
+    model = ConstrainedGraphicalModel(hmm, mvrs)
+
+    with pytest.raises(InfeasibleQueryError, match="No feasible augmented path"):
+        mvr_sample(model, observed)
