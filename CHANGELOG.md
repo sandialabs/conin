@@ -517,9 +517,39 @@ Inference
   successful query has termination_condition "optimal" (it was "ok"), and
   A* asked for more solutions than exist reports "insufficient_solutions"
   with status "warning".
+- Results are frozen dataclasses on one base,
+  conin.algorithms.results.AlgorithmResults (termination_condition, status,
+  termination_message, solvetime), which now also holds
+  SolverStatus, TerminationCondition, STATUS_OF and DEFAULT_MESSAGES. MAP
+  queries return MapQueryResults (solutions is a tuple of MapSolution;
+  num_requested) instead of a Munch, and check when
+  they are made that their solutions agree with the termination condition.
+  status is derived from the condition and cannot be set. Each method
+  makes its results once, when it is done (internally a RawMapResults that
+  conin.algorithms.inference.results.finish turns into the MapQueryResults,
+  scoring the solutions and dropping those of probability zero in one
+  place); results have no replace method (dataclasses.replace makes a
+  checked copy). Use results.to_dict() where
+  results.toDict() was used; results take no attributes of your own (keep
+  them next to the results, e.g. {**results.to_dict(), "total_time": t}). What only one
+  method reports lives in a subclass next to that method: the integer
+  program on an MN, BN or DBN returns IntegerProgramResults (cut_stats, a
+  CutStats, from conin.algorithms.inference.pyomo), the network-flow
+  integer program's solutions are NetworkFlowSolution (variables) and the
+  MVR Viterbi's MvrViterbiSolution (augmented). map_solution is
+  replaced by MapSolution(states=...), and map_results and
+  no_solution_results by MapQueryResults.of(...).
+- mvr_baum_welch, mvr_generalized_em and mcem return LearningResults
+  (conin.algorithms.learning.results: model, history, iterations and a
+  termination condition "converged", "fixed_iterations" for tol <= 0,
+  "max_iterations" or "stalled") instead of (hmm, history), or for mcem the
+  last average log-probability (the fitted HMM was discarded). The
+  "stopped at max_iter without reaching tol" UserWarning and the
+  generalized EM's "backtracking failed" RuntimeWarning are gone: the
+  termination condition and message say so.
 - A query without a solution (the evidence or the constraints exclude every
   assignment, or leave only assignments of probability zero) has the same
-  result for every method: solution=None, solutions=[], status "ok" and a
+  result for every method: solution=None, solutions=(), status "ok" and a
   termination condition in NO_SOLUTION (has_no_solution): "infeasible",
   "zero_probability", or "infeasible_or_zero_probability" for the methods
   that cannot tell the two apart (integer_program, toulbar2,

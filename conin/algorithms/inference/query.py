@@ -55,12 +55,14 @@ from conin.representations.variable_elimination import (
 
 from .hmm_results import key_solutions_by_time, solve_unrolled_hmm
 from .results import (
-    map_results,
-    map_solution,
-    no_solution_results,
+    MapQueryResults,
+    RawMapResults,
+    RawSolution,
     TerminationCondition,
-    score_hmm_solutions,
-    score_solutions,
+    finish,
+    hmm_scorer,
+    model_scorer,
+    order_states,
 )
 from conin.representations.methods import (
     MAP_METHODS,
@@ -207,7 +209,7 @@ def map_query(
     start: int = 0,
     stop: int | None = None,
     **options: Any,
-) -> munch.Munch:
+) -> MapQueryResults:
     """Compute a MAP assignment
 
     The model is normalised to a constrained model (a bare model is used with
@@ -278,9 +280,9 @@ def map_query(
 
     Returns
     -------
-    munch.Munch
-        The same keys for every method (see :mod:`conin.algorithms.inference.results`):
-        ``solution`` (the best solution), ``solutions`` (best first),
+    MapQueryResults
+        The same for every method (see :mod:`conin.algorithms.inference.results`):
+        ``solution`` (the best solution), ``solutions`` (a tuple, best first),
         ``status`` (``"ok"``, ``"warning"``, ``"aborted"`` or ``"error"``),
         ``termination_condition`` (``"optimal"`` or why the query stopped),
         ``termination_message`` (the details, for a person) and
@@ -377,25 +379,25 @@ def map_query(
 # MN, BN and DBN representations (overloads on the backend's base class).
 # Their HMM representations are solved as the unrolled DBN by
 # solve_unrolled_hmm.  Network flow, Viterbi, A* and the MVR Viterbi are
-# HMM algorithms with their own overloads.  Every result has the shape of
-# conin.algorithms.inference.results: the factor backends' solutions are scored here,
-# the HMM algorithms score their own.
+# HMM algorithms with their own overloads.  The solvers return a
+# RawMapResults; each overload makes the MapQueryResults once, with finish()
+# (conin.algorithms.inference.results), which scores the solutions on the model.
 
 
 def _factor_solve(
-    solve: Callable[[Any, munch.Munch], munch.Munch], repn: Any, q: munch.Munch
-) -> munch.Munch:
+    solve: Callable[[Any, munch.Munch], RawMapResults], repn: Any, q: munch.Munch
+) -> MapQueryResults:
     """Solve an MN, BN or DBN query; score the solutions on the (unrolled) model."""
-    results = solve(repn, q)
-    return score_solutions(results, repn.pgm, evidence=q.evidence, nodes=repn.nodes)
+    raw = order_states(solve(repn, q), repn.nodes)
+    return finish(raw, model_scorer(repn.pgm, evidence=q.evidence, nodes=repn.nodes))
 
 
 def _unrolled_hmm_solve(
-    solve: Callable[[Any, munch.Munch], munch.Munch],
+    solve: Callable[[Any, munch.Munch], RawMapResults],
     method: str,
     repn: Any,
     q: munch.Munch,
-) -> munch.Munch:
+) -> MapQueryResults:
     """Solve an HMM query as its unrolled DBN; score the solutions on the HMM.
 
     ``solution_with_evidence`` raises ``TypeError``: the solutions hold only
@@ -405,8 +407,8 @@ def _unrolled_hmm_solve(
         [name for name in q.options if name == "solution_with_evidence"],
         f"map_query(method={method!r}) on an HMM",
     )
-    results = solve_unrolled_hmm(solve, repn, q)
-    return score_hmm_solutions(results, q.model, q.observed)
+    raw = solve_unrolled_hmm(solve, repn, q)
+    return finish(raw, hmm_scorer(q.model, q.observed))
 
 
 @ovld
@@ -421,7 +423,8 @@ def _solve_map_query(repn: PyomoHMMRepresentation, q):
 
 @ovld
 def _solve_map_query(repn: PyomoNetworkFlowHMMRepresentation, q):
-    return _solve_network_flow(repn, q)
+    raw = _solve_network_flow(repn, q)
+    return finish(raw, hmm_scorer(repn.hidden_markov_model, q.observed))
 
 
 @ovld
@@ -447,16 +450,16 @@ def _solve_map_query(repn: VariableEliminationHMMRepresentation, q):
 
 
 def _hmm_search(
-    search: Callable[..., munch.Munch], repn: Any, q: munch.Munch, **options: Any
-) -> munch.Munch:
+    search: Callable[..., RawMapResults], repn: Any, q: munch.Munch, **options: Any
+) -> MapQueryResults:
     """Run an HMM search on the observations; key the solutions by time for dict evidence."""
     reject_options_not_taken(
         search, options, "map_query(method='a_star')", passed=("observed",)
     )
-    results = search(repn, observed=q.observed, **options)
+    raw = search(repn, observed=q.observed, **options)
     if isinstance(q.evidence, dict):
-        key_solutions_by_time(results)
-    return results
+        key_solutions_by_time(raw)
+    return finish(raw, hmm_scorer(repn.model, q.observed))
 
 
 @ovld
@@ -490,7 +493,10 @@ def _solve_map_query(repn: MVRHMMRepresentation, q):
     else:
         time_horizon = None
     # Imported here so that importing conin does not import torch.
-    from conin.algorithms.inference.mvr.viterbi import _mvr_viterbi
+    from conin.algorithms.inference.mvr.viterbi import (
+        MvrViterbiSolution,
+        _mvr_viterbi,
+    )
 
     reject_options_not_taken(
         _mvr_viterbi,
@@ -509,17 +515,21 @@ def _solve_map_query(repn: MVRHMMRepresentation, q):
             **q.options,
         )
     except InfeasibleQueryError as e:
-        return no_solution_results(
-            timer.toc(None),
-            TerminationCondition.infeasible_or_zero_probability,
-            f"{e} (the constraints exclude every path, or the allowed ones "
-            "have probability zero)",
+        return finish(
+            RawMapResults.none(
+                timer.toc(None),
+                TerminationCondition.infeasible_or_zero_probability,
+                f"{e} (the constraints exclude every path, or the allowed ones "
+                "have probability zero)",
+            )
         )
     solvetime = timer.toc(None)
     states = dict(enumerate(hidden)) if isinstance(evidence, dict) else hidden
-    results = map_results(
-        [map_solution(states, augmented=augmented)], solvetime=solvetime
+    raw = RawMapResults(
+        solutions=[RawSolution(states=states, fields=dict(augmented=augmented))],
+        solvetime=solvetime,
+        solution_class=MvrViterbiSolution,
     )
     # The observations may be sparse ({time: label}); an unobserved time
     # contributes its transition only, as in the MVR Viterbi's own score.
-    return score_hmm_solutions(results, repn.model, evidence)
+    return finish(raw, hmm_scorer(repn.model, evidence))

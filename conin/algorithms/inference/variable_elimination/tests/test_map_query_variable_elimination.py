@@ -1,7 +1,7 @@
 """map_query(method="variable_elimination") on every model type: the options
 that only variable elimination has, and the HMM time range."""
 
-import munch
+from conin.algorithms.inference.results import MapQueryResults
 import pytest
 
 from conin.examples.tests.expected import expected_states
@@ -44,8 +44,8 @@ def test_mn_solution():
     example = mex.abc_mn()
     results = _ve(example)
     assert _states(results) == expected_states("abc_mn")
-    assert "solvetime" in results
-    assert isinstance(results, munch.Munch)
+    assert results.solvetime >= 0
+    assert isinstance(results, MapQueryResults)
 
 
 def test_mn_partial_query_and_evidence_in_the_solution():

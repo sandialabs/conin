@@ -249,9 +249,9 @@ def test_one_em_step_matches_brute_force_counts(hmm):
     observations = make_batch(["o0", "o1"], count=3, length=5, seed=1)
 
     # One iteration is one E step followed by one M step.
-    fitted, history = mvr_baum_welch(
-        model, observations, max_iter=1, tol=0.0, pseudocount=0.0
-    )
+    results = mvr_baum_welch(model, observations, max_iter=1, tol=0.0, pseudocount=0.0)
+    fitted = results.model
+    history = list(results.history)
 
     init_counts, trans_counts, emit_counts, loglik = brute_force_counts(
         hmm, [mvr], observations, [5] * len(observations)
@@ -274,7 +274,8 @@ def test_em_keeps_rows_that_collect_no_mass(hmm, observed):
     mvr = make_forbid_mvr(hidden_states=hmm.hidden_states, forbidden_state="A")
     model = ConstrainedGraphicalModel(hmm, mvr)
 
-    fitted, _ = mvr_baum_welch(model, [observed], max_iter=5, tol=0.0)
+    results = mvr_baum_welch(model, [observed], max_iter=5, tol=0.0)
+    fitted = results.model
 
     a = hmm.representation("matvec").hidden_to_internal["A"]
 
@@ -311,7 +312,8 @@ def test_em_log_likelihood_is_monotone(seed):
 
     observations = make_batch(observable_states, count=4, length=6, seed=seed)
 
-    _, history = mvr_baum_welch(model, observations, max_iter=25, tol=0.0)
+    results = mvr_baum_welch(model, observations, max_iter=25, tol=0.0)
+    history = list(results.history)
 
     assert len(history) == 25
     # Exact EM on this objective, so any decrease is a bug rather than noise.
@@ -332,9 +334,10 @@ def test_em_handles_mixed_lengths_and_observation_forms():
 
     observations = [["o0", "o1", "o0", "o1"], {0: "o1", 3: "o0"}, ["o1"] * 6]
 
-    _, history = mvr_baum_welch(
+    results = mvr_baum_welch(
         model, observations, time_horizons=[None, 5, None], max_iter=12, tol=0.0
     )
+    history = list(results.history)
 
     assert np.diff(history).min() >= -1e-9
 
@@ -345,7 +348,8 @@ def test_em_leaves_the_caller_model_untouched(hmm, observed):
 
     before = np.asarray(hmm.representation("matvec").transition_mat.tolist()).copy()
 
-    fitted, _ = mvr_baum_welch(model, [observed], max_iter=5, tol=0.0)
+    results = mvr_baum_welch(model, [observed], max_iter=5, tol=0.0)
+    fitted = results.model
 
     assert np.asarray(
         hmm.representation("matvec").transition_mat.tolist()
@@ -362,7 +366,8 @@ def test_em_write_back_preserves_indexing_and_rebuilds_repn(hmm, observed):
     mvr = make_forbid_mvr(hidden_states=hmm.hidden_states, forbidden_state="A")
     model = ConstrainedGraphicalModel(hmm, mvr)
 
-    fitted, _ = mvr_baum_welch(model, [observed], max_iter=3, tol=0.0)
+    results = mvr_baum_welch(model, [observed], max_iter=3, tol=0.0)
+    fitted = results.model
 
     assert (
         fitted.representation("matvec").hidden_to_internal
@@ -388,10 +393,14 @@ def test_em_stops_at_the_convergence_tolerance(hmm, observed):
     mvr = make_forbid_mvr(hidden_states=hmm.hidden_states, forbidden_state="A")
     model = ConstrainedGraphicalModel(hmm, mvr)
 
-    fitted, history = mvr_baum_welch(model, [observed], max_iter=200, tol=1e-8)
+    results = mvr_baum_welch(model, [observed], max_iter=200, tol=1e-8)
+    fitted = results.model
+    history = list(results.history)
 
     assert len(history) < 200
     assert abs(history[-1] - history[-2]) < 1e-8
+    assert results.termination_condition == "converged" and results.status == "ok"
+    assert results.iterations == len(history) - 1
 
     # Converged, so no update followed the last entry: it scores exactly the
     # model that came back.
@@ -406,9 +415,12 @@ def test_em_history_starts_at_the_input_model(hmm, observed):
     model = ConstrainedGraphicalModel(hmm, mvr)
 
     # A tolerance this tight cannot be met in three iterations, so the run also
-    # exercises the not-converged warning.
-    with pytest.warns(UserWarning, match="without reaching tol"):
-        _, history = mvr_baum_welch(model, [observed], max_iter=3, tol=1e-14)
+    # exercises the not-converged termination.
+    results = mvr_baum_welch(model, [observed], max_iter=3, tol=1e-14)
+    history = list(results.history)
+    assert results.termination_condition == "max_iterations"
+    assert results.status == "aborted" and results.iterations == 3
+    assert "without reaching tol=1e-14" in results.termination_message
 
     assert history[0] == pytest.approx(
         mvr_forward_backward(model, observed)[2], abs=1e-9
@@ -428,7 +440,8 @@ def test_em_updates_only_the_requested_blocks(hmm, observed, block, attribute):
     mvr = make_forbid_mvr(hidden_states=hmm.hidden_states, forbidden_state="A")
     model = ConstrainedGraphicalModel(hmm, mvr)
 
-    fitted, _ = mvr_baum_welch(model, [observed], max_iter=3, tol=0.0, update=(block,))
+    results = mvr_baum_welch(model, [observed], max_iter=3, tol=0.0, update=(block,))
+    fitted = results.model
 
     for name in ("start_vec", "transition_mat", "emission_mat"):
         unchanged = np.allclose(
@@ -481,7 +494,8 @@ def test_em_preserves_structural_zeros_and_warns():
     observations = make_batch(observable_states, count=3, length=5, seed=2)
 
     with pytest.warns(UserWarning, match="zero-probability entries"):
-        fitted, _ = mvr_baum_welch(model, observations, max_iter=15, tol=0.0)
+        results = mvr_baum_welch(model, observations, max_iter=15, tol=0.0)
+        fitted = results.model
 
     assert (
         np.asarray(fitted.representation("matvec").transition_mat.tolist())[0, 2] == 0.0
@@ -530,7 +544,6 @@ def test_em_rejects_bad_arguments(hmm, kwargs, observations, message):
         mvr_baum_welch(model, observations, max_iter=1, **kwargs)
 
 
-@pytest.mark.filterwarnings("ignore:.*without reaching tol")
 def test_em_warns_when_the_log_likelihood_decreases(hmm, observed, monkeypatch):
     # EM is monotone, so a decrease means a numerical problem.  Make the
     # E step report a lower log-likelihood at every iteration.
@@ -549,5 +562,6 @@ def test_em_warns_when_the_log_likelihood_decreases(hmm, observed, monkeypatch):
     mvr = make_forbid_mvr(hidden_states=hmm.hidden_states, forbidden_state="A")
     model = ConstrainedGraphicalModel(hmm, mvr)
     with pytest.warns(UserWarning, match="Log-likelihood decreased at iteration 1"):
-        _, history = mvr_baum_welch(model, [observed], max_iter=2, tol=0.0)
+        results = mvr_baum_welch(model, [observed], max_iter=2, tol=0.0)
+        history = list(results.history)
     assert history[1] < history[0]

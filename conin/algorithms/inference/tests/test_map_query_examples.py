@@ -158,7 +158,7 @@ def test_example_every_method(builder, family, method, options, evidence, expect
     kwargs, solution = EXPECTED[builder.__name__]
     results = _solve(builder, family, method, options, **kwargs)
     if solution is None:
-        assert results.solutions == [] and has_no_solution(results)
+        assert results.solutions == () and has_no_solution(results)
         assert results.status == "ok" and results.termination_message
     else:
         assert results.solution.states == solution
@@ -325,7 +325,7 @@ def test_example_solution(builder, family):
         pytest.skip("pytoulbar2 not installed")
     results = map_query(model, method=method, **kwargs)
     if expected is None:
-        assert results.solutions == [] and has_no_solution(results)
+        assert results.solutions == () and has_no_solution(results)
         assert results.status == "ok"
     else:
         assert results.solution.states == expected

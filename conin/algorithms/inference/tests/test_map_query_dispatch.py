@@ -47,6 +47,8 @@ from conin.representations.toulbar2 import (
     Toulbar2MNRepresentation,
 )
 from conin.util import try_import
+from conin.algorithms.inference.pyomo import NetworkFlowSolution
+from conin.algorithms.inference.results import MapSolution
 
 with try_import() as pytoulbar2_available:
     import pytoulbar2  # noqa: F401
@@ -557,7 +559,7 @@ def test_a_star_with_recursive_constraints_and_no_solution():
     cmodel = hex_.sticky_h0_count_hmm(family="recursive")
     results = map_query(cmodel, method="a_star", evidence=["o0"] * 5)
     assert results.solution is None
-    assert results.solutions == []
+    assert results.solutions == ()
     assert results.termination_condition == "infeasible_or_zero_probability"
 
 
@@ -578,7 +580,7 @@ def test_network_flow_without_constraints_uses_the_lp_path(model):
         solver=default_mip_solver,
     )
     assert results.solution.states == ["h0"] * 5
-    assert "variables" not in results.solution
+    assert type(results.solution) is MapSolution  # the LP path: no variables
 
 
 @skipif_no_mip_solver
@@ -591,7 +593,9 @@ def test_network_flow_with_constraints_uses_the_ip_path():
         solver=default_mip_solver,
     )
     assert results.solution.states.count("h0") in (10, 11, 12)
-    assert "variables" in results.solution
+    assert (
+        isinstance(results.solution, NetworkFlowSolution) and results.solution.variables
+    )
 
 
 @pytest.mark.parametrize(

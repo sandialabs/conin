@@ -80,16 +80,21 @@ variable-elimination methods infer over the times ``start..stop``, with
 Results
 ^^^^^^^
 
-Every method returns the same keys: ``solution`` (the best solution),
-``solutions`` (best first), ``status``, ``termination_condition``,
-``termination_message`` and ``solvetime``. The ``status`` says
+Every method returns a
+:class:`~conin.algorithms.inference.results.MapQueryResults`, a frozen
+dataclass with ``solution`` (the best solution), ``solutions`` (a tuple,
+best first), ``status``, ``termination_condition``,
+``termination_message``, ``solvetime`` and ``num_requested``
+(``to_dict()`` gives a plain ``dict`` of them). The ``status`` says
 whether the answer can be trusted (``"ok"``, ``"warning"``, ``"aborted"`` or
 ``"error"``) and ``termination_condition`` why the query stopped
 (``"optimal"``, ``"infeasible"``, ``"insufficient_solutions"``,
 ``"max_time"``, ...); ``termination_message`` gives the details, for
 example how many solutions were asked for and found. The status follows
 from the termination condition
-(:data:`~conin.algorithms.inference.results.STATUS_OF`). Each solution has
+(:data:`~conin.algorithms.results.STATUS_OF`), and the results check when
+they are made that their solutions agree with the condition. Each solution
+is a :class:`~conin.algorithms.inference.results.MapSolution` with
 
 - ``states``: the MAP assignment, ``{node: state}``, or the hidden states of
   an HMM;

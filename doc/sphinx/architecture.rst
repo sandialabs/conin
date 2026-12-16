@@ -42,7 +42,7 @@ Package layout
    ``log_probability``), and ``conin.algorithms.feasibility`` checks them
    against the constraints (``is_feasible``, dispatched on the wrapped
    model and then on each constraint's class, and ``partial_is_feasible``
-   for constrained HMMs). ``conin.algorithms.util`` holds the code they
+   for constrained HMMs). ``conin.algorithms.results`` is the base of every result. ``conin.algorithms.util`` holds the code they
    share (the torch MVR kernels and variable elimination). ``map_query`` and ``log_probability_query``
    are the generic entry points.
 ``conin.io``
@@ -68,7 +68,7 @@ Layering
   ``io`` builds constrained models), which is why the registry imports its
   builders on first use.
 - The ``algorithms`` packages sit above the model layer, in the order
-  ``util``, ``feasibility``, ``scoring``, ``inference``, ``other_queries``,
+  ``util``, ``results``, ``feasibility``, ``scoring``, ``inference``, ``other_queries``,
   ``sampling``, ``learning``: each imports only the ones before it. ``examples`` and the
   ``algorithms`` package itself (which imports all of them) come next, and
   the top-level ``conin`` package, which re-exports the public API, is
@@ -143,13 +143,33 @@ Representations and dispatch
   through a search state (``initial``, ``update``, ``feasible_partial``,
   ``feasible``); for oracle constraints the state is the prefix itself, so no
   prefixes are merged.
-- Every MAP result has the shape of ``conin.algorithms.inference.results``:
-  the same top-level keys for every method, and solutions with ``states``,
-  ``log_potential`` and ``solver_objective``. ``log_potential`` is computed
-  from the assignment by ``conin.algorithms.scoring`` (the factor backends'
-  solutions are scored in ``map_query``, the HMM algorithms score their
-  own), never read from a solver objective, so it is the same for every
-  method. This is why the method table is in ``conin.representations``
+- Every MAP result is a ``MapQueryResults``
+  (``conin.algorithms.inference.results``) of ``MapSolution`` objects, for
+  every method; it and the learners' ``LearningResults`` are frozen
+  subclasses of ``conin.algorithms.results.AlgorithmResults``, which derives
+  the status from the termination condition and lets each subclass reject
+  the conditions (and condition/answer combinations) it cannot have. What
+  only one method reports is a field of a subclass defined next to that
+  method (``IntegerProgramResults.cut_stats`` in ``inference.pyomo``,
+  ``NetworkFlowSolution.variables``, ``MvrViterbiSolution.augmented``), so
+  the shared classes name nothing backend-specific and the import goes from
+  the method to ``inference.results``, never back.
+- Results are made once. A solver or search returns a mutable
+  ``RawMapResults`` (internal), which the layers above it shape in place
+  (labels, ``states`` keyed by time, evidence, node order), and one function,
+  ``finish`` in ``inference.results``, makes the frozen ``MapQueryResults``:
+  it scores the solutions with the scorer it is given, drops those of
+  probability zero and settles the termination condition.  ``finish`` knows
+  only what every MAP method reports (solutions, condition, message,
+  ``solvetime``, ``num_requested``, the classes to make); what a method
+  alone knows (its labels, its limits, its solver's termination) stays in
+  the method.  ``conin/algorithms/inference/tests/test_results_built_once.py``
+  fails if library code outside ``inference/results.py`` builds a
+  ``MapQueryResults``, a ``MapSolution`` or a subclass directly.
+  ``log_potential`` is computed from the assignment by
+  ``conin.algorithms.scoring`` (``model_scorer`` for an MN, BN or DBN,
+  ``hmm_scorer`` for an HMM), never read from a solver objective, so it is
+  the same for every method. This is why the method table is in ``conin.representations``
   rather than ``conin.algorithms.inference``: ``conin.algorithms.scoring``
   imports it, and ``conin.algorithms.inference`` imports
   ``conin.algorithms.scoring``.
@@ -244,7 +264,7 @@ One error policy
    ``conin.io`` adds ``ModelFileError`` and ``FileNotFoundError``.
 No solutions of probability zero
    Every method returns "no solution" when the evidence and the constraints
-   leave only assignments of probability zero. The shared scoring
+   leave only assignments of probability zero. ``finish``
    (``conin.algorithms.inference.results``) drops such solutions, because
    toulbar2 encodes a zero probability as a large finite cost and returns
    them.

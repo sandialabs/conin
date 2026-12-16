@@ -11,6 +11,7 @@ import importlib
 from typing import Any
 
 _EXPORTS = {
+    "MvrViterbiSolution": ".viterbi",
     "mvr_marginal_map": ".marginal_map",
     "mvr_viterbi": ".viterbi",
 }

@@ -100,7 +100,7 @@ def test_pruning_reduces_the_search_without_changing_the_optimum():
     )
     # One iteration fewer finds no solution.
     results = a_star(observed=observed, hmm=cmodel, max_iterations=505)
-    assert results.solution is None and results.solutions == []
+    assert results.solution is None and results.solutions == ()
 
 
 # ---------------------------------------------------------------------
@@ -115,7 +115,7 @@ def test_no_solution_within_max_iterations_is_reported():
     cmodel = tc.sticky_h0_count_hmm(family="oracle")
     results = a_star(observed=["o0"] * 20, hmm=cmodel, max_iterations=505)
     assert results.solution is None
-    assert results.solutions == []
+    assert results.solutions == ()
     assert results.termination_condition == "max_iterations"
     assert results.status == "aborted"
     assert "Found 0 of the 1 solutions" in results.termination_message
@@ -196,7 +196,7 @@ def test_infeasible_model_is_reported():
     cmodel = tc.sticky_h0_count_hmm(family="oracle")
     results = a_star(observed=["o0"] * 5, hmm=cmodel)
     assert results.solution is None
-    assert results.solutions == []
+    assert results.solutions == ()
     assert results.termination_condition == "infeasible_or_zero_probability"
 
 
@@ -206,7 +206,7 @@ def test_no_solution_is_an_error_for_any_num_solutions(num_solutions):
     # first step was already infeasible, and "ok" otherwise).
     cmodel = tc.sticky_h0_count_hmm(family="oracle")
     results = a_star(observed=["o0"] * 5, hmm=cmodel, num_solutions=num_solutions)
-    assert results.solutions == []
+    assert results.solutions == ()
     assert results.termination_condition == "infeasible_or_zero_probability"
 
 
@@ -230,7 +230,7 @@ def test_map_query_a_star_without_a_solution():
     results = map_query(
         tc.sticky_h0_count_hmm(family="oracle"), method="a_star", evidence=["o0"] * 5
     )
-    assert results.solution is None and results.solutions == []
+    assert results.solution is None and results.solutions == ()
     assert results.termination_condition == "infeasible_or_zero_probability"
 
 

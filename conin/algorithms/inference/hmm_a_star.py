@@ -27,13 +27,12 @@ import time
 from collections.abc import Callable, Sequence
 from typing import Any
 
-import munch
 import numpy as np
 
 from conin.algorithms.inference.results import (
+    RawMapResults,
+    RawSolution,
     TerminationCondition,
-    map_results,
-    map_solution,
 )
 from conin.representations.matvec import MatVecHMMRepresentation
 
@@ -101,7 +100,7 @@ def hmm_a_star(
     max_time: float | None = None,
     max_prefixes: int | None = None,
     debug: bool = False,
-) -> munch.Munch:
+) -> RawMapResults:
     """A* search for the ``num_solutions`` most likely feasible hidden sequences.
 
     Parameters
@@ -129,8 +128,8 @@ def hmm_a_star(
 
     Returns
     -------
-    munch.Munch
-        :func:`conin.algorithms.inference.results.map_results` with ``states`` as tuples
+    RawMapResults
+        The unfinished result, with ``states`` as tuples
         of internal indices and ``log_potential`` the search score
         (``log P(hidden, observed)``, a ``numpy.float64``).
     """
@@ -191,7 +190,7 @@ def hmm_a_star(
     n_infeasible = 0
     termination_condition = TerminationCondition.unknown
     limit = ""
-    output: list[munch.Munch] = []
+    output: list[RawSolution] = []
     while open_set:
         item = heapq.heappop(open_set)
         seq = item.seq
@@ -209,8 +208,7 @@ def hmm_a_star(
 
         if t == time_steps:
             if feasible is None or feasible(state, seq):
-                soln = map_solution(seq)
-                soln.log_potential = np.float64(-item.priority)
+                soln = RawSolution(states=seq, log_potential=np.float64(-item.priority))
                 output.append(soln)
                 if len(output) == num_solutions:
                     termination_condition = TerminationCondition.optimal
@@ -292,9 +290,10 @@ def hmm_a_star(
             f"the search stopped at {limit}; more (or better) solutions may exist."
         )
 
-    return map_results(
-        output,
+    return RawMapResults(
+        solutions=output,
         solvetime=time.time() - start_time,
         termination_condition=termination_condition,
         termination_message=message,
+        num_requested=num_solutions,
     )

@@ -1,15 +1,15 @@
 from typing import Any
 
-import munch
 
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.graphical_models import HiddenMarkovModel
 from conin.graphical_models.assignments import TimeSequence, as_sequence
 from conin.algorithms.inference.hmm_a_star import hmm_a_star
 from conin.algorithms.inference.results import (
-    map_results,
-    map_solution,
-    score_hmm_solutions,
+    MapQueryResults,
+    RawMapResults,
+    finish,
+    hmm_scorer,
 )
 from conin.representations.matvec import MatVecHMMRepresentation
 from conin.representations.oracle import OracleHMMRepresentation
@@ -25,7 +25,7 @@ def a_star_(
     max_time: float | None = None,
     max_prefixes: int | None = None,
     debug: bool = False,
-) -> munch.Munch:
+) -> RawMapResults:
     """A* search on internal indices, with optional oracle feasibility checks.
 
     Parameters:
@@ -39,12 +39,10 @@ def a_star_(
             (``representation("matvec")`` of the HMM; ``oracle.hmm`` if omitted)
 
     Returns:
-        munch.Munch: ``solution`` (``None`` if no solution was found),
-        ``solutions``, ``status``, ``termination_condition``,
-        ``termination_message`` and ``solvetime`` (see
-        :mod:`conin.algorithms.inference.results`); the ``states`` of the solutions are
-        tuples of internal indices and their ``log_potential`` is the search
-        score.
+        RawMapResults: The unfinished result
+        (:func:`~conin.algorithms.inference.results.finish` makes the
+        ``MapQueryResults``); the ``states`` of the solutions are tuples of
+        internal indices and their ``log_potential`` is the search score.
     """
     if hmm is None:
         if oracle is None:
@@ -79,7 +77,7 @@ def a_star(
     observed: TimeSequence,
     hmm: HiddenMarkovModel | ConstrainedGraphicalModel,
     **kwargs: Any,
-) -> munch.Munch:
+) -> MapQueryResults:
     """A* search for the most likely hidden states of an (oracle-)constrained HMM.
 
     Parameters
@@ -103,7 +101,7 @@ def a_star(
 
     Returns
     -------
-    munch.Munch
+    MapQueryResults
         ``solution``, ``solutions``, ``status``, ``termination_condition``,
         ``termination_message`` and
         ``solvetime``; each solution has ``states`` (the hidden states),
@@ -117,11 +115,10 @@ def a_star(
     cmodel = ConstrainedGraphicalModel.ensure(hmm, HiddenMarkovModel)
     # Raises InvalidInputError for constraint families without an "oracle"
     # representation (anything other than no constraints/"oracle"/"smoek").
-    return _a_star(
-        cmodel.representation("oracle"),
-        observed=as_sequence(observed, "observed sequence"),
-        **kwargs,
-    )
+    oracle = cmodel.representation("oracle")
+    observed = as_sequence(observed, "observed sequence")
+    raw = _a_star(oracle, observed=observed, **kwargs)
+    return finish(raw, hmm_scorer(oracle.model, observed))
 
 
 def _a_star(
@@ -133,14 +130,13 @@ def _a_star(
     max_time: float | None = None,
     max_prefixes: int | None = None,
     debug: bool = False,
-) -> munch.Munch:
-    """:func:`a_star` on an ``"oracle"`` representation (external labels)."""
+) -> RawMapResults:
+    """:func:`a_star` on an ``"oracle"`` representation (external labels, unscored)."""
     matvec = oracle.hmm
-    hmm = oracle.model
     oracle_checks = oracle if oracle.constraints else None
 
     observed_ = [matvec.observable_to_internal[o] for o in observed]
-    ans_ = a_star_(
+    raw = a_star_(
         observed=observed_,
         oracle=oracle_checks,
         hmm=matvec,
@@ -152,14 +148,4 @@ def _a_star(
     )
 
     # Convert internal indices back to external labels
-    solutions = [
-        map_solution([matvec.hidden_states[h] for h in sol.states])
-        for sol in ans_.solutions
-    ]
-    results = map_results(
-        solutions,
-        solvetime=ans_.solvetime,
-        termination_condition=ans_.termination_condition,
-        termination_message=ans_.termination_message,
-    )
-    return score_hmm_solutions(results, hmm, observed)
+    return raw.map_states(lambda sol: [matvec.hidden_states[h] for h in sol.states])

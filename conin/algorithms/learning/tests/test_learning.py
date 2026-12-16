@@ -3,6 +3,7 @@ import pytest
 
 from conin.algorithms import learning
 from conin.graphical_models import HiddenMarkovModel
+from conin.algorithms.learning.results import LearningResults
 from conin.exceptions import InvalidInputError
 from conin.algorithms.sampling.oracle import rejection_sample_hidden
 from conin.algorithms.sampling.unconstrained import generate_observed_from_hidden
@@ -310,11 +311,13 @@ def test_mcem_runs_and_returns_log_prob(constrained):
             rng=seed,
         )
 
-    log_prob = run(1)
-    assert isinstance(log_prob, float)
+    results = run(1)
+    assert isinstance(results, LearningResults)
+    assert isinstance(results.model, HiddenMarkovModel)
+    log_prob = results.history[-1]
     assert math.isfinite(log_prob) and log_prob < 0
     # The rng is the only source of randomness.
-    assert run(1) == log_prob
+    assert run(1).history == results.history
 
 
 def _mcem_spy(monkeypatch):
@@ -384,7 +387,7 @@ def test_mcem_trains_on_the_samples_it_scores(monkeypatch):
     record = _mcem_spy(monkeypatch)
     chmm = tc.sticky_h0_count_hmm(family="oracle")
     observed = ["o0", "o1"] * 6
-    log_prob = learning.mcem(
+    results = learning.mcem(
         app=chmm,
         observed=observed,
         hidden_states=["h0", "h1"],
@@ -400,7 +403,11 @@ def test_mcem_trains_on_the_samples_it_scores(monkeypatch):
         sum(log_probability(chmm.model, h, observed=observed) for h in record.sampled)
         / 3
     )
-    assert log_prob == pytest.approx(expected)
+    assert results.history == pytest.approx([expected])
+    assert results.iterations == 1
+    # One iteration was asked for and none had a previous value to converge from.
+    assert results.termination_condition == "max_iterations"
+    assert results.model is record.fitted[-1]
 
 
 # ---------------------------------------------------------------------
@@ -427,24 +434,29 @@ def test_mcem_stops_when_the_log_probability_converges(monkeypatch):
     # It never updated the previous log-probability, so the convergence test
     # never ran and every call did max_iterations iterations.
     record = _mcem_spy(monkeypatch)
-    learning.mcem(**_mcem_args(max_iterations=50, convergence_tolerance=1e-6))
+    results = learning.mcem(**_mcem_args(max_iterations=50, convergence_tolerance=1e-6))
     assert 2 <= len(record.trained) < 50
+    assert results.termination_condition == "converged" and results.status == "ok"
+    assert results.iterations == len(record.trained) == len(results.history)
 
 
 def test_mcem_runs_max_iterations_without_convergence(monkeypatch):
     record = _mcem_spy(monkeypatch)
-    learning.mcem(**_mcem_args(max_iterations=4, convergence_tolerance=-1))
+    results = learning.mcem(**_mcem_args(max_iterations=4, convergence_tolerance=-1))
     assert len(record.trained) == 4
+    # A negative tolerance asks for every iteration.
+    assert results.termination_condition == "fixed_iterations"
+    assert results.status == "ok" and results.iterations == 4
 
 
 def test_mcem_default_options(monkeypatch):
     record = _mcem_spy(monkeypatch)
     args = _mcem_args()
     del args["samples_per_iteration"]
-    log_prob = learning.mcem(**args)
+    results = learning.mcem(**args)
     assert len(record.sampled) == 10 * len(record.trained)
     assert 1 <= len(record.trained) <= 100
-    assert log_prob < 0
+    assert results.history[-1] < 0
 
 
 def test_mcem_a_larger_log_probability_does_not_raise(monkeypatch):
@@ -456,9 +468,10 @@ def test_mcem_a_larger_log_probability_does_not_raise(monkeypatch):
     monkeypatch.setattr(
         mcem_hmm, "log_probability", lambda model, hidden, observed: next(scores)
     )
-    log_prob = learning.mcem(**_mcem_args(samples_per_iteration=1, max_iterations=10))
+    results = learning.mcem(**_mcem_args(samples_per_iteration=1, max_iterations=10))
     # -10, then -5 (larger), then -5 again: converged.
-    assert log_prob == -5.0
+    assert results.history == (-10.0, -5.0, -5.0)
+    assert results.termination_condition == "converged"
 
 
 @pytest.mark.parametrize(
@@ -529,3 +542,20 @@ def test_mcem_recovers_the_hmm_that_generated_the_data(monkeypatch):
         assert fitted.emission_probs[key] == pytest.approx(p, abs=0.15), key
     for key, p in true.transition_probs.items():
         assert fitted.transition_probs[key] == pytest.approx(p, abs=0.15), key
+
+
+def test_mcem_without_iterations_returns_the_starting_model():
+    import conin.examples.hidden_markov_model as tc
+
+    hmm = tc.sticky_hmm()
+    results = learning.mcem(**_mcem_args(app=hmm, max_iterations=0))
+    assert results.model is hmm
+    assert results.history == () and results.iterations == 0
+    assert results.termination_condition == "fixed_iterations"
+
+
+def test_learning_results_reject_a_map_condition():
+    with pytest.raises(ValueError, match="cannot have termination condition"):
+        LearningResults(model=None, termination_condition="optimal")
+    with pytest.raises(ValueError, match="iterations must be"):
+        LearningResults(model=None, termination_condition="converged", iterations=-1)

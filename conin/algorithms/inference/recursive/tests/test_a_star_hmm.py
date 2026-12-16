@@ -231,14 +231,14 @@ def test_other_families_are_rejected():
 def test_max_iterations_stops_the_search():
     cmodel = ConstrainedGraphicalModel(tc.sticky_hmm(), _num_h0(10, 12))
     results = recursive_a_star(hmm=cmodel, observed=["o1"] * 20, max_iterations=3)
-    assert results.solutions == []
+    assert results.solutions == ()
     assert results.termination_condition == "max_iterations"
 
 
 def test_max_time_stops_the_search():
     cmodel = ConstrainedGraphicalModel(tc.sticky_hmm(), _num_h0(10, 12))
     results = recursive_a_star(hmm=cmodel, observed=["o1"] * 20, max_time=0)
-    assert results.solutions == []
+    assert results.solutions == ()
     assert results.termination_condition == "max_time"
 
 

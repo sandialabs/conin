@@ -25,6 +25,7 @@ LAYERS = [
     {"graphical_models", "constraints"},
     {"constrained_models", "representations", "io"},
     {"algorithms.util"},
+    {"algorithms.results"},
     {"algorithms.feasibility"},
     {"algorithms.scoring"},
     {"algorithms.inference"},

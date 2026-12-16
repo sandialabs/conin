@@ -5,7 +5,8 @@ The models are built by the ``"pyomo"`` representations
 """
 
 from collections.abc import Mapping
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, cast
 
 import munch
 import pyomo.environ as pe
@@ -15,9 +16,11 @@ from conin.config import mip_solver
 from conin.exceptions import InvalidInputError
 from conin.algorithms.inference.query_checks import reject_partial_query
 from conin.algorithms.inference.results import (
-    map_results,
-    map_solution,
+    MapQueryResults,
+    RawMapResults,
+    RawSolution,
     TerminationCondition,
+    finish,
 )
 from conin.representations.methods import reject_options_not_taken
 from conin.representations.pyomo.common import (
@@ -165,7 +168,45 @@ def solve_with_or_topas(
     return solutions, solvetime, TerminationCondition.optimal, None
 
 
-def _solve_pyomo(repn: PyomoFactorRepresentation, q: munch.Munch) -> munch.Munch:
+@dataclass(frozen=True, kw_only=True)
+class CutStats:
+    """The cuts added by the integer program's cut generation."""
+
+    num_lazy_cuts: int
+    num_user_cuts: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class IntegerProgramResults(MapQueryResults):
+    """The results of the integer program on a Markov network, BN or DBN.
+
+    A :class:`~conin.algorithms.inference.results.MapQueryResults` with
+    ``cut_stats``: the :class:`CutStats` of cut generation
+    (``use_cut_generation=True``), else ``None``.
+    """
+
+    cut_stats: CutStats | None = None
+
+
+def requested_solutions(
+    solver: str | None,
+    solver_options: Mapping[str, Any] | None,
+    tc: TerminationCondition,
+) -> int | None:
+    """The ``num_requested`` of the results: or_topas's ``num_solutions``.
+
+    ``None`` (the default of ``MapQueryResults.of``) for the other solvers, for
+    results without solutions, and when ``num_solutions`` was not given.
+    """
+    if solver != "or_topas" or tc not in (
+        TerminationCondition.optimal,
+        TerminationCondition.insufficient_solutions,
+    ):
+        return None
+    return (solver_options or {}).get("num_solutions")
+
+
+def _solve_pyomo(repn: PyomoFactorRepresentation, q: munch.Munch) -> RawMapResults:
     """Solve a MAP query on a ``"pyomo"`` representation of an MN, BN or DBN.
 
     ``q`` is the query of :func:`~conin.algorithms.inference.map_query` (``variables``,
@@ -191,9 +232,7 @@ def _solve_pyomo(repn: PyomoFactorRepresentation, q: munch.Munch) -> munch.Munch
         omit_c5=use_cut_generation,
         timing=q.timing,
     )
-    return solve_pyomo_map_query_model(
-        model, timing=q.timing, evidence=q.evidence, **options
-    )
+    return _solve_ip_model(model, timing=q.timing, evidence=q.evidence, **options)
 
 
 def solve_pyomo_map_query_model(
@@ -209,7 +248,7 @@ def solve_pyomo_map_query_model(
     c5_user_cuts: bool = False,
     c5_cut_tol: float = 1e-6,
     c5_max_cuts_per_node: int = 100,
-) -> munch.Munch:
+) -> IntegerProgramResults:
     """Solve a MAP query model.
 
     The solutions leave out the evidence variables (``evidence``, fixed in the
@@ -228,6 +267,42 @@ def solve_pyomo_map_query_model(
     and the solver's termination in ``termination_message``
     (:func:`termination_of`).
     """
+    # _solve_ip_model makes its results_class IntegerProgramResults.
+    return cast(
+        IntegerProgramResults,
+        finish(
+            _solve_ip_model(
+                model,
+                solver=solver,
+                tee=tee,
+                solution_with_evidence=solution_with_evidence,
+                timing=timing,
+                solver_options=solver_options,
+                evidence=evidence,
+                write_lp_file=write_lp_file,
+                c5_user_cuts=c5_user_cuts,
+                c5_cut_tol=c5_cut_tol,
+                c5_max_cuts_per_node=c5_max_cuts_per_node,
+            )
+        ),
+    )
+
+
+def _solve_ip_model(
+    model: Any,
+    *,
+    solver: str | None = None,
+    tee: bool = False,
+    solution_with_evidence: bool = False,
+    timing: bool = False,
+    solver_options: Mapping[str, Any] | None = None,
+    evidence: Mapping[Any, Any] | None = None,
+    write_lp_file: str | None = None,
+    c5_user_cuts: bool = False,
+    c5_cut_tol: float = 1e-6,
+    c5_max_cuts_per_node: int = 100,
+) -> RawMapResults:
+    """:func:`solve_pyomo_map_query_model`, unfinished."""
     solver = mip_solver(solver)
     if timing:  # pragma:nocover
         timer = TicTocTimer()
@@ -299,15 +374,12 @@ def solve_pyomo_map_query_model(
             timer.toc("Completed optimization")
 
         if tc != TerminationCondition.optimal:
-            return map_results(
-                [],
-                solvetime=solvetime,
-                termination_condition=tc,
-                termination_message=message,
+            return RawMapResults.none(
+                solvetime, tc, message, results_class=IntegerProgramResults
             )
         solutions = [parse_model_solution_pyomo_map_query(model)]
         if cut_generator is not None:
-            cut_stats = munch.Munch(
+            cut_stats = CutStats(
                 num_lazy_cuts=cut_generator.num_lazy_cuts,
                 num_user_cuts=cut_generator.num_user_cuts,
             )
@@ -335,11 +407,8 @@ def solve_pyomo_map_query_model(
             timer.toc("Completed optimization")
 
         if tc != TerminationCondition.optimal:
-            return map_results(
-                [],
-                solvetime=solvetime,
-                termination_condition=tc,
-                termination_message=message,
+            return RawMapResults.none(
+                solvetime, tc, message, results_class=IntegerProgramResults
             )
         solutions = [parse_model_solution_pyomo_map_query(model)]
 
@@ -348,27 +417,27 @@ def solve_pyomo_map_query_model(
     #
     if evidence and not solution_with_evidence:
         for soln in solutions:
-            for k in evidence:
-                del soln.states[k]
+            soln.states = {k: v for k, v in soln.states.items() if k not in evidence}
 
     if timing:  # pragma:nocover
         timer.toc("optimize_map_query_model - STOP")
 
-    results = map_results(
-        solutions,
-        solvetime=solvetime,
-        termination_condition=tc,
-        termination_message=message,
-    )
     if cut_stats is not None:
-        results.cut_stats = cut_stats
         if timing:  # pragma:nocover
             timer.toc(f"cut statistics: {cut_stats}")
 
-    return results
+    return RawMapResults(
+        solutions=solutions,
+        solvetime=solvetime,
+        termination_condition=tc,
+        termination_message=message,
+        num_requested=requested_solutions(solver, solver_options, tc),
+        results_class=IntegerProgramResults,
+        fields=dict(cut_stats=cut_stats),
+    )
 
 
-def parse_model_solution_pyomo_map_query(model: Any) -> munch.Munch:
+def parse_model_solution_pyomo_map_query(model: Any) -> RawSolution:
     """Return the solution of a solved MAP query model, including the evidence.
 
     Every node gets the state whose indicator ``model.V(node, state)`` is 1,
@@ -377,10 +446,10 @@ def parse_model_solution_pyomo_map_query(model: Any) -> munch.Munch:
     """
     var = {r: s.value for r, s in model.V if pe.value(model.V(r, s)) > 0.5}
     assert set(var) == {r for r, _ in model.V}, "Some variables do not have values."
-    return map_solution(var, solver_objective=pe.value(model.o))
+    return RawSolution(states=var, solver_objective=pe.value(model.o))
 
 
-def parse_aos_solution_pyomo_map_query(model: Any, aos_solution: Any) -> munch.Munch:
+def parse_aos_solution_pyomo_map_query(model: Any, aos_solution: Any) -> RawSolution:
     """Return the solution of an or_topas solution of a MAP query model.
 
     As :func:`parse_model_solution_pyomo_map_query`, it includes the evidence.
@@ -396,4 +465,4 @@ def parse_aos_solution_pyomo_map_query(model: Any, aos_solution: Any) -> munch.M
 
     obj_list = aos_solution._objectives
     assert len(obj_list) > 0, "Solution in parse_aos_solution has empty objective list"
-    return map_solution(var, solver_objective=obj_list[0].value)
+    return RawSolution(states=var, solver_objective=obj_list[0].value)
