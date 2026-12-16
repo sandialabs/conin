@@ -15,6 +15,7 @@ from conin.algorithms.scoring import log_potential
 from conin.config import default_mip_solver
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.examples.hidden_markov_model import three_state_hmm
+from conin.tests.optional import needs_torch
 from conin.util import try_import
 
 with try_import() as pytoulbar2_available:
@@ -62,6 +63,8 @@ def _cases():
                     marks.append(pytest.mark.skip(reason="No MIP solver"))
                 if method == "toulbar2" and not pytoulbar2_available:
                     marks.append(pytest.mark.skip(reason="pytoulbar2 not installed"))
+                if method == "mvr_viterbi":
+                    marks.append(needs_torch)
                 yield pytest.param(
                     constraint,
                     family,

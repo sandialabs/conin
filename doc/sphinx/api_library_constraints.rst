@@ -18,21 +18,34 @@ it can be written in:
    print(ten_to_twelve.families)
 
    observed = ["o0"] * 15
-   for family, method in [("smoek", "integer_program"), ("oracle", "a_star"),
-                          ("recursive", "a_star"), ("mvr", "mvr_viterbi")]:
+   for family, method in [("smoek", "variable_elimination"),
+                          ("oracle", "a_star"), ("recursive", "a_star")]:
        cmodel = ConstrainedGraphicalModel(sticky_hmm(),
                                           constraints=[ten_to_twelve.to(family)])
        results = map_query(cmodel, method=method, evidence=observed)
        print(f"{family:9}", results.solution.states.count("h0"))
 
 .. testoutput::
-   :skipif: not mip_solver_available
 
    ('oracle', 'factor_oracle', 'recursive', 'mvr', 'smoek')
    smoek     12
    oracle    12
    recursive 12
-   mvr       12
+
+The MVR form is solved by ``mvr_viterbi``, which needs torch:
+
+.. testcode::
+   :skipif: not torch_available
+
+   cmodel = ConstrainedGraphicalModel(sticky_hmm(),
+                                      constraints=[ten_to_twelve.to("mvr")])
+   results = map_query(cmodel, method="mvr_viterbi", evidence=observed)
+   print(results.solution.states.count("h0"))
+
+.. testoutput::
+   :skipif: not torch_available
+
+   12
 
 A ``"smoek"`` constraint also works with the methods that take ``"pyomo"``
 and ``"toulbar2"`` constraints (``integer_program`` and ``toulbar2``), so the
