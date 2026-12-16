@@ -5,6 +5,8 @@ import math
 import numpy as np
 import pytest
 
+from conin.algorithms.inference.results import MapQueryResults
+
 from conin.constraints.mvr.tests.mvr_builders import (
     as_obs_map,
     make_end_state_inhom_mvr,
@@ -32,6 +34,25 @@ from conin.algorithms.inference.mvr.marginal_map import (  # noqa: E402
 from conin.algorithms.inference.mvr.viterbi import (  # noqa: E402
     mvr_viterbi,
 )
+
+# ===========================
+# Helpers
+# ===========================
+
+
+def solved(results):
+    """The hidden path (in time order), augmented path and score."""
+    assert results.termination_condition == "optimal"
+    soln = results.solution
+    assert list(soln.states) == sorted(soln.states)
+    return list(soln.states.values()), soln.augmented, soln.log_potential
+
+
+def assert_no_path(results):
+    assert results.termination_condition == "infeasible_or_zero_probability"
+    assert results.solutions == ()
+    assert "No feasible augmented path" in results.termination_message
+
 
 # ===========================
 # Reference implementation
@@ -111,13 +132,14 @@ def assert_matches_brute_force(hmm, mvrs, observed, T, query_times):
         hmm, mvrs, observed, T, query_times
     )
 
-    path, score = mvr_marginal_map(
-        model,
-        observed,
-        time_horizon=T,
-        query_times=query_times,
-        return_augmented=False,
-        return_score=True,
+    path, _, score = solved(
+        mvr_marginal_map(
+            model,
+            observed,
+            time_horizon=T,
+            query_times=query_times,
+            return_augmented=False,
+        )
     )
 
     assert path == expected_path
@@ -188,14 +210,15 @@ def test_marginal_map_maximizes_mediation_rather_than_summing_it(
     T = len(observed)
     model = ConstrainedGraphicalModel(hmm, mvrs)
 
-    actual = mvr_marginal_map(
-        model,
-        observed,
-        time_horizon=T,
-        query_times=query_times,
-        return_augmented=False,
-        return_score=True,
-    )
+    actual = solved(
+        mvr_marginal_map(
+            model,
+            observed,
+            time_horizon=T,
+            query_times=query_times,
+            return_augmented=False,
+        )
+    )[::2]
 
     augmented = brute_force_marginal_map(hmm, mvrs, observed, T, query_times)
     hidden_only = hidden_only_marginal_map(hmm, mvrs, observed, T, query_times)
@@ -287,10 +310,11 @@ def test_marginal_map_random_instances_match_brute_force(seed):
 
     if expected_path is None:
         model = ConstrainedGraphicalModel(hmm, mvrs)
-        with pytest.raises(InvalidInputError):
+        assert_no_path(
             mvr_marginal_map(
                 model, observed, query_times=query_times, return_augmented=False
             )
+        )
         return
 
     with pytest.warns(UserWarning) if num_query == T else contextlib.nullcontext():
@@ -306,15 +330,13 @@ def test_marginal_map_over_all_times_equals_viterbi(hmm, observed):
     mvr = make_forbid_mvr(hidden_states=hmm.hidden_states, forbidden_state="A")
     model = ConstrainedGraphicalModel(hmm, mvr)
 
-    expected = mvr_viterbi(model, observed, return_augmented=False, return_score=True)
+    expected = mvr_viterbi(model, observed, return_augmented=False).solution
 
     with pytest.warns(UserWarning, match="reduces to Viterbi"):
-        actual = mvr_marginal_map(
-            model, observed, return_augmented=False, return_score=True
-        )
+        actual = mvr_marginal_map(model, observed, return_augmented=False).solution
 
-    assert actual[0] == expected[0]
-    assert actual[1] == pytest.approx(expected[1], abs=1e-4)
+    assert list(actual.states.values()) == expected.states
+    assert actual.log_potential == pytest.approx(expected.log_potential, abs=1e-4)
 
 
 def test_marginal_map_differs_from_restricting_viterbi(hmm, observed):
@@ -322,11 +344,13 @@ def test_marginal_map_differs_from_restricting_viterbi(hmm, observed):
     model = ConstrainedGraphicalModel(hmm)
     query_times = [0, 2, 4]
 
-    viterbi_path = mvr_viterbi(model, observed, return_augmented=False)
+    viterbi_path = mvr_viterbi(model, observed, return_augmented=False).solution.states
     restricted = [viterbi_path[t] for t in query_times]
 
-    marginal_path = mvr_marginal_map(
-        model, observed, query_times=query_times, return_augmented=False
+    marginal_path, _, _ = solved(
+        mvr_marginal_map(
+            model, observed, query_times=query_times, return_augmented=False
+        )
     )
 
     assert marginal_path != restricted
@@ -347,16 +371,14 @@ def test_bare_gap_matches_step_by_step_propagation(hmm):
     sparse = {0: "o0", 5: "o1"}
     model = ConstrainedGraphicalModel(hmm)
 
-    fast = mvr_marginal_map(
-        model, sparse, time_horizon=6, query_times=[0, 5], return_score=True
-    )
+    fast = solved(mvr_marginal_map(model, sparse, time_horizon=6, query_times=[0, 5]))
 
     # Disable the transition-power shortcut and redo it the general way.
     original = mod._gap_is_bare
     mod._gap_is_bare = lambda *args, **kwargs: False
     try:
-        general = mvr_marginal_map(
-            model, sparse, time_horizon=6, query_times=[0, 5], return_score=True
+        general = solved(
+            mvr_marginal_map(model, sparse, time_horizon=6, query_times=[0, 5])
         )
     finally:
         mod._gap_is_bare = original
@@ -379,7 +401,9 @@ def test_marginal_map_augmented_path_reports_query_times(hmm, observed):
     model = ConstrainedGraphicalModel(hmm, mvr)
     query_times = [0, 2, 4]
 
-    path, augmented = mvr_marginal_map(model, observed, query_times=query_times)
+    path, augmented, _ = solved(
+        mvr_marginal_map(model, observed, query_times=query_times)
+    )
 
     assert len(path) == len(query_times)
     assert [entry["time"] for entry in augmented] == query_times
@@ -406,7 +430,7 @@ def test_marginal_map_unsorted_and_duplicate_query_times(hmm, observed):
         model, observed, query_times=[0, 2, 4], return_augmented=False
     )
 
-    assert messy == tidy
+    assert messy.solutions == tidy.solutions
 
 
 @pytest.mark.parametrize(
@@ -424,15 +448,16 @@ def test_marginal_map_rejects_bad_query_times(hmm, observed, query_times, messag
         mvr_marginal_map(model, observed, query_times=query_times)
 
 
-def test_marginal_map_raises_on_infeasible_constraints(hmm, observed):
+def test_marginal_map_reports_infeasible_constraints(hmm, observed):
     mvrs = [
         make_forbid_mvr(hidden_states=hmm.hidden_states, forbidden_state=h)
         for h in hmm.hidden_states
     ]
     model = ConstrainedGraphicalModel(hmm, mvrs)
 
-    with pytest.raises(InvalidInputError, match="No feasible augmented path"):
+    assert_no_path(
         mvr_marginal_map(model, observed, query_times=[0, 4], return_augmented=False)
+    )
 
 
 def test_gap_operator_allocation_failure_names_the_cause(hmm, observed):
@@ -468,3 +493,22 @@ def test_gap_operator_propagates_non_allocation_errors(hmm, observed):
             )
     finally:
         mod._sum_step = original
+
+
+def test_marginal_map_returns_map_query_results(hmm, observed):
+    model = ConstrainedGraphicalModel(
+        hmm, make_forbid_mvr(hidden_states=hmm.hidden_states, forbidden_state="B")
+    )
+
+    results = mvr_marginal_map(model, observed, query_times=[3, 1])
+    assert isinstance(results, MapQueryResults)
+    assert type(results.solution).__name__ == "MvrMarginalMapSolution"
+    assert results.status == "ok"
+    assert results.solvetime >= 0
+    assert list(results.solution.states) == [1, 3]
+    assert "B" not in results.solution.states.values()
+    assert [entry["time"] for entry in results.solution.augmented] == [1, 3]
+
+    bare = mvr_marginal_map(model, observed, query_times=[3, 1], return_augmented=False)
+    assert bare.solution.augmented is None
+    assert bare.solution.states == results.solution.states

@@ -1,4 +1,5 @@
 import math
+import time
 from dataclasses import dataclass
 from typing import Any, ClassVar, cast
 
@@ -12,7 +13,15 @@ from conin.exceptions import InfeasibleQueryError
 from conin.representations.matvec import MatVecHMMRepresentation
 from conin.representations.mvr import MVRHMMRepresentation
 
-from conin.algorithms.inference.results import MapSolution
+from conin.algorithms.results import TerminationCondition
+from conin.algorithms.inference.results import (
+    MapQueryResults,
+    MapSolution,
+    RawMapResults,
+    RawSolution,
+    finish,
+    hmm_scorer,
+)
 from conin.algorithms.util.mvr_kernels import (
     ACCUM_DTYPE,
     NEG_INF,
@@ -43,12 +52,13 @@ class MvrViterbiSolution(MapSolution):
     """A solution of ``map_query(method="mvr_viterbi")``.
 
     A :class:`~conin.algorithms.inference.results.MapSolution` with
-    ``augmented``: the decoded augmented path (a read-only list).
+    ``augmented``: the decoded augmented path (a read-only list), or
+    ``None`` if it was not asked for (``return_augmented=False``).
     """
 
     FROZEN_FIELDS: ClassVar[tuple[str, ...]] = ("states", "augmented")
 
-    augmented: list[Any]
+    augmented: list[Any] | None = None
 
 
 def mvr_viterbi(
@@ -59,18 +69,12 @@ def mvr_viterbi(
     dtype: Any = torch.float32,
     device: Any = "cpu",
     return_augmented: bool = True,
-    return_score: bool = False,
-) -> list[Any] | tuple[Any, ...]:
+) -> MapQueryResults:
     """Most likely hidden path satisfying every MVR constraint.
 
     Each MVR is enforced over ``[a_i, b_i]``, taken from its ``time_range`` and
     defaulting to ``[0, T - 1]``: initialized at ``a_i``, evaluated at ``b_i``,
     and absent otherwise.
-
-    Raises ``InfeasibleQueryError`` (an ``InvalidInputError``) if no feasible
-    path exists, naming the time at which the lattice died;
-    ``map_query(method="mvr_viterbi")`` returns its no-solution result
-    instead.
 
     Parameters
     ----------
@@ -96,30 +100,34 @@ def mvr_viterbi(
         much faster; otherwise it runs in torch over the full product of the
         mediation spaces.
     return_augmented : bool, optional
-        If ``True``, also return the decoded augmented path.
-    return_score : bool, optional
-        If ``True``, also return the log probability of the best path.
+        If ``True``, decode the augmented path into the solution's
+        ``augmented``; otherwise it is ``None``.
 
     Returns
     -------
-    hidden_path : list
-        Most likely feasible hidden-state path in external labels.
-    augmented_path : list[dict], optional
-        Returned when ``return_augmented`` is ``True``.
-    best_logprob : float, optional
-        Returned when ``return_score`` is ``True``.
+    MapQueryResults
+        As for :func:`~conin.algorithms.inference.map_query` (see
+        :mod:`conin.algorithms.inference.results`).  The solution is an
+        :class:`MvrViterbiSolution`: ``states`` is the hidden path (a list
+        over ``0..T-1``, in external labels), ``log_potential`` its
+        ``log P(hidden, observed)`` (an unobserved time contributes its
+        transition only) and ``augmented`` the augmented path.  If no path
+        satisfies the MVRs with positive probability, there is no solution
+        and ``termination_condition`` is ``"infeasible_or_zero_probability"``;
+        ``termination_message`` names the time at which the lattice died.
     """
-    return _mvr_viterbi(
-        ConstrainedGraphicalModel.ensure(model, HiddenMarkovModel).representation(
-            "mvr"
-        ),
+    repn = ConstrainedGraphicalModel.ensure(model, HiddenMarkovModel).representation(
+        "mvr"
+    )
+    raw = _mvr_viterbi(
+        repn,
         observed,
         time_horizon=time_horizon,
         dtype=dtype,
         device=device,
         return_augmented=return_augmented,
-        return_score=return_score,
     )
+    return finish(raw, hmm_scorer(repn.model, observed))
 
 
 def _mvr_viterbi(
@@ -130,42 +138,57 @@ def _mvr_viterbi(
     dtype: Any = torch.float32,
     device: Any = "cpu",
     return_augmented: bool = True,
-    return_score: bool = False,
-) -> list[Any] | tuple[Any, ...]:
-    """:func:`mvr_viterbi` on an ``"mvr"`` representation."""
+) -> RawMapResults:
+    """:func:`mvr_viterbi` on an ``"mvr"`` representation, before scoring.
+
+    The solution's ``log_potential`` is the search's own score (in
+    ``dtype``); :func:`mvr_viterbi` and ``map_query`` rescore it on the
+    model.
+    """
     matvec, constraints = repn.matvec, list(repn.mvrs)
-
-    if _runs_on_reachable_lattice(matvec, constraints, observed, time_horizon, device):
-        hidden_index, augmented_path, log_score = _reachable_mvr_viterbi(
-            matvec,
-            cast(list[HomMVR], constraints),
-            observed,
-            time_horizon,
-            return_augmented,
+    start = time.perf_counter()
+    try:
+        if _runs_on_reachable_lattice(
+            matvec, constraints, observed, time_horizon, device
+        ):
+            hidden_index, augmented_path, log_score = _reachable_mvr_viterbi(
+                matvec,
+                cast(list[HomMVR], constraints),
+                observed,
+                time_horizon,
+                return_augmented,
+            )
+        else:
+            hidden_index, augmented_path, log_score = _lattice_mvr_viterbi(
+                matvec,
+                constraints,
+                observed,
+                time_horizon=time_horizon,
+                dtype=dtype,
+                device=device,
+                return_augmented=return_augmented,
+            )
+    except InfeasibleQueryError as e:
+        return RawMapResults.none(
+            time.perf_counter() - start,
+            TerminationCondition.infeasible_or_zero_probability,
+            f"{e} (the constraints exclude every path, or the allowed ones "
+            "have probability zero)",
+            solution_class=MvrViterbiSolution,
         )
-    else:
-        hidden_index, augmented_path, log_score = _lattice_mvr_viterbi(
-            matvec,
-            constraints,
-            observed,
-            time_horizon=time_horizon,
-            dtype=dtype,
-            device=device,
-            return_augmented=return_augmented,
-        )
+    solvetime = time.perf_counter() - start
 
-    hidden_path = [matvec.hidden_states[h] for h in hidden_index]
-
-    if return_augmented:
-        if return_score:
-            return hidden_path, augmented_path, log_score
-
-        return hidden_path, augmented_path
-
-    if return_score:
-        return hidden_path, log_score
-
-    return hidden_path
+    return RawMapResults(
+        solutions=[
+            RawSolution(
+                states=[matvec.hidden_states[h] for h in hidden_index],
+                log_potential=float(log_score),
+                fields=dict(augmented=augmented_path),
+            )
+        ],
+        solvetime=solvetime,
+        solution_class=MvrViterbiSolution,
+    )
 
 
 def _runs_on_reachable_lattice(

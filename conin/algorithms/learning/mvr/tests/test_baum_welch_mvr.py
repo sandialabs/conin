@@ -13,7 +13,7 @@ from conin.constraints.mvr.tests.mvr_builders import (
     mvr_accepts,
     score_path,
 )
-from conin.exceptions import InvalidInputError
+from conin.exceptions import InfeasibleQueryError, InvalidInputError
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.graphical_models import HiddenMarkovModel, random_hmm
 
@@ -217,8 +217,19 @@ def test_forward_backward_raises_on_infeasible_constraints(hmm, observed):
     ]
     model = ConstrainedGraphicalModel(hmm, mvrs)
 
-    with pytest.raises(InvalidInputError, match="No feasible augmented path"):
+    with pytest.raises(InfeasibleQueryError, match="No feasible augmented path"):
         mvr_forward_backward(model, observed)
+
+
+def test_baum_welch_keeps_the_infeasible_error_of_a_sequence(hmm, observed):
+    mvrs = [
+        make_forbid_mvr(hidden_states=hmm.hidden_states, forbidden_state=h)
+        for h in hmm.hidden_states
+    ]
+    model = ConstrainedGraphicalModel(hmm, mvrs)
+
+    with pytest.raises(InfeasibleQueryError, match="Sequence 0: No feasible"):
+        mvr_baum_welch(model, [observed])
 
 
 # ===========================

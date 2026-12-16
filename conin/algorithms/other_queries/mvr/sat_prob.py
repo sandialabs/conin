@@ -10,7 +10,7 @@ from typing import Any, Literal, overload
 import torch
 
 from conin.constrained_models import ConstrainedGraphicalModel
-from conin.exceptions import InvalidInputError
+from conin.exceptions import InfeasibleQueryError
 from conin.graphical_models import HiddenMarkovModel
 
 from conin.algorithms.util.mvr_kernels import (
@@ -46,7 +46,7 @@ def _branch_weights(ctx: dict[str, Any], target: int, b: int) -> torch.Tensor:
 
         # The branches partition the lattice, so both dying means the rest is infeasible.
         if not torch.isfinite(shift):
-            raise InvalidInputError(f"No feasible augmented path at time {t}.")
+            raise InfeasibleQueryError(f"No feasible augmented path at time {t}.")
 
         log_norm = log_norm + shift
         log_P = log_P - shift

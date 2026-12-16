@@ -12,7 +12,7 @@ import torch
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.graphical_models import HiddenMarkovModel
 from conin.constraints.mvr import BaseMVR, mvr_sattime
-from conin.exceptions import InvalidInputError
+from conin.exceptions import InfeasibleQueryError
 
 from conin.algorithms.util.mvr_kernels import NEG_INF, Device, _model_parts
 from conin.algorithms.other_queries.mvr.sat_time import (
@@ -172,7 +172,7 @@ def mvr_stopped_sample(
         log_weights = log_weights.masked_fill(~keep, NEG_INF)
 
         if not torch.isfinite(log_weights.max()):
-            raise InvalidInputError(
+            raise InfeasibleQueryError(
                 f"min_length={min_length} leaves no feasible stopping time in the "
                 f"target's window [{times[0]}, {times[-1]}]."
             )

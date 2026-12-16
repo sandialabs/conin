@@ -506,7 +506,8 @@ def mvr_baum_welch(
                     )
                 )
             except InvalidInputError as exc:
-                raise InvalidInputError(f"Sequence {index}: {exc}") from exc
+                # Keep the type: InfeasibleQueryError says no path is feasible.
+                raise type(exc)(f"Sequence {index}: {exc}") from exc
 
             init_counts += counts[0]
             trans_counts += counts[1]

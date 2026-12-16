@@ -201,7 +201,8 @@ def mvr_generalized_em(
                 )
             )
         except InvalidInputError as exc:
-            raise InvalidInputError(f"Sequence {index}: {exc}") from exc
+            # Keep the type: InfeasibleQueryError says no path is feasible.
+            raise type(exc)(f"Sequence {index}: {exc}") from exc
     multiplicities = Counter(ctx["T"] for ctx in contexts)
 
     n = len(observations)
@@ -217,7 +218,7 @@ def mvr_generalized_em(
             try:
                 counts = _e_step_counts(_parameter_context(ctx, log_params))
             except InvalidInputError as exc:
-                raise InvalidInputError(f"Sequence {index}: {exc}") from exc
+                raise type(exc)(f"Sequence {index}: {exc}") from exc
             for dest, source in zip(data_counts, counts[:3]):
                 dest += source
             joint += counts[3]

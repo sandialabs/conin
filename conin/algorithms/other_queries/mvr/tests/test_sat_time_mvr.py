@@ -15,7 +15,7 @@ from conin.constraints.mvr.tests.mvr_builders import (
     score_path,
 )
 from conin.graphical_models import random_hmm
-from conin.exceptions import InvalidInputError
+from conin.exceptions import InfeasibleQueryError, InvalidInputError
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints.mvr import InhomMVR
 
@@ -235,7 +235,7 @@ def test_sat_time_raises_when_target_is_never_satisfied(hmm, observed):
     unreachable = make_reach_mvr(hidden_states=hmm.hidden_states, target_state="Z")
     model = ConstrainedGraphicalModel(hmm, unreachable)
 
-    with pytest.raises(InvalidInputError, match="No feasible path"):
+    with pytest.raises(InfeasibleQueryError, match="No feasible path"):
         mvr_satisfaction_time(model, observed, target=0)
 
 

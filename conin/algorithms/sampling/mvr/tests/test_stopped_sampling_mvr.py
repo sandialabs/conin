@@ -16,7 +16,7 @@ from conin.constraints.mvr.tests.mvr_builders import (
     score_path,
 )
 from conin.graphical_models import random_hmm
-from conin.exceptions import InvalidInputError
+from conin.exceptions import InfeasibleQueryError, InvalidInputError
 from conin.constrained_models import ConstrainedGraphicalModel
 
 # importorskip only catches ImportError; a broken torch install raises OSError.
@@ -311,7 +311,6 @@ def test_min_length_below_the_window_is_vacuous(hmm, observed, target):
         ({"min_length": 0}, "min_length"),
         ({"min_length": 1.5}, "min_length"),
         ({"min_length": True}, "min_length"),
-        ({"min_length": 99}, "leaves no feasible stopping time"),
         ({"num_samples": 0}, "num_samples"),
         ({"target": "nope"}, "matches 0 constraints"),
     ],
@@ -323,3 +322,12 @@ def test_stopped_sampling_rejects_bad_arguments(hmm, observed, target, kwargs, m
 
     with pytest.raises(InvalidInputError, match=match):
         mvr_stopped_sample(model, observed, **kwargs)
+
+
+def test_stopped_sampling_raises_when_min_length_leaves_no_stopping_time(
+    hmm, observed, target
+):
+    model = ConstrainedGraphicalModel(hmm, target)
+
+    with pytest.raises(InfeasibleQueryError, match="leaves no feasible stopping"):
+        mvr_stopped_sample(model, observed, target=0, min_length=99)
