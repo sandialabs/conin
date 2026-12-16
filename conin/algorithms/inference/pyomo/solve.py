@@ -5,6 +5,7 @@ The models are built by the ``"pyomo"`` representations
 """
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 
 import munch
@@ -15,8 +16,6 @@ from conin.config import mip_solver
 from conin.exceptions import InvalidInputError
 from conin.algorithms.inference.query_checks import reject_partial_query
 from conin.algorithms.inference.results import (
-    CutStats,
-    map_results,
     MapQueryResults,
     MapSolution,
     TerminationCondition,
@@ -167,6 +166,26 @@ def solve_with_or_topas(
     return solutions, solvetime, TerminationCondition.optimal, None
 
 
+@dataclass(frozen=True, kw_only=True)
+class CutStats:
+    """The cuts added by the integer program's cut generation."""
+
+    num_lazy_cuts: int
+    num_user_cuts: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class IntegerProgramResults(MapQueryResults):
+    """The results of the integer program on a Markov network, BN or DBN.
+
+    A :class:`~conin.algorithms.inference.results.MapQueryResults` with
+    ``cut_stats``: the :class:`CutStats` of cut generation
+    (``use_cut_generation=True``), else ``None``.
+    """
+
+    cut_stats: CutStats | None = None
+
+
 def requested_solutions(
     solver: str | None,
     solver_options: Mapping[str, Any] | None,
@@ -174,7 +193,7 @@ def requested_solutions(
 ) -> int | None:
     """The ``num_requested`` of the results: or_topas's ``num_solutions``.
 
-    ``None`` (the default of :func:`map_results`) for the other solvers, for
+    ``None`` (the default of ``MapQueryResults.of``) for the other solvers, for
     results without solutions, and when ``num_solutions`` was not given.
     """
     if solver != "or_topas" or tc not in (
@@ -185,7 +204,9 @@ def requested_solutions(
     return (solver_options or {}).get("num_solutions")
 
 
-def _solve_pyomo(repn: PyomoFactorRepresentation, q: munch.Munch) -> MapQueryResults:
+def _solve_pyomo(
+    repn: PyomoFactorRepresentation, q: munch.Munch
+) -> IntegerProgramResults:
     """Solve a MAP query on a ``"pyomo"`` representation of an MN, BN or DBN.
 
     ``q`` is the query of :func:`~conin.algorithms.inference.map_query` (``variables``,
@@ -229,7 +250,7 @@ def solve_pyomo_map_query_model(
     c5_user_cuts: bool = False,
     c5_cut_tol: float = 1e-6,
     c5_max_cuts_per_node: int = 100,
-) -> MapQueryResults:
+) -> IntegerProgramResults:
     """Solve a MAP query model.
 
     The solutions leave out the evidence variables (``evidence``, fixed in the
@@ -319,7 +340,7 @@ def solve_pyomo_map_query_model(
             timer.toc("Completed optimization")
 
         if tc != TerminationCondition.optimal:
-            return map_results(
+            return IntegerProgramResults.of(
                 [],
                 solvetime=solvetime,
                 termination_condition=tc,
@@ -355,7 +376,7 @@ def solve_pyomo_map_query_model(
             timer.toc("Completed optimization")
 
         if tc != TerminationCondition.optimal:
-            return map_results(
+            return IntegerProgramResults.of(
                 [],
                 solvetime=solvetime,
                 termination_condition=tc,
@@ -375,7 +396,7 @@ def solve_pyomo_map_query_model(
     if timing:  # pragma:nocover
         timer.toc("optimize_map_query_model - STOP")
 
-    results = map_results(
+    results = IntegerProgramResults.of(
         solutions,
         solvetime=solvetime,
         termination_condition=tc,

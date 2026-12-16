@@ -148,7 +148,12 @@ Representations and dispatch
   every method; it and the learners' ``LearningResults`` are frozen
   subclasses of ``conin.algorithms.results.AlgorithmResults``, which derives
   the status from the termination condition and lets each subclass reject
-  the conditions (and condition/answer combinations) it cannot have. ``log_potential`` is computed
+  the conditions (and condition/answer combinations) it cannot have. What
+  only one method reports is a field of a subclass defined next to that
+  method (``IntegerProgramResults.cut_stats`` in ``inference.pyomo``,
+  ``NetworkFlowSolution.variables``, ``MvrViterbiSolution.augmented``), so
+  the shared classes name nothing backend-specific and the import goes from
+  the method to ``inference.results``, never back. ``log_potential`` is computed
   from the assignment by ``conin.algorithms.scoring`` (the factor backends'
   solutions are scored in ``map_query``, the HMM algorithms score their
   own), never read from a solver objective, so it is the same for every

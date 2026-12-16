@@ -24,7 +24,15 @@ Results
 
 .. autoclass:: conin.algorithms.inference.results.MapSolution
 
-.. autoclass:: conin.algorithms.inference.results.CutStats
+Methods that report more return subclasses, defined with the method:
+
+.. autoclass:: conin.algorithms.inference.pyomo.IntegerProgramResults
+
+.. autoclass:: conin.algorithms.inference.pyomo.CutStats
+
+.. autoclass:: conin.algorithms.inference.pyomo.NetworkFlowSolution
+
+.. autoclass:: conin.algorithms.inference.mvr.viterbi.MvrViterbiSolution
 
 .. autodata:: conin.algorithms.inference.results.NO_SOLUTION
    :no-value:

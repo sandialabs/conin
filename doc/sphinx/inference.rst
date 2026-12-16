@@ -84,8 +84,7 @@ Every method returns a
 :class:`~conin.algorithms.inference.results.MapQueryResults`, a frozen
 dataclass with ``solution`` (the best solution), ``solutions`` (a tuple,
 best first), ``status``, ``termination_condition``,
-``termination_message``, ``solvetime``, ``num_requested``, ``cut_stats``
-and ``extra`` (a ``Munch`` for your own values; ``to_dict()`` gives a plain
+``termination_message``, ``solvetime``, ``num_requested`` and ``extra`` (a ``Munch`` for your own values; ``to_dict()`` gives a plain
 ``dict`` of everything). The ``status`` says
 whether the answer can be trusted (``"ok"``, ``"warning"``, ``"aborted"`` or
 ``"error"``) and ``termination_condition`` why the query stopped

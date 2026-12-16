@@ -12,8 +12,12 @@ and ``extra`` (see :mod:`conin.algorithms.results`) and
     The best solution, the first of ``solutions`` (``None`` if there is none).
 ``num_requested``
     The number of solutions asked for (``num_solutions``, 1 by default).
-``cut_stats``
-    :class:`CutStats` for the integer program with cut generation, else ``None``.
+
+A method that reports more subclasses :class:`MapQueryResults` (the integer
+program's :class:`~conin.algorithms.inference.pyomo.IntegerProgramResults`
+adds ``cut_stats``) or :class:`MapSolution` (the network-flow integer
+program's solutions add ``variables``, the MVR Viterbi's ``augmented``), in
+the package of that method.
 
 If the query has no solution (the evidence or the constraints exclude every
 assignment, or leave only assignments of probability zero), ``solutions`` is
@@ -45,7 +49,6 @@ from conin.algorithms.scoring.assignment import hmm_path_log_potential, log_pote
 from conin.util.frozen import freeze
 
 __all__ = [
-    "CutStats",
     "DEFAULT_MESSAGES",
     "MAP_TERMINATION_CONDITIONS",
     "MapQueryResults",
@@ -83,8 +86,8 @@ MAP_TERMINATION_CONDITIONS: frozenset[TerminationCondition] = NO_SOLUTION | {
 class MapSolution:
     """One solution of a MAP query.
 
-    It is frozen, and its ``states``, ``variables`` and ``augmented`` are
-    read-only copies (``FrozenDict``/``FrozenList``, which compare equal to
+    It is frozen, and its ``states`` (and the containers a subclass lists in
+    ``FROZEN_FIELDS``) are read-only copies (``FrozenDict``/``FrozenList``, which compare equal to
     dicts and lists); derive changed solutions with :meth:`replace`.
 
     Attributes
@@ -107,35 +110,24 @@ class MapSolution:
         The optimal objective value of the integer program or the toulbar2
         cost function network, in the backend's own scale (not comparable
         across methods); ``None`` for the other methods.
-    variables : dict or None
-        The nonzero model variables (network-flow integer program only).
-    augmented : list or None
-        The decoded augmented path (MVR Viterbi only).
     """
+
+    FROZEN_FIELDS: ClassVar[tuple[str, ...]] = ("states",)
+    """The fields made read-only copies (a subclass adds its own)."""
 
     states: Any
     log_potential: float | None = None
     solver_objective: float | None = None
-    variables: dict[Any, Any] | None = None
-    augmented: Any = None
 
     def __post_init__(self) -> None:
         # Read-only copies (conin.util.frozen): they compare equal to the
         # lists and dicts passed in.
-        for name in ("states", "variables", "augmented"):
+        for name in self.FROZEN_FIELDS:
             object.__setattr__(self, name, freeze(getattr(self, name)))
 
     def replace(self, **changes: Any) -> Self:
         """A copy with ``changes`` (:func:`dataclasses.replace`)."""
         return dataclasses.replace(self, **changes)
-
-
-@dataclass(frozen=True, kw_only=True)
-class CutStats:
-    """The cuts added by the integer program's cut generation."""
-
-    num_lazy_cuts: int
-    num_user_cuts: int
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -149,7 +141,6 @@ class MapQueryResults(AlgorithmResults):
     solutions: Sequence[MapSolution] = ()
     """A tuple (a sequence passed in is converted)."""
     num_requested: int = 1
-    cut_stats: CutStats | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "solutions", tuple(self.solutions))
@@ -178,6 +169,36 @@ class MapQueryResults(AlgorithmResults):
         if self.status == SolverStatus.error and n:
             raise ValueError(f"{name!r} results cannot have solutions (got {n})")
 
+    @classmethod
+    def of(
+        cls,
+        solutions: Iterable[MapSolution],
+        *,
+        solvetime: float | None,
+        termination_condition: TerminationCondition = TerminationCondition.optimal,
+        termination_message: str | None = None,
+        num_requested: int | None = None,
+        **fields: Any,
+    ) -> Self:
+        """The results (of this class) of ``solutions``.
+
+        ``num_requested`` defaults to the number of solutions for
+        ``"optimal"`` results and to 1 otherwise; ``fields`` are the other
+        fields (``extra``, and those of a subclass).
+        """
+        solutions = tuple(solutions)
+        if num_requested is None:
+            optimal = termination_condition == TerminationCondition.optimal
+            num_requested = max(len(solutions), 1) if optimal else 1
+        return cls(
+            solutions=solutions,
+            solvetime=solvetime,
+            termination_condition=termination_condition,
+            termination_message=termination_message or "",
+            num_requested=num_requested,
+            **fields,
+        )
+
     @property
     def solution(self) -> MapSolution | None:
         """The best solution (the first of ``solutions``), or ``None``."""
@@ -198,21 +219,12 @@ def map_results(
     num_requested: int | None = None,
     **fields: Any,
 ) -> MapQueryResults:
-    """The :class:`MapQueryResults` of ``solutions``.
-
-    ``num_requested`` defaults to the number of solutions for ``"optimal"``
-    results and to 1 otherwise; ``fields`` are the other fields
-    (``cut_stats``, ``extra``).
-    """
-    solutions = tuple(solutions)
-    if num_requested is None:
-        optimal = termination_condition == TerminationCondition.optimal
-        num_requested = max(len(solutions), 1) if optimal else 1
-    return MapQueryResults(
-        solutions=solutions,
+    """The :class:`MapQueryResults` of ``solutions`` (see :meth:`MapQueryResults.of`)."""
+    return MapQueryResults.of(
+        solutions,
         solvetime=solvetime,
         termination_condition=termination_condition,
-        termination_message=termination_message or "",
+        termination_message=termination_message,
         num_requested=num_requested,
         **fields,
     )

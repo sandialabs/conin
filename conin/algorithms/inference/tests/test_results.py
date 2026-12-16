@@ -24,7 +24,13 @@ from conin.config import default_mip_solver
 from conin.graphical_models import DiscreteBayesianNetwork, DiscreteCPD
 from conin.algorithms.inference import map_query
 from conin.algorithms.inference.oracle import a_star
-from conin.algorithms.inference.pyomo import ip_inference, lp_inference
+from conin.algorithms.inference.pyomo import (
+    CutStats,
+    IntegerProgramResults,
+    NetworkFlowSolution,
+    ip_inference,
+    lp_inference,
+)
 from conin.algorithms.inference.recursive import recursive_a_star
 from conin.algorithms.inference.results import (
     DEFAULT_MESSAGES,
@@ -33,7 +39,6 @@ from conin.algorithms.inference.results import (
     SolverStatus,
     TerminationCondition,
     has_no_solution,
-    CutStats,
     MapQueryResults,
     MapSolution,
     map_results,
@@ -64,16 +69,23 @@ SOLVERS = [
 ]
 
 
-def _check_shape(results, extra_solution_fields=()):
-    """``results`` are MapQueryResults whose optional fields are unset but ``extra_solution_fields``."""
-    assert type(results) is MapQueryResults
+def _check_shape(results, solution_class=MapSolution):
+    """``results`` are MapQueryResults of ``solution_class`` with nothing in ``extra``.
+
+    The integer program on an MN, BN or DBN returns its subclass
+    (IntegerProgramResults, with ``cut_stats``).
+    """
+    expected = (
+        IntegerProgramResults
+        if getattr(results, "cut_stats", "absent") is None
+        else MapQueryResults
+    )
+    assert type(results) is expected
     assert results.solution is results.solutions[0]
     assert isinstance(results.solvetime, float) and results.solvetime >= 0
-    assert results.cut_stats is None and not results.extra
+    assert not results.extra
     for soln in results.solutions:
-        assert type(soln) is MapSolution
-        for name in ("variables", "augmented"):
-            assert (getattr(soln, name) is not None) == (name in extra_solution_fields)
+        assert type(soln) is solution_class
 
 
 # ---------------------------------------------------------------------
@@ -224,7 +236,7 @@ def test_no_solution_has_the_same_shape():
         method="a_star",
         evidence=["o0"] * 5,
     )
-    assert type(results) is MapQueryResults
+    assert isinstance(results, MapQueryResults)
     assert results.solution is None and results.solutions == ()
 
 
@@ -291,7 +303,7 @@ HMM_NO_SOLUTION_METHODS = [
 
 
 def _check_no_solution(results, condition=None):
-    assert type(results) is MapQueryResults
+    assert isinstance(results, MapQueryResults)
     assert results.solution is None and results.solutions == ()
     assert has_no_solution(results)
     if condition is not None:
@@ -577,7 +589,7 @@ def test_network_flow_functions_have_the_same_shape():
         observed=["o0"] * 15,
         solver=default_mip_solver,
     )
-    _check_shape(ip, ("variables",))
+    _check_shape(ip, NetworkFlowSolution)
     assert lp.solution.log_potential == pytest.approx(expected)
     # Without constraints the LP objective is log P(hidden, observed).
     assert lp.solution.solver_objective == pytest.approx(expected)
@@ -678,9 +690,9 @@ def test_toulbar2_without_pytoulbar2_raises_import_error(monkeypatch):
 
 
 def test_map_results_and_map_solution():
-    soln = MapSolution(states={"A": 1}, solver_objective=2.0, variables={})
+    soln = MapSolution(states={"A": 1}, solver_objective=2.0)
     assert soln == MapSolution(
-        states={"A": 1}, log_potential=None, solver_objective=2.0, variables={}
+        states={"A": 1}, log_potential=None, solver_objective=2.0
     )
     results = map_results([soln], solvetime=0.5)
     assert results == MapQueryResults(
@@ -876,25 +888,24 @@ def test_map_results_are_frozen_and_replace_checks_again():
 
 def test_map_results_extra_and_to_dict():
     soln = MapSolution(states={"A": 1}, log_potential=-1.0)
-    results = map_results(
-        [soln], solvetime=0.5, cut_stats=CutStats(num_lazy_cuts=2, num_user_cuts=0)
+    results = IntegerProgramResults.of(
+        [soln],
+        solvetime=0.5,
+        cut_stats=CutStats(num_lazy_cuts=2, num_user_cuts=0),
     )
+    assert type(results.replace(solvetime=1.0)) is IntegerProgramResults
     results.extra.total_time = 1.5  # what an experiment attaches
     d = results.to_dict()
     assert d["status"] == "ok" and d["termination_condition"] == "optimal"
     assert d["solutions"] == [
-        dict(
-            states={"A": 1},
-            log_potential=-1.0,
-            solver_objective=None,
-            variables=None,
-            augmented=None,
-        )
+        dict(states={"A": 1}, log_potential=-1.0, solver_objective=None)
     ]
     assert d["cut_stats"] == dict(num_lazy_cuts=2, num_user_cuts=0)
     assert d["total_time"] == 1.5 and "extra" not in d
     # extra does not take part in comparisons
-    assert results == map_results([soln], solvetime=0.5, cut_stats=results.cut_stats)
+    assert results == IntegerProgramResults.of(
+        [soln], solvetime=0.5, cut_stats=results.cut_stats
+    )
     results.extra.status = "mine"
     with pytest.raises(ValueError, match="shadows"):
         results.to_dict()
@@ -912,10 +923,15 @@ def test_to_dict_of_real_results_is_json():
 
 
 def test_solution_states_are_read_only():
-    soln = MapSolution(states={"A": 1}, variables={"x": 1.0}, augmented=[0, 1])
-    assert soln.states == {"A": 1} and soln.augmented == [0, 1]
-    for container in (soln.states, soln.variables):
-        with pytest.raises(TypeError, match="read-only"):
-            container["A"] = 2
+    soln = MapSolution(states={"A": 1})
     with pytest.raises(TypeError, match="read-only"):
-        soln.augmented.append(2)
+        soln.states["A"] = 2
+    # A subclass freezes the containers it lists in FROZEN_FIELDS.
+    flow = NetworkFlowSolution(states=["h0"], variables={"x": 1.0})
+    assert flow.variables == {"x": 1.0}
+    with pytest.raises(TypeError, match="read-only"):
+        flow.variables["x"] = 0.0
+    with pytest.raises(TypeError, match="read-only"):
+        flow.states.append("h1")
+    # replace keeps the subclass
+    assert type(flow.replace(log_potential=-1.0)) is NetworkFlowSolution

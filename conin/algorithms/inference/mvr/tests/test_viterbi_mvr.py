@@ -391,7 +391,7 @@ def test_map_query_method_mvr_viterbi_matches_the_function(hmm, observed):
     results = map_query(model, method="mvr_viterbi", evidence=observed)
 
     assert isinstance(results, MapQueryResults)
-    assert results.solution.augmented is not None
+    assert type(results.solution).__name__ == "MvrViterbiSolution"
     assert results.solution.states == path
     # log_potential is log P(hidden, observed) in float64; the MVR score is
     # accumulated from float32 log-weights.

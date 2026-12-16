@@ -7,7 +7,8 @@ The model is built by the ``"pyomo_network_flow"`` representation
 import logging
 import math
 from collections.abc import Mapping
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, ClassVar
 
 import munch
 
@@ -51,6 +52,20 @@ def _solver_factory(
     if solver_options:
         opt.options = dict(solver_options)
     return opt
+
+
+@dataclass(frozen=True, kw_only=True)
+class NetworkFlowSolution(MapSolution):
+    """A solution of the network-flow integer program (:func:`ip_inference`).
+
+    A :class:`~conin.algorithms.inference.results.MapSolution` with
+    ``variables``: the model variables with a nonzero value, by name (a
+    read-only dict).
+    """
+
+    FROZEN_FIELDS: ClassVar[tuple[str, ...]] = ("states", "variables")
+
+    variables: dict[str, float]
 
 
 def _solve_network_flow(
@@ -356,7 +371,7 @@ def _ip_inference(
 
 def parse_model_solution_pyomo_ip_inference(
     M: Any, hmm: HiddenMarkovModel, T: int, objective: float, *, data: munch.Munch
-) -> MapSolution:
+) -> NetworkFlowSolution:
     hidden: list[Any] = ["__UNKNOWN__"] * T
     for t in range(T):
         for a in data.hmm.A:
@@ -371,12 +386,14 @@ def parse_model_solution_pyomo_ip_inference(
         str(v): pyo.value(v) for v in model_variables if math.fabs(pyo.value(v)) > 1e-3
     }
 
-    return MapSolution(states=hidden, solver_objective=objective, variables=variables)
+    return NetworkFlowSolution(
+        states=hidden, solver_objective=objective, variables=variables
+    )
 
 
 def parse_aos_solution_pyomo_ip_inference(
     aos_solution: Any, M: Any, hmm: HiddenMarkovModel, T: int, *, data: munch.Munch
-) -> MapSolution:
+) -> NetworkFlowSolution:
     obj_list = aos_solution._objectives
     assert len(obj_list) > 0, "Solution in parse_aos_solution has empty objective list"
     # this implicitly forces an assumption that there is only 1 objective
@@ -398,4 +415,6 @@ def parse_aos_solution_pyomo_ip_inference(
         if math.fabs(aos_var.value) > 1e-3
     }
 
-    return MapSolution(states=hidden, solver_objective=objective, variables=variables)
+    return NetworkFlowSolution(
+        states=hidden, solver_objective=objective, variables=variables
+    )

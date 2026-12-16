@@ -37,6 +37,7 @@ from conin.algorithms.inference.pyomo.hmm_network_flow import (
 )
 from conin.algorithms.inference.results import MapSolution
 from conin.algorithms.scoring import log_potential, log_probability
+from conin.algorithms.inference.pyomo import IntegerProgramResults, NetworkFlowSolution
 
 solve_module = importlib.import_module("conin.algorithms.inference.pyomo.solve")
 
@@ -102,7 +103,7 @@ def test_parse_model_solution_reads_the_assignment():
     _set_mn_assignment(model, abc_mn)
     soln = parse_model_solution_pyomo_map_query(model)
     assert soln.states == abc_mn
-    assert isinstance(soln, MapSolution) and soln.variables is None
+    assert type(soln) is MapSolution
     assert soln.log_potential is None
 
 
@@ -174,7 +175,7 @@ def test_parse_network_flow_model_solution():
     )
     assert soln.states == HIDDEN
     assert soln.solver_objective == -1.5
-    assert isinstance(soln, MapSolution) and soln.variables is not None
+    assert isinstance(soln, NetworkFlowSolution) and soln.variables
 
 
 def test_parse_network_flow_aos_solution_has_states():
@@ -188,7 +189,7 @@ def test_parse_network_flow_aos_solution_has_states():
     )
     assert soln.states == HIDDEN
     assert soln.solver_objective == -2.0
-    assert isinstance(soln, MapSolution) and soln.variables is not None
+    assert isinstance(soln, NetworkFlowSolution) and soln.variables
 
 
 def test_parse_network_flow_solution_missing_state_raises():
@@ -385,6 +386,10 @@ def test_a_mip_solver_that_stops_gives_a_result(
     assert results.solutions == () and results.solution is None
     assert results.termination_condition == condition
     assert results.status == solver_status
+    if formulation == "factor":
+        # Every outcome of the integer program has its results class.
+        assert isinstance(results, IntegerProgramResults)
+        assert results.cut_stats is None
     if solver_status != "ok":
         assert termination in results.termination_message
 

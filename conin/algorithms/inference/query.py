@@ -57,7 +57,6 @@ from .hmm_results import key_solutions_by_time, solve_unrolled_hmm
 from .results import (
     map_results,
     MapQueryResults,
-    MapSolution,
     no_solution_results,
     score_hmm_solutions,
     score_solutions,
@@ -491,7 +490,10 @@ def _solve_map_query(repn: MVRHMMRepresentation, q):
     else:
         time_horizon = None
     # Imported here so that importing conin does not import torch.
-    from conin.algorithms.inference.mvr.viterbi import _mvr_viterbi
+    from conin.algorithms.inference.mvr.viterbi import (
+        MvrViterbiSolution,
+        _mvr_viterbi,
+    )
 
     reject_options_not_taken(
         _mvr_viterbi,
@@ -519,7 +521,8 @@ def _solve_map_query(repn: MVRHMMRepresentation, q):
     solvetime = timer.toc(None)
     states = dict(enumerate(hidden)) if isinstance(evidence, dict) else hidden
     results = map_results(
-        [MapSolution(states=states, augmented=augmented)], solvetime=solvetime
+        [MvrViterbiSolution(states=states, augmented=augmented)],
+        solvetime=solvetime,
     )
     # The observations may be sparse ({time: label}); an unobserved time
     # contributes its transition only, as in the MVR Viterbi's own score.

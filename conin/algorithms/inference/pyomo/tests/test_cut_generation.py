@@ -19,6 +19,7 @@ from conin.representations.pyomo.mn import build_pyomo_mn_representation
 from conin.representations.pyomo.common import has_omitted_c5
 from conin.algorithms.inference.pyomo.solve import solve_model
 from conin.algorithms.inference import map_query
+from conin.algorithms.inference.pyomo import CutStats
 
 mip_solver = default_mip_solver
 other_mip_solver = pyomo.opt.check_available_solvers("highs", "glpk")
@@ -91,6 +92,7 @@ def test_examples_gurobi_cut_generation(builder, user_cuts):
     assert cuts.solution.solver_objective == pytest.approx(
         full.solution.solver_objective
     )
+    assert isinstance(cuts.cut_stats, CutStats)
     assert cuts.cut_stats.num_lazy_cuts > 0
     if not user_cuts:
         assert cuts.cut_stats.num_user_cuts == 0

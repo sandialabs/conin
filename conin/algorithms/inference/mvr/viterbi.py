@@ -1,5 +1,6 @@
 import math
-from typing import Any, cast
+from dataclasses import dataclass
+from typing import Any, ClassVar, cast
 
 import numpy as np
 import torch
@@ -11,6 +12,7 @@ from conin.exceptions import InfeasibleQueryError
 from conin.representations.matvec import MatVecHMMRepresentation
 from conin.representations.mvr import MVRHMMRepresentation
 
+from conin.algorithms.inference.results import MapSolution
 from conin.algorithms.util.mvr_kernels import (
     ACCUM_DTYPE,
     NEG_INF,
@@ -34,6 +36,19 @@ from conin.algorithms.util.mvr_reachable import (
 # ======================================================================
 # Viterbi
 # ======================================================================
+
+
+@dataclass(frozen=True, kw_only=True)
+class MvrViterbiSolution(MapSolution):
+    """A solution of ``map_query(method="mvr_viterbi")``.
+
+    A :class:`~conin.algorithms.inference.results.MapSolution` with
+    ``augmented``: the decoded augmented path (a read-only list).
+    """
+
+    FROZEN_FIELDS: ClassVar[tuple[str, ...]] = ("states", "augmented")
+
+    augmented: list[Any]
 
 
 def mvr_viterbi(
