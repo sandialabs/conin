@@ -566,9 +566,20 @@ Inference
   InvalidInputError. Only a proof of infeasibility gives this result: other
   solver failures (e.g. a time limit) still raise RuntimeError, and
   integer_program with solver="or_topas" still raises for an infeasible
-  model. The function conin.algorithms.inference.mvr.mvr_viterbi and the
-  network-flow representation's create_model still raise, now InfeasibleQueryError
-  (conin.exceptions), a subclass of InvalidInputError.
+  model. The network-flow representation's create_model still raises, now
+  InfeasibleQueryError (conin.exceptions), a subclass of InvalidInputError.
+- conin.algorithms.inference.mvr.mvr_viterbi and mvr_marginal_map return
+  MapQueryResults, as map_query does, instead of a path or a (path,
+  augmented, score) tuple; return_score is gone (the solution's
+  log_potential is the score). The MVR Viterbi's solution is an
+  MvrViterbiSolution (states is the hidden path, augmented the augmented
+  path or None for return_augmented=False); marginal MAP's is an
+  MvrMarginalMapSolution whose states maps each query time to its hidden
+  state and whose log_potential is the log of the maximized marginal. With
+  no feasible path both return no solution, with termination_condition
+  "infeasible_or_zero_probability" and a termination_message naming the
+  time at which the lattice died (mvr_viterbi raised InfeasibleQueryError,
+  mvr_marginal_map InvalidInputError).
 - The states of a solution are in the order of the model's nodes (the
   unrolled ones for a DBN) for every MN, BN and DBN method; integer_program
   and variable_elimination returned them in the order of the CPDs, so the

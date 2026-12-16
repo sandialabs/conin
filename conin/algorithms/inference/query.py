@@ -23,10 +23,9 @@ from typing import Any
 
 import munch
 from ovld import ovld
-from pyomo.common.timing import TicTocTimer
 
 from conin.constrained_models import ConstrainedGraphicalModel
-from conin.exceptions import InfeasibleQueryError, InvalidInputError
+from conin.exceptions import InvalidInputError
 from conin.graphical_models import (
     DynamicDiscreteBayesianNetwork,
     GraphicalModel,
@@ -57,8 +56,6 @@ from .hmm_results import key_solutions_by_time, solve_unrolled_hmm
 from .results import (
     MapQueryResults,
     RawMapResults,
-    RawSolution,
-    TerminationCondition,
     finish,
     hmm_scorer,
     model_scorer,
@@ -493,10 +490,7 @@ def _solve_map_query(repn: MVRHMMRepresentation, q):
     else:
         time_horizon = None
     # Imported here so that importing conin does not import torch.
-    from conin.algorithms.inference.mvr.viterbi import (
-        MvrViterbiSolution,
-        _mvr_viterbi,
-    )
+    from conin.algorithms.inference.mvr.viterbi import _mvr_viterbi
 
     reject_options_not_taken(
         _mvr_viterbi,
@@ -504,32 +498,15 @@ def _solve_map_query(repn: MVRHMMRepresentation, q):
         "map_query(method='mvr_viterbi')",
         passed=("time_horizon", "return_augmented"),
     )
-    timer = TicTocTimer()
-    timer.tic(None)
-    try:
-        hidden, augmented = _mvr_viterbi(
-            repn,
-            evidence,
-            time_horizon=time_horizon,
-            return_augmented=True,
-            **q.options,
-        )
-    except InfeasibleQueryError as e:
-        return finish(
-            RawMapResults.none(
-                timer.toc(None),
-                TerminationCondition.infeasible_or_zero_probability,
-                f"{e} (the constraints exclude every path, or the allowed ones "
-                "have probability zero)",
-            )
-        )
-    solvetime = timer.toc(None)
-    states = dict(enumerate(hidden)) if isinstance(evidence, dict) else hidden
-    raw = RawMapResults(
-        solutions=[RawSolution(states=states, fields=dict(augmented=augmented))],
-        solvetime=solvetime,
-        solution_class=MvrViterbiSolution,
+    raw = _mvr_viterbi(
+        repn,
+        evidence,
+        time_horizon=time_horizon,
+        return_augmented=True,
+        **q.options,
     )
+    if isinstance(evidence, dict):
+        raw.map_states(lambda s: dict(enumerate(s.states)))
     # The observations may be sparse ({time: label}); an unobserved time
     # contributes its transition only, as in the MVR Viterbi's own score.
     return finish(raw, hmm_scorer(repn.model, evidence))
