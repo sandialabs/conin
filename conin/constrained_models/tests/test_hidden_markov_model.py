@@ -1,7 +1,7 @@
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.graphical_models import HiddenMarkovModel
 import conin.examples.hidden_markov_model as tc
-import conin.constraints.oracle.library as oc
+from conin.constraints.library import distinct
 from conin.representations.matvec import MatVecHMMRepresentation
 
 
@@ -31,7 +31,7 @@ class Test_Oracle_ConstrainedGraphicalModel:
 
     def test_construct_model3(self):
         pgm = tc.deterministic_hmm()
-        constraints = [oc.all_diff_constraint]
+        constraints = [distinct().to("oracle")]
         repn = ConstrainedGraphicalModel(pgm, constraints).representation("oracle")
         assert isinstance(repn.hmm, MatVecHMMRepresentation)
         assert (
@@ -42,7 +42,7 @@ class Test_Oracle_ConstrainedGraphicalModel:
 
     def test_internal_is_feasible(self):
         cpgm = tc.sticky_h0_count_hmm(family="oracle")
-        assert len(cpgm.constraints) == 2
+        assert len(cpgm.constraints) == 1
 
         fail_seq1 = [0, 0, 0, 0, 0, 0, 0, 0, 0]
         pass_seq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]

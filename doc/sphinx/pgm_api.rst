@@ -13,7 +13,7 @@ and I/O, and the sampling and learning algorithms.
    api_graphical_models
    api_constrained_graphical_models
    api_constraints
-   api_oracle_constraints
+   api_library_constraints
    api_mvr_constraints
    api_representations
    api_inference

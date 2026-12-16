@@ -82,6 +82,7 @@ METHODS = {
     "factor_oracle": [("variable_elimination", {})],
     "oracle": [("a_star", {})],
     "recursive": [("a_star", {})],
+    "mvr": [("mvr_viterbi", {})],
 }
 HMM_METHODS = {
     None: [
@@ -303,6 +304,7 @@ METHOD = {
     "factor_oracle": "variable_elimination",
     "oracle": "a_star",
     "recursive": "a_star",
+    "mvr": "mvr_viterbi",
 }
 
 

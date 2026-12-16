@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from typing import Any
 
+from conin.constraints.library import LibraryConstraint
 from conin.exceptions import InvalidInputError
 
 _LIST = object()
@@ -36,6 +37,7 @@ def constraints_for(
     Raises ``InvalidInputError`` naming the families of ``example`` if it has
     no constraints of ``family``.
     """
+    builders = dict(sorted(builders.items(), key=lambda kv: ORDER.index(kv[0])))
     if family is _LIST:
         raise _Families(list(builders))
     if family not in builders:
@@ -44,3 +46,22 @@ def constraints_for(
             + ", ".join(repr(f) for f in builders)
         )
     return builders[family]()
+
+
+#: The order in which examples list their families.
+ORDER = ["pyomo", "smoek", "toulbar2", "factor_oracle", "oracle", "recursive", "mvr"]
+
+
+def library_families(
+    constraint: LibraryConstraint, families: list[str] | None = None
+) -> dict[str, Callable[[], Any]]:
+    """A builder per family of the library ``constraint``, for ``constraints_for``.
+
+    ``families`` restricts them, e.g. to the families a Bayesian network takes
+    (a constraint on ``times=`` steps also has the HMM-only families).
+    """
+    return {
+        f: (lambda f=f: constraint.to(f))
+        for f in constraint.families
+        if families is None or f in families
+    }
