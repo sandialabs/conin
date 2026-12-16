@@ -24,6 +24,7 @@ from conin.representations import (
     supported_representations,
 )
 import conin.examples.bayesian_network
+import conin.examples.dynamic_bayesian_network
 import conin.examples.hidden_markov_model as tc
 
 

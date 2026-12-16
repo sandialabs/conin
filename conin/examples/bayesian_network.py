@@ -12,19 +12,15 @@ from typing import Any
 import pyomo.environ as pyo
 
 from conin.constrained_models import ConstrainedGraphicalModel
-from conin.constraints import (
-    oracle_constraint_fn,
-    pyomo_constraint_fn,
-    smoek_constraint_fn,
-    toulbar2_constraint_fn,
+from conin.constraints import pyomo_constraint_fn, toulbar2_constraint_fn
+from conin.constraints.library import (
+    all_different,
+    count_nodes_in_state,
+    forbid_transition,
 )
 from conin.graphical_models import DiscreteBayesianNetwork, DiscreteCPD
-from conin.util import try_import
 
-from ._families import constraints_for
-
-with try_import() as smoek_available:
-    import smoek as smk
+from ._families import constraints_for, library_families
 
 #: The number of A nodes of ``wide_bn``.
 WIDE_N = 10
@@ -92,23 +88,6 @@ def cancer_dyspnoea_xray_differ_bn(family: str = "pyomo") -> ConstrainedGraphica
 
         return constraints
 
-    def smoek() -> Any:
-        @smoek_constraint_fn()
-        def constraints(model: Any) -> Any:
-            return [
-                model.V("Dyspnoea", 1) + model.V("Xray", 1) <= 1,
-                model.V("Dyspnoea", 0) + model.V("Xray", 0) <= 1,
-            ]
-
-        return constraints
-
-    def factor_oracle() -> Any:
-        @oracle_constraint_fn(nodes=["Dyspnoea", "Xray"])
-        def constraints(states: Any) -> bool:
-            return states["Dyspnoea"] != states["Xray"]
-
-        return constraints
-
     def toulbar2() -> Any:
         @toulbar2_constraint_fn()
         def constraints(M: Any) -> None:
@@ -126,9 +105,10 @@ def cancer_dyspnoea_xray_differ_bn(family: str = "pyomo") -> ConstrainedGraphica
         family,
         {
             "pyomo": pyomo,
-            "smoek": smoek,
-            "factor_oracle": factor_oracle,
             "toulbar2": toulbar2,
+            **library_families(
+                all_different(nodes=["Dyspnoea", "Xray"], states=[0, 1])
+            ),
         },
     )
     return ConstrainedGraphicalModel(cancer_bn(), constraints=constraints)
@@ -347,13 +327,6 @@ def wide_last_two_not_both_one_bn(family: str = "pyomo") -> ConstrainedGraphical
 
         return constraints
 
-    def smoek() -> Any:
-        @smoek_constraint_fn()
-        def constraints(model: Any) -> Any:
-            return model.V(("A", 8), 1) + model.V(("A", 9), 1) <= 1
-
-        return constraints
-
     def toulbar2() -> Any:
         @toulbar2_constraint_fn()
         def constraints(M: Any) -> None:
@@ -363,21 +336,15 @@ def wide_last_two_not_both_one_bn(family: str = "pyomo") -> ConstrainedGraphical
 
         return constraints
 
-    def factor_oracle() -> Any:
-        @oracle_constraint_fn(nodes=[("A", 8), ("A", 9)])
-        def constraints(states: Any) -> bool:
-            return states["A", 8] + states["A", 9] <= 1
-
-        return constraints
-
     constraints = constraints_for(
         "wide_last_two_not_both_one_bn",
         family,
         {
             "pyomo": pyomo,
-            "smoek": smoek,
             "toulbar2": toulbar2,
-            "factor_oracle": factor_oracle,
+            **library_families(
+                count_nodes_in_state({("A", 8): 1, ("A", 9): 1}, at_most=1)
+            ),
         },
     )
     return ConstrainedGraphicalModel(wide_bn(), constraints=constraints)
@@ -405,20 +372,6 @@ def wide_no_adjacent_ones_bn(family: str = "pyomo") -> ConstrainedGraphicalModel
 
         return constraints
 
-    def smoek() -> Any:
-        @smoek_constraint_fn()
-        def constraints(M: Any) -> None:
-            seq = smk.sequence(start=1, stop=WIDE_N - 1)
-            i = smk.index()
-            c = (
-                smk.constraint()
-                .expr(M.V(("A", i - 1), 1) + M.V(("A", i), 1) <= 1)
-                .forall(i in seq)
-            )
-            M.add_components(I=seq, i=i, c=c)
-
-        return constraints
-
     def toulbar2() -> Any:
         @toulbar2_constraint_fn()
         def constraints(M: Any) -> None:
@@ -431,24 +384,18 @@ def wide_no_adjacent_ones_bn(family: str = "pyomo") -> ConstrainedGraphicalModel
 
         return constraints
 
-    def factor_oracle() -> Any:
-        @oracle_constraint_fn(nodes=[("A", t) for t in range(WIDE_N)])
-        def constraints(states: Any) -> bool:
-            for i in range(1, WIDE_N):
-                if states["A", i - 1] + states["A", i] > 1:
-                    return False
-            return True
-
-        return constraints
-
     constraints = constraints_for(
         "wide_no_adjacent_ones_bn",
         family,
         {
             "pyomo": pyomo,
-            "smoek": smoek,
             "toulbar2": toulbar2,
-            "factor_oracle": factor_oracle,
+            **library_families(
+                forbid_transition(
+                    from_state=1, to_state=1, node="A", time_steps=range(WIDE_N)
+                ),
+                ["smoek", "factor_oracle"],
+            ),
         },
     )
     return ConstrainedGraphicalModel(wide_bn(), constraints=constraints)

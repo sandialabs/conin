@@ -6,23 +6,16 @@ constraint family the constraints are written in; an unknown family raises
 :class:`~conin.exceptions.InvalidInputError`.
 """
 
-from collections.abc import Iterator
 from typing import Any
 
 import pyomo.environ as pe
 
 from conin.constrained_models import ConstrainedGraphicalModel
-from conin.constraints import (
-    FactorOracleConstraint,
-    OracleConstraint,
-    RecursiveConstraint,
-    pyomo_constraint_fn,
-    smoek_constraint_fn,
-    toulbar2_constraint_fn,
-)
+from conin.constraints import pyomo_constraint_fn, toulbar2_constraint_fn
+from conin.constraints.library import state_count
 from conin.graphical_models import HiddenMarkovModel
 
-from ._families import constraints_for
+from ._families import constraints_for, library_families
 
 
 def deterministic_hmm() -> HiddenMarkovModel:
@@ -167,46 +160,11 @@ def ranked_three_state_hmm() -> HiddenMarkovModel:
 def sticky_h0_count_hmm(family: str = "oracle") -> ConstrainedGraphicalModel:
     """``sticky_hmm`` where the number of h0 states is between 10 and 12.
 
-    ``family`` is the constraint family: ``"oracle"``, ``"factor_oracle"``,
-    ``"pyomo"``, ``"smoek"``, ``"toulbar2"`` or ``"recursive"`` (a
-    :class:`~conin.constraints.RecursiveConstraint` counting the h0 states).
+    ``family`` is the constraint family: ``"pyomo"``, ``"smoek"``,
+    ``"toulbar2"``, ``"factor_oracle"``, ``"oracle"``, ``"recursive"`` or
+    ``"mvr"``; the pyomo and toulbar2 constraints are written out, the others
+    are :func:`conin.constraints.library.state_count` in that family.
     """
-
-    def oracle() -> Any:
-        num_zeros_greater_than_nine = OracleConstraint(
-            func=lambda states: sum(1 for v in states.values() if v == "h0") > 9,
-            partial_func=lambda T, states: T
-            - len(states)
-            + sum(1 for v in states.values() if v == "h0")
-            >= 10,
-        )
-        num_zeros_less_than_thirteen = OracleConstraint(
-            func=lambda states: sum(1 for v in states.values() if v == "h0") < 13,
-            partial_func=lambda T, states: sum(1 for v in states.values() if v == "h0")
-            < 13,
-        )
-        constraints = [num_zeros_greater_than_nine, num_zeros_less_than_thirteen]
-
-        return constraints
-
-    def factor_oracle() -> Any:
-        def nodes(data: Any) -> Iterator[Any]:
-            for t in data.T:
-                yield ("H", t)
-
-        num_zeros_greater_than_nine = FactorOracleConstraint(
-            func=lambda states: sum(1 for v in states.values() if v == "h0") > 9,
-            nodes=nodes,
-            name="num_zeros_greater_than_nine",
-        )
-        num_zeros_less_than_thirteen = FactorOracleConstraint(
-            func=lambda states: sum(1 for v in states.values() if v == "h0") < 13,
-            nodes=nodes,
-            name="num_zeros_less_than_thirteen",
-        )
-        constraints = [num_zeros_greater_than_nine, num_zeros_less_than_thirteen]
-
-        return constraints
 
     def pyomo() -> Any:
         @pyomo_constraint_fn()
@@ -216,19 +174,6 @@ def sticky_h0_count_hmm(family: str = "oracle") -> ConstrainedGraphicalModel:
         @pyomo_constraint_fn()
         def num_zeros_less_than_thirteen(M: Any, D: Any) -> None:
             M.h0_upper = pe.Constraint(expr=sum(M.V("H", t, "h0") for t in D.T) <= 12)
-
-        constraints = [num_zeros_greater_than_nine, num_zeros_less_than_thirteen]
-
-        return constraints
-
-    def smoek() -> Any:
-        @smoek_constraint_fn()
-        def num_zeros_greater_than_nine(M: Any, D: Any) -> Any:
-            return sum(M.V("H", t, "h0") for t in D.T) >= 10
-
-        @smoek_constraint_fn()
-        def num_zeros_less_than_thirteen(M: Any, D: Any) -> Any:
-            return sum(M.V("H", t, "h0") for t in D.T) <= 12
 
         constraints = [num_zeros_greater_than_nine, num_zeros_less_than_thirteen]
 
@@ -247,27 +192,15 @@ def sticky_h0_count_hmm(family: str = "oracle") -> ConstrainedGraphicalModel:
 
         return constraints
 
-    def recursive() -> Any:
-        num_zeros = RecursiveConstraint(
-            initial=lambda h: 1 if h == "h0" else 0,
-            update=lambda n, h: n + 1 if h == "h0" else n,
-            feasible=lambda n: 10 <= n <= 12,
-            feasible_partial=lambda n, t, T: n + (T - t) >= 10 and n <= 12,
-            name="num_zeros",
-        )
-
-        return num_zeros
-
     constraints = constraints_for(
         "sticky_h0_count_hmm",
         family,
         {
-            "oracle": oracle,
-            "factor_oracle": factor_oracle,
             "pyomo": pyomo,
-            "smoek": smoek,
             "toulbar2": toulbar2,
-            "recursive": recursive,
+            **library_families(
+                state_count("h0", at_least=10, at_most=12, name="num_h0")
+            ),
         },
     )
     return ConstrainedGraphicalModel(sticky_hmm(), constraints=constraints)
@@ -276,7 +209,8 @@ def sticky_h0_count_hmm(family: str = "oracle") -> ConstrainedGraphicalModel:
 def ranked_h0_cap_hmm(family: str = "pyomo") -> ConstrainedGraphicalModel:
     """``ranked_hmm`` with at most 12 h0 states.
 
-    ``family`` is ``"pyomo"`` or ``"smoek"``. For observations of length T >
+    ``family`` is ``"pyomo"``, ``"smoek"``, ``"factor_oracle"``,
+    ``"oracle"``, ``"recursive"`` or ``"mvr"``. For observations of length T >
     12, the only solution with nonzero probability is h1 at every step;
     otherwise the best is h0 at every step and the second best h1.
     """
@@ -290,21 +224,12 @@ def ranked_h0_cap_hmm(family: str = "pyomo") -> ConstrainedGraphicalModel:
 
         return constraints
 
-    def smoek() -> Any:
-        @smoek_constraint_fn()
-        def num_zeros_less_than_thirteen(M: Any, D: Any) -> Any:
-            return sum(M.V("H", t, "h0") for t in D.T) <= 12
-
-        constraints = [num_zeros_less_than_thirteen]
-
-        return constraints
-
     constraints = constraints_for(
         "ranked_h0_cap_hmm",
         family,
         {
             "pyomo": pyomo,
-            "smoek": smoek,
+            **library_families(state_count("h0", at_most=12)),
         },
     )
     return ConstrainedGraphicalModel(ranked_hmm(), constraints=constraints)
@@ -313,7 +238,8 @@ def ranked_h0_cap_hmm(family: str = "pyomo") -> ConstrainedGraphicalModel:
 def ranked_three_state_h1_cap_hmm(family: str = "pyomo") -> ConstrainedGraphicalModel:
     """``ranked_three_state_hmm`` with at most 12 h1 states.
 
-    ``family`` is ``"pyomo"`` or ``"smoek"``. For observations of length T >
+    ``family`` is ``"pyomo"``, ``"smoek"``, ``"factor_oracle"``,
+    ``"oracle"``, ``"recursive"`` or ``"mvr"``. For observations of length T >
     12, the all-h1 solution is excluded and the others move up one place.
     """
 
@@ -326,21 +252,12 @@ def ranked_three_state_h1_cap_hmm(family: str = "pyomo") -> ConstrainedGraphical
 
         return constraints
 
-    def smoek() -> Any:
-        @smoek_constraint_fn()
-        def num_ones_less_than_thirteen(M: Any, D: Any) -> Any:
-            return sum(M.V("H", t, "h1") for t in D.T) <= 12
-
-        constraints = [num_ones_less_than_thirteen]
-
-        return constraints
-
     constraints = constraints_for(
         "ranked_three_state_h1_cap_hmm",
         family,
         {
             "pyomo": pyomo,
-            "smoek": smoek,
+            **library_families(state_count("h1", at_most=12)),
         },
     )
     return ConstrainedGraphicalModel(ranked_three_state_hmm(), constraints=constraints)

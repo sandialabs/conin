@@ -137,7 +137,7 @@ for a disjunction, and compares it with the other ways to state one.
 Specialized Modules
 -------------------
 
-Reusable oracle constraints live in ``conin.constraints.oracle.library``. The
+Ready-made constraints for every family are in :doc:`api_library_constraints`. The
 Toulbar2 helper module also includes utilities for translating supported linear
 smoek constraints to Toulbar2 expressions.
 

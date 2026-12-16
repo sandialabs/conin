@@ -22,6 +22,7 @@ from conin.examples.tests.builders import (
 )
 from conin.algorithms.inference.results import has_no_solution
 from conin.examples.tests.expected import EXPECTED
+from conin.tests.optional import needs_torch, torch_installed
 
 # Check for available MIP solver
 mip_solver = default_mip_solver
@@ -82,6 +83,7 @@ METHODS = {
     "factor_oracle": [("variable_elimination", {})],
     "oracle": [("a_star", {})],
     "recursive": [("a_star", {})],
+    "mvr": [("mvr_viterbi", {})],
 }
 HMM_METHODS = {
     None: [
@@ -101,6 +103,7 @@ _NEEDS = {
     "toulbar2": [skipif_toulbar2_not_available],
     "integer_program": [skipif_no_mip_solver],
     "use_cut_generation": [skipif_gurobi_not_available],
+    "mvr_viterbi": [needs_torch],
 }
 
 
@@ -303,6 +306,7 @@ METHOD = {
     "factor_oracle": "variable_elimination",
     "oracle": "a_star",
     "recursive": "a_star",
+    "mvr": "mvr_viterbi",
 }
 
 
@@ -323,6 +327,8 @@ def test_example_solution(builder, family):
         kwargs = dict(kwargs, solver=mip_solver)
     if method == "toulbar2" and not pytoulbar2_available:
         pytest.skip("pytoulbar2 not installed")
+    if method == "mvr_viterbi" and not torch_installed:
+        pytest.skip("torch not installed")
     results = map_query(model, method=method, **kwargs)
     if expected is None:
         assert results.solutions == () and has_no_solution(results)

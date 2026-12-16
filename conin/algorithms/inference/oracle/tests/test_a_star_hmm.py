@@ -8,10 +8,7 @@ import conin.examples.hidden_markov_model as tc
 from conin.algorithms.feasibility import is_feasible
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints import OracleConstraint
-from conin.constraints.oracle.library import (
-    occurs_at_least_once_in_time_frame_constraint,
-    occurs_only_in_time_frame_constraint,
-)
+from conin.constraints.library import occurs_in_window, occurs_only_in_window
 from conin.exceptions import InvalidInputError
 from conin.algorithms.inference.oracle import a_star
 from conin.algorithms.inference.oracle.a_star_hmm import a_star_
@@ -249,10 +246,10 @@ def test_sticky_h0_count_hmm_oracle_matches_brute_force(T, num_solutions):
 @pytest.mark.parametrize(
     "constraint",
     [
-        occurs_only_in_time_frame_constraint("h0", lower_t=2),
-        occurs_only_in_time_frame_constraint("h0", lower_t=1, upper_t=4),
-        occurs_at_least_once_in_time_frame_constraint("h1", lower_t=3),
-        occurs_at_least_once_in_time_frame_constraint("h0", lower_t=1, upper_t=3),
+        occurs_only_in_window("h0", start=2).to("oracle"),
+        occurs_only_in_window("h0", start=1, end=3).to("oracle"),
+        occurs_in_window("h1", start=3).to("oracle"),
+        occurs_in_window("h0", start=1, end=3).to("oracle"),
     ],
     ids=[
         "only_lower",
@@ -262,7 +259,7 @@ def test_sticky_h0_count_hmm_oracle_matches_brute_force(T, num_solutions):
     ],
 )
 def test_time_frame_constraints_match_brute_force(constraint):
-    # Regression: with upper_t=None, the partial functions of
+    # Regression: with no upper bound, the partial functions of
     # these two library constraints rejected completable prefixes (a prefix
     # ending in val, resp. a prefix without val yet), so the fixed pruning
     # would cut the optimum.
@@ -274,14 +271,19 @@ def test_time_frame_constraints_match_brute_force(constraint):
 
 
 def test_time_frame_partial_functions_accept_completable_prefixes():
-    only = occurs_only_in_time_frame_constraint("a", lower_t=2)
-    # "a" at the last index of a prefix of a longer sequence is allowed.
+    only = occurs_only_in_window("a", start=2).to("oracle")
+    # The window [2, T) has no upper bound, so "a" may be at any step >= 2.
     assert only.partial_func(4, {0: "b", 1: "b", 2: "a"})
     assert not only.partial_func(4, {0: "a"})
-    # ... but not at the last index of the full sequence.
-    assert not only.partial_func(4, {0: "b", 1: "b", 2: "b", 3: "a"})
+    assert only.partial_func(4, {0: "b", 1: "b", 2: "b", 3: "a"})
+    # ... but not after the window's upper bound.
+    assert (
+        not occurs_only_in_window("a", start=1, end=3)
+        .to("oracle")
+        .partial_func(4, {0: "b", 1: "b", 2: "b", 3: "a"})
+    )
 
-    at_least = occurs_at_least_once_in_time_frame_constraint("a", lower_t=1)
+    at_least = occurs_in_window("a", start=1).to("oracle")
     assert at_least.partial_func(3, {0: "b", 1: "b"})
     assert not at_least.partial_func(3, {0: "b", 1: "b", 2: "b"})
     assert at_least.partial_func(3, {0: "b", 1: "b", 2: "a"})

@@ -58,6 +58,25 @@ Highlights
   one builder that takes family= (conin.examples.families(builder) lists
   them). The "oracle" examples of MNs, BNs and DBNs are family
   "factor_oracle", as they always were.
+- New conin.constraints.library: ready-made constraints written once for
+  every constraint family that can state them, with names that say what
+  they constrain and keyword-only options. On a sequence: state_count(s,
+  at_least=, at_most=, exactly=), state_occurs, state_never_occurs,
+  state_at_time(s, time_step=), final_state_is, forbid_transition(
+  from_state=, to_state=), occurs_in_window and occurs_only_in_window(s,
+  start=, end=; end exclusive), never_occurs_after(s, after_first=),
+  occurs_before(s, before_first=), occurs_after(s, after_first=),
+  no_repeated_states, states_in_contiguous_blocks. On any nodes:
+  count_nodes_in_state, all_different(nodes=, states=), all_equal.
+  constraint.to(family) writes one in "oracle", "factor_oracle",
+  "recursive", "mvr" or "smoek" (which also serves the pyomo and toulbar2
+  methods). all_of, any_of, exactly_one_of, negate and implies(condition=,
+  consequence=) (or &, |, ^, ~) combine them in every family the parts
+  share; smoek takes and, and not when the negation is again a library
+  constraint. The examples' factor_oracle, oracle, recursive and smoek
+  constraints come from it, and the HMM examples gained an "mvr" family.
+  It replaces conin.constraints.oracle.library, which is removed (see the
+  table).
 - pgmax, pomegranate and pyagrum support is removed.
 - CONIN has type hints, and a py.typed marker, so type checkers and editors
   see its signatures; CI checks them with mypy. TimeExpression is an
@@ -108,8 +127,40 @@ Migration table (old -> new)
                                     -> smoek_constraint_fn, SmoekConstraint,
                                        family "smoek", conin.constraints.smoek,
                                        *_smoek* examples
-  conin.constraints.oracle (library: all_diff, citation, ...)
-                                    -> conin.constraints.oracle.library
+  conin.constraints.oracle (library: all_diff, citation, ...),
+  conin.constraints.oracle.library  -> conin.constraints.library; call
+                                       .to("oracle") for an OracleConstraint:
+    all_diff_constraint             -> no_repeated_states()
+    citation_constraint             -> states_in_contiguous_blocks()
+    has_minimum_number_of_occurrences_constraint(val=v, count=n)
+                                    -> state_count(v, at_least=n)
+    has_maximum_number_of_occurrences_constraint(val=v, count=n)
+                                    -> state_count(v, at_most=n)
+    has_exact_number_of_occurrences_constraint(val=v, count=n)
+                                    -> state_count(v, exactly=n)
+    appears_at_least_once_constraint(v), does_not_occur_constraint(v)
+                                    -> state_occurs(v), state_never_occurs(v)
+    fix_final_state_constraint(v)   -> final_state_is(v)
+    always_appears_before_constraint(a, b)
+                                    -> never_occurs_after(a, after_first=b)
+    always_appears_after_constraint(a, b)
+                                    -> never_occurs_after(b, after_first=a)
+    appears_at_least_once_before_constraint(a, b)
+                                    -> occurs_before(a, before_first=b)
+    appears_at_least_once_after_constraint(a, b)
+                                    -> occurs_after(a, after_first=b)
+    occurs_at_least_once_in_time_frame_constraint(v, lower_t=l, upper_t=u)
+                                    -> occurs_in_window(v, start=l, end=u)
+    occurs_only_in_time_frame_constraint(v, lower_t=l, upper_t=u)
+                                    -> occurs_only_in_window(v, start=l,
+                                       end=u - 1); the old one forbade v at
+                                       step u - 1 and, without upper_t, at
+                                       the last step; end is exclusive
+    and_constraints, or_constraints, xor_constraints, not_constraint
+                                    -> all_of, any_of, exactly_one_of,
+                                       negate (on library constraints; for
+                                       oracles of your own, write the
+                                       predicate)
   OracleConstraint(nodes=...)       -> conin.constraints.FactorOracleConstraint
   conin.examples.markov_network.random_markov_network(seed, N, M, k, ...)
                                     -> conin.graphical_models.random_mn(

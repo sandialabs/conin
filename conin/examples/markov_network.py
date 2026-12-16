@@ -11,15 +11,11 @@ is written in, and an unknown family raises
 from typing import Any
 
 from conin.constrained_models import ConstrainedGraphicalModel
-from conin.constraints import (
-    oracle_constraint_fn,
-    pyomo_constraint_fn,
-    smoek_constraint_fn,
-    toulbar2_constraint_fn,
-)
+from conin.constraints import pyomo_constraint_fn, toulbar2_constraint_fn
+from conin.constraints.library import all_different
 from conin.graphical_models import DiscreteFactor, DiscreteMarkovNetwork
 
-from ._families import constraints_for
+from ._families import constraints_for, library_families
 
 
 def two_nodes_mn() -> DiscreteMarkovNetwork:
@@ -128,16 +124,6 @@ def _all_different(family: str) -> Any:
 
         return all_different
 
-    def smoek() -> Any:
-        @smoek_constraint_fn()
-        def all_different(model: Any) -> Any:
-            return [
-                model.V("A", s) + model.V("B", s) + model.V("C", s) <= 1
-                for s in [0, 1, 2]
-            ]
-
-        return all_different
-
     def toulbar2() -> Any:
         @toulbar2_constraint_fn()
         def all_different(M: Any) -> None:
@@ -148,21 +134,13 @@ def _all_different(family: str) -> Any:
 
         return all_different
 
-    def factor_oracle() -> Any:
-        @oracle_constraint_fn(nodes=["A", "B", "C"])
-        def all_different(states: Any) -> bool:
-            return len(set(states.values())) == 3
-
-        return all_different
-
     return constraints_for(
         "abc_all_different_mn",
         family,
         {
             "pyomo": pyomo,
-            "smoek": smoek,
             "toulbar2": toulbar2,
-            "factor_oracle": factor_oracle,
+            **library_families(all_different(nodes=["A", "B", "C"], states=[0, 1, 2])),
         },
     )
 

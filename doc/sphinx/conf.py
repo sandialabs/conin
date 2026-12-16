@@ -93,6 +93,13 @@ def _available(name):
     return True
 
 toulbar2_available = _available("pytoulbar2")
+# torch is mocked when it is missing, so look for its distribution instead.
+import importlib.metadata
+try:
+    importlib.metadata.version("torch")
+    torch_available = True
+except importlib.metadata.PackageNotFoundError:
+    torch_available = False
 
 from conin.config import default_mip_solver
 mip_solver_available = default_mip_solver is not None

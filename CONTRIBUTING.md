@@ -178,6 +178,10 @@ entry in its ``LAYERS`` table.
   change.
 - No module shares its name with a function its package re-exports (the
   function would shadow the module).
+- ``__init__.py`` files hold only the package docstring, imports and
+  ``__all__``: functions and classes live in modules of the package, which
+  ``__init__.py`` re-exports. (The MVR packages' ``__getattr__``, which loads
+  the torch modules lazily, is the exception.)
 - File formats are read and written by CONIN itself (``conin/io``: UAI,
   BIF, CFN, JSON); don't add a third-party graphical-model library as a
   dependency.

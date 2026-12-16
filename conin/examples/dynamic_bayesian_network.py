@@ -7,18 +7,13 @@ raises :class:`~conin.exceptions.InvalidInputError`. The solutions in the
 docstrings are for the stated ``stop``.
 """
 
-from collections.abc import Iterator
 from typing import Any
 
 import pyomo.environ as pyo
 
 from conin.constrained_models import ConstrainedGraphicalModel
-from conin.constraints import (
-    oracle_constraint_fn,
-    pyomo_constraint_fn,
-    smoek_constraint_fn,
-    toulbar2_constraint_fn,
-)
+from conin.constraints import pyomo_constraint_fn, toulbar2_constraint_fn
+from conin.constraints.library import all_equal, all_of, state_count
 from conin.graphical_models import (
     DiscreteCPD,
     DynamicDiscreteBayesianNetwork,
@@ -26,7 +21,7 @@ from conin.graphical_models import (
 )
 
 
-from ._families import constraints_for
+from ._families import constraints_for, library_families
 
 
 def simple0_dbn() -> DynamicDiscreteBayesianNetwork:
@@ -93,28 +88,6 @@ def simple1_steady_dbn(family: str = "pyomo") -> ConstrainedGraphicalModel:
 
         return constraints
 
-    def smoek() -> Any:
-        @smoek_constraint_fn()
-        def constraints(model: Any) -> Any:
-            return [
-                model.V("A", 0, 0) == model.V("A", 1, 0),
-                model.V("B", 0, 0) == model.V("B", 1, 0),
-            ]
-
-        return constraints
-
-    def factor_oracle() -> Any:
-        def nodes(data: Any) -> Iterator[Any]:
-            for t in data.T:
-                yield ("A", t)
-                yield ("B", t)
-
-        @oracle_constraint_fn(nodes=nodes)
-        def constraints(states: Any) -> bool:
-            return states["A", 0] == states["A", 1] and states["B", 0] == states["B", 1]
-
-        return constraints
-
     def toulbar2() -> Any:
         @toulbar2_constraint_fn()
         def constraints(M: Any) -> None:
@@ -132,9 +105,13 @@ def simple1_steady_dbn(family: str = "pyomo") -> ConstrainedGraphicalModel:
         family,
         {
             "pyomo": pyomo,
-            "smoek": smoek,
-            "factor_oracle": factor_oracle,
             "toulbar2": toulbar2,
+            **library_families(
+                all_of(
+                    all_equal(nodes=[("A", 0), ("A", 1)], states=[0, 1]),
+                    all_equal(nodes=[("B", 0), ("B", 1)], states=[0, 1]),
+                )
+            ),
         },
     )
     return ConstrainedGraphicalModel(simple1_dbn(), constraints=constraints)
@@ -255,27 +232,6 @@ def weather_two_rainy_dbn(family: str = "pyomo") -> ConstrainedGraphicalModel:
 
         return constraints
 
-    def smoek() -> Any:
-        @smoek_constraint_fn()
-        def constraints(model: Any, data: Any) -> Any:
-            return sum(model.V("W", t, "Rainy") for t in data.T) == 2
-
-        return constraints
-
-    def factor_oracle() -> Any:
-        def nodes(data: Any) -> Iterator[Any]:
-            for t in data.T:
-                yield ("W", t)
-
-        @oracle_constraint_fn(nodes=nodes)
-        def constraints(states: Any, data: Any) -> bool:
-            num = sum(states["W", t] == "Rainy" for t in data.T)
-            if num == 2:
-                return True
-            return False
-
-        return constraints
-
     def toulbar2() -> Any:
         @toulbar2_constraint_fn()
         def constraints(M: Any, data: Any) -> None:
@@ -290,9 +246,10 @@ def weather_two_rainy_dbn(family: str = "pyomo") -> ConstrainedGraphicalModel:
         family,
         {
             "pyomo": pyomo,
-            "smoek": smoek,
-            "factor_oracle": factor_oracle,
             "toulbar2": toulbar2,
+            **library_families(
+                state_count("Rainy", exactly=2, node="W"), ["smoek", "factor_oracle"]
+            ),
         },
     )
     return ConstrainedGraphicalModel(weather_dbn(), constraints=constraints)

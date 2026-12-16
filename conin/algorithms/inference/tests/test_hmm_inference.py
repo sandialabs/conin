@@ -10,10 +10,7 @@ from conin import HiddenMarkovModel, map_query
 from conin.algorithms.inference.oracle import a_star
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.algorithms.inference.results import NO_SOLUTION
-from conin.constraints.oracle.library import (
-    has_maximum_number_of_occurrences_constraint,
-    has_minimum_number_of_occurrences_constraint,
-)
+from conin.constraints.library import state_count
 
 from conin.algorithms.inference.pyomo import ip_inference
 
@@ -57,8 +54,8 @@ def ub():
 
 @pytest.fixture
 def constraints(lb, ub):
-    num_zeros_lb = has_minimum_number_of_occurrences_constraint(val="h0", count=lb)
-    num_zeros_ub = has_maximum_number_of_occurrences_constraint(val="h0", count=ub)
+    num_zeros_lb = state_count("h0", at_least=lb).to("oracle")
+    num_zeros_ub = state_count("h0", at_most=ub).to("oracle")
     return [num_zeros_lb, num_zeros_ub]
 
 
