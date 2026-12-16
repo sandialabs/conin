@@ -445,7 +445,7 @@ def mvr_baum_welch(
         each iteration, so ``history[0]`` scores the model passed in.
         ``iterations``: the number of M steps applied.  The termination
         condition is ``"converged"`` (``history[-1]`` scores the returned
-        model exactly), ``"iteration_limit"`` (``tol <= 0``: the ``max_iter``
+        model exactly), ``"fixed_iterations"`` (``tol <= 0``: the ``max_iter``
         iterations asked for were run) or ``"max_iterations"`` (status
         ``"aborted"``: ``max_iter`` stopped EM before it reached ``tol``).
         After ``max_iter`` iterations one further update was applied, so the

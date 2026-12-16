@@ -79,7 +79,7 @@ def mcem(
         iteration's update), so ``history[-1]`` does not score ``model``.
         ``iterations``: the number of re-estimations.  The termination
         condition is ``"converged"`` (``history`` changed by less than
-        ``convergence_tolerance``), ``"iteration_limit"`` (a tolerance of
+        ``convergence_tolerance``), ``"fixed_iterations"`` (a tolerance of
         zero or less asked for ``max_iterations`` iterations) or
         ``"max_iterations"`` (status ``"aborted"``).  See
         :mod:`conin.algorithms.learning.results`.
@@ -168,7 +168,7 @@ def mcem(
             f"convergence_tolerance={convergence_tolerance}."
         )
     elif convergence_tolerance <= 0 or max_iterations == 0:
-        tc = TerminationCondition.iteration_limit
+        tc = TerminationCondition.fixed_iterations
         message = f"MCEM ran the max_iterations={max_iterations} iterations."
     else:
         tc = TerminationCondition.max_iterations

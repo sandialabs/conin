@@ -261,7 +261,7 @@ def test_gem_history():
     fitted = results.model
     history = list(results.history)
     assert history == []
-    assert results.termination_condition == "iteration_limit"
+    assert results.termination_condition == "fixed_iterations"
     assert results.iterations == 0
     assert (
         fitted.representation("matvec").emission_mat.tolist()

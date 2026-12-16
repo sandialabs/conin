@@ -72,10 +72,13 @@ class TerminationCondition(StrEnum):
     stalled = "stalled"
     """A learner could not improve its objective further (for example a
     failed line search); the last accepted model is returned."""
-    iteration_limit = "iteration_limit"
-    """A learner ran the fixed number of iterations asked for (``tol <= 0``)."""
+    fixed_iterations = "fixed_iterations"
+    """A learner ran exactly the iterations asked for: a tolerance of zero or
+    less (or no iterations) means "run ``max_iter`` iterations", not
+    "converge", so reaching them is success (unlike ``max_iterations``)."""
     max_iterations = "max_iterations"
-    """The algorithm stopped at its iteration limit before it converged."""
+    """An iteration limit stopped the algorithm before it reached its goal
+    (convergence, or the solutions asked for)."""
     max_time = "max_time"
     """The algorithm stopped at its time limit."""
     max_prefixes = "max_prefixes"
@@ -96,7 +99,7 @@ STATUS_OF: dict[TerminationCondition, SolverStatus] = {
     _TC.insufficient_solutions: SolverStatus.warning,
     _TC.converged: SolverStatus.ok,
     _TC.stalled: SolverStatus.warning,
-    _TC.iteration_limit: SolverStatus.ok,
+    _TC.fixed_iterations: SolverStatus.ok,
     _TC.max_iterations: SolverStatus.aborted,
     _TC.max_time: SolverStatus.aborted,
     _TC.max_prefixes: SolverStatus.aborted,
@@ -116,7 +119,7 @@ DEFAULT_MESSAGES: dict[TerminationCondition, str] = {
     _TC.insufficient_solutions: "Fewer solutions were found than asked for.",
     _TC.converged: "The objective changed by less than the tolerance.",
     _TC.stalled: "The objective could not be improved further.",
-    _TC.iteration_limit: "The iterations asked for were run.",
+    _TC.fixed_iterations: "The fixed number of iterations asked for was run.",
     _TC.max_iterations: "The algorithm stopped at its iteration limit.",
     _TC.max_time: "The algorithm stopped at its time limit.",
     _TC.max_prefixes: "The search stopped at max_prefixes.",

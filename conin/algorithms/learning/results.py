@@ -11,11 +11,13 @@ one of :data:`LEARNING_TERMINATION_CONDITIONS`:
 
 ``"converged"`` (status ``"ok"``)
     The objective changed by less than the tolerance.
-``"iteration_limit"`` (``"ok"``)
+``"fixed_iterations"`` (``"ok"``)
     A tolerance of zero or less (or ``max_iter=0``) asked for exactly
-    ``max_iter`` iterations, and they were run.
+    ``max_iter`` iterations, and they were run.  Nothing was meant to
+    converge, so this is success.
 ``"max_iterations"`` (``"aborted"``)
-    The iteration limit stopped the learner before it converged.
+    A tolerance was given, and the iteration limit stopped the learner
+    before it was reached.
 ``"stalled"`` (``"warning"``)
     The learner could not improve its objective further (the generalized
     EM's line search failed); ``model`` is the last accepted one.
@@ -32,7 +34,7 @@ __all__ = ["LEARNING_TERMINATION_CONDITIONS", "LearningResults", "em_termination
 _TC = TerminationCondition
 
 LEARNING_TERMINATION_CONDITIONS: frozenset[TerminationCondition] = frozenset(
-    {_TC.converged, _TC.iteration_limit, _TC.max_iterations, _TC.stalled}
+    {_TC.converged, _TC.fixed_iterations, _TC.max_iterations, _TC.stalled}
 )
 """The termination conditions a learner may report."""
 
@@ -92,7 +94,7 @@ def em_termination(
             f"{len(history) - 1} iterations."
         )
     if tol <= 0 or max_iter == 0:
-        return _TC.iteration_limit, f"{name} ran the max_iter={max_iter} iterations."
+        return _TC.fixed_iterations, f"{name} ran the max_iter={max_iter} iterations."
     change = (
         f"; the last change was {abs(history[-1] - history[-2]):.3e}"
         if len(history) > 1

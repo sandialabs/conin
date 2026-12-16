@@ -538,7 +538,7 @@ Inference
   them.
 - mvr_baum_welch, mvr_generalized_em and mcem return LearningResults
   (conin.algorithms.learning.results: model, history, iterations and a
-  termination condition "converged", "iteration_limit" for tol <= 0,
+  termination condition "converged", "fixed_iterations" for tol <= 0,
   "max_iterations" or "stalled") instead of (hmm, history), or for mcem the
   last average log-probability (the fitted HMM was discarded). The
   "stopped at max_iter without reaching tol" UserWarning and the

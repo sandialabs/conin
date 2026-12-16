@@ -134,7 +134,7 @@ def mvr_generalized_em(
     stops the learner with termination condition ``"stalled"`` (status
     ``"warning"``) and returns the last accepted parameters, which
     ``history[-1]`` then scores.  ``max_iter=0`` returns the model unchanged
-    (``"iteration_limit"``, empty ``history``).
+    (``"fixed_iterations"``, empty ``history``).
     Invalid budgets or tolerances raise ``InvalidInputError``.
     """
     start_time = time.perf_counter()

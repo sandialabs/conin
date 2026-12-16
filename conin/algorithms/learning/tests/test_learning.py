@@ -445,7 +445,7 @@ def test_mcem_runs_max_iterations_without_convergence(monkeypatch):
     results = learning.mcem(**_mcem_args(max_iterations=4, convergence_tolerance=-1))
     assert len(record.trained) == 4
     # A negative tolerance asks for every iteration.
-    assert results.termination_condition == "iteration_limit"
+    assert results.termination_condition == "fixed_iterations"
     assert results.status == "ok" and results.iterations == 4
 
 
@@ -551,7 +551,7 @@ def test_mcem_without_iterations_returns_the_starting_model():
     results = learning.mcem(**_mcem_args(app=hmm, max_iterations=0))
     assert results.model is hmm
     assert results.history == () and results.iterations == 0
-    assert results.termination_condition == "iteration_limit"
+    assert results.termination_condition == "fixed_iterations"
 
 
 def test_learning_results_reject_a_map_condition():
