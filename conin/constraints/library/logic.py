@@ -65,14 +65,19 @@ class Logic(LibraryConstraint):
             return self.parts[0]
         if self.op == "or" or (self.op == "and" and len(self.parts) == 1):
             negs = [p.negation() for p in self.parts]
-            if all(n is not None for n in negs):
-                return negs[0] if len(negs) == 1 else Logic("and", negs)
+            found = [n for n in negs if n is not None]
+            if len(found) == len(negs):
+                return found[0] if len(found) == 1 else Logic("and", found)
         return None
 
     def holds(self, xs: Any, T: int | None = None) -> bool:
-        """Whether the state sequence ``xs`` satisfies this combination."""
+        """Whether the state sequence ``xs`` satisfies this combination.
+
+        For combinations of sequence constraints (or of combinations of them).
+        """
         xs = list(xs)
-        return self._reduce(p.holds(xs) for p in self.parts)
+        parts: list[Any] = self.parts
+        return self._reduce(p.holds(xs) for p in parts)
 
     def _reduce(self, values: Iterable[bool]) -> bool:
         return bool(_REDUCERS[self.op](list(values)))
@@ -161,7 +166,9 @@ class Logic(LibraryConstraint):
 
     def _to_smoek(self) -> Constraint:
         if self.op == "not":
-            return self.parts[0].negation().to("smoek")
+            negation = self.parts[0].negation()
+            assert negation is not None  # "smoek" is in families only then
+            return negation.to("smoek")
         parts = self._parts_in("smoek")
 
         def func(M: Any, data: Any) -> list[Any]:

@@ -64,7 +64,7 @@ class Count(SequenceConstraint):
             name or f"count({node}={state!r},{bounds_name(lb, ub)})", node, times
         )
         self.state, self.lb, self.ub = state, lb, ub
-        self.cap = ub + 1 if ub is not None else lb
+        self.cap: int = ub + 1 if ub is not None else (lb or 0)
 
     start = 0
 
@@ -115,7 +115,7 @@ class CountNodes(Count):
     For any model: ``targets`` maps node names to states.
     """
 
-    families = ("factor_oracle", "smoek")
+    families: tuple[str, ...] = ("factor_oracle", "smoek")
 
     def __init__(
         self,

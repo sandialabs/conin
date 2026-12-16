@@ -26,7 +26,13 @@ class SequenceConstraint(LibraryConstraint):
     ``T`` (``homogeneous = True``) also have an MVR form.
     """
 
-    families = ("oracle", "factor_oracle", "recursive", "mvr", "smoek")
+    families: tuple[str, ...] = (
+        "oracle",
+        "factor_oracle",
+        "recursive",
+        "mvr",
+        "smoek",
+    )
     homogeneous = True
 
     def __init__(

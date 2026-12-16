@@ -38,7 +38,12 @@ class StateAt(SequenceConstraint):
         self.state, self.t = state, t
         self.homogeneous = t == -1
         if t != -1:
-            self.families = ("oracle", "factor_oracle", "recursive", "smoek")
+            self.families: tuple[str, ...] = (
+                "oracle",
+                "factor_oracle",
+                "recursive",
+                "smoek",
+            )
 
     start = (True, False)
 
@@ -109,7 +114,7 @@ class InWindow(SequenceConstraint):
     first one (0).  Depends on the time step, so it has no MVR form.
     """
 
-    families = ("oracle", "factor_oracle", "recursive", "smoek")
+    families: tuple[str, ...] = ("oracle", "factor_oracle", "recursive", "smoek")
     homogeneous = False
 
     def __init__(
@@ -279,7 +284,12 @@ class Distinct(SequenceConstraint):
         super().__init__(name or f"distinct({node})", node, times)
         self.states = None if states is None else list(states)
         if self.states is None:
-            self.families = ("oracle", "factor_oracle", "recursive", "mvr")
+            self.families: tuple[str, ...] = (
+                "oracle",
+                "factor_oracle",
+                "recursive",
+                "mvr",
+            )
 
     start: Any = frozenset()
 
@@ -293,11 +303,11 @@ class Distinct(SequenceConstraint):
         return s is not None
 
     def _to_smoek(self) -> Constraint:
+        states = self.states or []
+
         def func(M: Any, data: Any) -> list[Any]:
             T = self.steps(data)
-            return [
-                balanced_sum(M.V(self.node, t, s) for t in T) <= 1 for s in self.states
-            ]
+            return [balanced_sum(M.V(self.node, t, s) for t in T) <= 1 for s in states]
 
         return _smoek(self.name, func)
 
@@ -311,7 +321,7 @@ class Contiguous(SequenceConstraint):
     form.
     """
 
-    families = ("oracle", "factor_oracle", "recursive", "mvr")
+    families: tuple[str, ...] = ("oracle", "factor_oracle", "recursive", "mvr")
 
     def __init__(
         self, *, node: Any = "H", times: Any = None, name: str | None = None

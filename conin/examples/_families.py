@@ -60,8 +60,10 @@ def library_families(
     ``families`` restricts them, e.g. to the families a Bayesian network takes
     (a constraint on ``times=`` steps also has the HMM-only families).
     """
+
+    def builder(family: str) -> Callable[[], Any]:
+        return lambda: constraint.to(family)
+
     return {
-        f: (lambda f=f: constraint.to(f))
-        for f in constraint.families
-        if families is None or f in families
+        f: builder(f) for f in constraint.families if families is None or f in families
     }

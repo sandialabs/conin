@@ -15,7 +15,7 @@ from .counts import balanced_sum
 class _NodesConstraint(LibraryConstraint):
     """A constraint on the states of ``nodes`` (any model)."""
 
-    families = ("factor_oracle", "smoek")
+    families: tuple[str, ...] = ("factor_oracle", "smoek")
 
     def __init__(self, nodes: Iterable[Any], states: Iterable[Any], name: str) -> None:
         super().__init__(name)
