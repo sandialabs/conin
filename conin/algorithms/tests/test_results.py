@@ -47,9 +47,9 @@ def test_a_subclass_limits_its_conditions():
     ):
         Fit(termination_condition="optimal", value=1.0)
     fit = Fit(termination_condition="converged", value=1.0)
-    assert fit.replace(value=2.0).value == 2.0
+    assert dataclasses.replace(fit, value=2.0).value == 2.0
     with pytest.raises(ValueError, match="cannot have"):
-        fit.replace(termination_condition="infeasible")
+        dataclasses.replace(fit, termination_condition="infeasible")
     assert fit.to_dict() == dict(
         status="ok",
         termination_condition="converged",

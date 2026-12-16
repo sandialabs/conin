@@ -30,9 +30,8 @@ from typing import Any
 import numpy as np
 
 from conin.algorithms.inference.results import (
-    map_results,
-    MapQueryResults,
-    MapSolution,
+    RawMapResults,
+    RawSolution,
     TerminationCondition,
 )
 from conin.representations.matvec import MatVecHMMRepresentation
@@ -101,7 +100,7 @@ def hmm_a_star(
     max_time: float | None = None,
     max_prefixes: int | None = None,
     debug: bool = False,
-) -> MapQueryResults:
+) -> RawMapResults:
     """A* search for the ``num_solutions`` most likely feasible hidden sequences.
 
     Parameters
@@ -129,8 +128,8 @@ def hmm_a_star(
 
     Returns
     -------
-    MapQueryResults
-        :func:`conin.algorithms.inference.results.map_results` with ``states`` as tuples
+    RawMapResults
+        The unfinished result, with ``states`` as tuples
         of internal indices and ``log_potential`` the search score
         (``log P(hidden, observed)``, a ``numpy.float64``).
     """
@@ -191,7 +190,7 @@ def hmm_a_star(
     n_infeasible = 0
     termination_condition = TerminationCondition.unknown
     limit = ""
-    output: list[MapSolution] = []
+    output: list[RawSolution] = []
     while open_set:
         item = heapq.heappop(open_set)
         seq = item.seq
@@ -209,7 +208,7 @@ def hmm_a_star(
 
         if t == time_steps:
             if feasible is None or feasible(state, seq):
-                soln = MapSolution(states=seq, log_potential=np.float64(-item.priority))
+                soln = RawSolution(states=seq, log_potential=np.float64(-item.priority))
                 output.append(soln)
                 if len(output) == num_solutions:
                     termination_condition = TerminationCondition.optimal
@@ -291,8 +290,8 @@ def hmm_a_star(
             f"the search stopped at {limit}; more (or better) solutions may exist."
         )
 
-    return map_results(
-        output,
+    return RawMapResults(
+        solutions=output,
         solvetime=time.time() - start_time,
         termination_condition=termination_condition,
         termination_message=message,

@@ -48,7 +48,7 @@ def test_one_representation_serves_several_queries():
     first = viterbi_(observed=observed, hmm=repn)
     second = viterbi_(observed=observed[:4], hmm=repn)
     again = viterbi_(observed=observed, hmm=repn)
-    assert first.solutions == again.solutions and len(second.solution.states) == 4
+    assert first.solutions == again.solutions and len(second.solutions[0].states) == 4
     for name in ARRAYS:
         assert np.array_equal(getattr(repn, name), before[name])
 

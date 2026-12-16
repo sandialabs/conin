@@ -524,8 +524,12 @@ Inference
   queries return MapQueryResults (solutions is a tuple of MapSolution;
   num_requested) instead of a Munch, and check when
   they are made that their solutions agree with the termination condition.
-  status is derived from the condition and cannot be set. Derive changed
-  results with .replace(...) and use results.to_dict() where
+  status is derived from the condition and cannot be set. Each method
+  makes its results once, when it is done (internally a RawMapResults that
+  conin.algorithms.inference.results.finish turns into the MapQueryResults,
+  scoring the solutions and dropping those of probability zero in one
+  place); results have no replace method (dataclasses.replace makes a
+  checked copy). Use results.to_dict() where
   results.toDict() was used; results take no attributes of your own (keep
   them next to the results, e.g. {**results.to_dict(), "total_time": t}). What only one
   method reports lives in a subclass next to that method: the integer
@@ -533,10 +537,8 @@ Inference
   CutStats, from conin.algorithms.inference.pyomo), the network-flow
   integer program's solutions are NetworkFlowSolution (variables) and the
   MVR Viterbi's MvrViterbiSolution (augmented). map_solution is
-  replaced by MapSolution(states=...); the scoring helpers
-  (score_solutions, score_hmm_solutions, key_solutions_by_time,
-  hidden_states_from_unrolled) return new results instead of changing
-  them.
+  replaced by MapSolution(states=...), and map_results and
+  no_solution_results by MapQueryResults.of(...).
 - mvr_baum_welch, mvr_generalized_em and mcem return LearningResults
   (conin.algorithms.learning.results: model, history, iterations and a
   termination condition "converged", "fixed_iterations" for tol <= 0,

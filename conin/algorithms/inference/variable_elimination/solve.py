@@ -9,12 +9,11 @@ import munch
 from pyomo.common.timing import TicTocTimer
 
 from conin.algorithms.inference.results import (
-    replace_states,
-    map_results,
     MapQueryResults,
-    MapSolution,
-    no_solution_results,
+    RawMapResults,
+    RawSolution,
     TerminationCondition,
+    finish,
 )
 from conin.algorithms.util.variable_elimination import max_product
 from conin.io import save_model
@@ -63,6 +62,16 @@ def solve_variable_elimination_map_query_model(
         For an unknown variable or state, or a variable that is also
         evidence.
     """
+    return finish(_max_product(model, variables=variables, evidence=evidence))
+
+
+def _max_product(
+    model: DiscreteMarkovNetwork,
+    *,
+    variables: Collection[Any] | None,
+    evidence: Mapping[Any, Any] | None,
+) -> RawMapResults:
+    """:func:`solve_variable_elimination_map_query_model`, unfinished."""
     solver_timer = TicTocTimer()
     solver_timer.tic(None)
     value, states = max_product(
@@ -70,13 +79,13 @@ def solve_variable_elimination_map_query_model(
     )
     solvetime = solver_timer.toc(None)
     if value == -math.inf:
-        return no_solution_results(
+        return RawMapResults.none(
             solvetime,
             TerminationCondition.infeasible_or_zero_probability,
             "Every assignment consistent with the evidence has probability zero "
             "(a zero of a factor, or a constraint factor that excludes it).",
         )
-    return map_results([MapSolution(states=states)], solvetime=solvetime)
+    return RawMapResults(solutions=[RawSolution(states=states)], solvetime=solvetime)
 
 
 def _with_timing(timing: bool, func: Callable[[], R]) -> R:
@@ -95,7 +104,7 @@ def _with_timing(timing: bool, func: Callable[[], R]) -> R:
 
 def _solve_variable_elimination(
     repn: VariableEliminationRepresentation, q: munch.Munch
-) -> MapQueryResults:
+) -> RawMapResults:
     """Solve a MAP query on a ``"variable_elimination"`` representation of an MN, BN or DBN.
 
     ``q`` is the query of :func:`~conin.algorithms.inference.map_query` (``variables``,
@@ -111,14 +120,12 @@ def _solve_variable_elimination(
     solution_with_evidence = options.pop("solution_with_evidence", False)
     reject_unexpected_options(options, "map_query(method='variable_elimination')")
 
-    def _execute() -> MapQueryResults:
+    def _execute() -> RawMapResults:
         if write_uai_file:
             save_model(repn.ve_model, write_uai_file)
-        results = solve_variable_elimination_map_query_model(
-            repn.ve_model, variables=q.variables, evidence=q.evidence
-        )
+        raw = _max_product(repn.ve_model, variables=q.variables, evidence=q.evidence)
         if solution_with_evidence and q.evidence:
-            results = replace_states(results, lambda s: {**s.states, **q.evidence})
-        return results
+            raw.map_states(lambda s: {**s.states, **q.evidence})
+        return raw
 
     return _with_timing(q.timing, _execute)

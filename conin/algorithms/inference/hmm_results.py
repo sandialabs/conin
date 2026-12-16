@@ -9,32 +9,32 @@ from typing import Any
 
 import munch
 
-from conin.algorithms.inference.results import MapQueryResults, replace_states
+from conin.algorithms.inference.results import RawMapResults
 from conin.representations.unrolled import unrolled_evidence
 
 
-def key_solutions_by_time(results: MapQueryResults) -> MapQueryResults:
-    """The results with the ``states`` of every solution a dict keyed by time step."""
-    return replace_states(results, lambda s: dict(enumerate(s.states)))
+def key_solutions_by_time(raw: RawMapResults) -> RawMapResults:
+    """Make the ``states`` of every solution a dict keyed by time step."""
+    return raw.map_states(lambda s: dict(enumerate(s.states)))
 
 
 def hidden_states_from_unrolled(
-    results: MapQueryResults, *, start: int, stop: int, keyed_by_time: bool
-) -> MapQueryResults:
-    """The results with the ``states`` of every solution to the hidden states ``("H", t)`` of the unrolled DBN.
+    raw: RawMapResults, *, start: int, stop: int, keyed_by_time: bool
+) -> RawMapResults:
+    """Make the ``states`` of every solution the hidden states ``("H", t)`` of the unrolled DBN.
 
     The states at the times ``start..stop`` become a list, or a dict keyed by
     time step if ``keyed_by_time``.
     """
     times = range(start, stop + 1)
     if keyed_by_time:
-        return replace_states(results, lambda s: {t: s.states["H", t] for t in times})
-    return replace_states(results, lambda s: [s.states["H", t] for t in times])
+        return raw.map_states(lambda s: {t: s.states["H", t] for t in times})
+    return raw.map_states(lambda s: [s.states["H", t] for t in times])
 
 
 def solve_unrolled_hmm(
-    solve: Callable[[Any, munch.Munch], MapQueryResults], repn: Any, q: munch.Munch
-) -> MapQueryResults:
+    solve: Callable[[Any, munch.Munch], RawMapResults], repn: Any, q: munch.Munch
+) -> RawMapResults:
     """Solve an HMM query as a query on its unrolled DBN.
 
     ``repn`` is the representation of an HMM unrolled over
@@ -46,7 +46,7 @@ def solve_unrolled_hmm(
     """
     start, stop = repn.start, repn.stop
     dbn_query = munch.Munch(q, evidence=unrolled_evidence(q.observed, start, stop))
-    results = solve(repn, dbn_query)
+    raw = solve(repn, dbn_query)
     return hidden_states_from_unrolled(
-        results, start=start, stop=stop, keyed_by_time=isinstance(q.evidence, dict)
+        raw, start=start, stop=stop, keyed_by_time=isinstance(q.evidence, dict)
     )

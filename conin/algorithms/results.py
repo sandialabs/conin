@@ -21,8 +21,8 @@ share
 ``solvetime``
     The time spent in the solver or the search, in seconds.
 
-The results are frozen dataclasses: derive changed ones with their
-``replace`` method.  To report more, subclass them (as the integer program
+The results are frozen dataclasses, made once, when the algorithm is done
+(:func:`dataclasses.replace` makes a changed copy, checked again).  To report more, subclass them (as the integer program
 does); to record values of your own, keep them next to the results, for
 example ``{**results.to_dict(), "total_time": t}``.  The lists and dicts of a MAP solution are read-only
 copies too (``conin.util.frozen``), and a learned model is immutable like
@@ -33,7 +33,7 @@ equal to their strings (``results.status == "ok"``).
 import dataclasses
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any, ClassVar, Self
+from typing import Any, ClassVar
 
 
 class SolverStatus(StrEnum):
@@ -167,16 +167,6 @@ class AlgorithmResults:
     def status(self) -> SolverStatus:
         """:data:`STATUS_OF` the termination condition."""
         return STATUS_OF[self.termination_condition]
-
-    def replace(self, **changes: Any) -> Self:
-        """A copy with ``changes`` (:func:`dataclasses.replace`), checked again.
-
-        Changing the termination condition without a ``termination_message``
-        resets the message to the new condition's default.
-        """
-        if "termination_condition" in changes and "termination_message" not in changes:
-            changes["termination_message"] = ""
-        return dataclasses.replace(self, **changes)
 
     def to_dict(self) -> dict[str, Any]:
         """The fields and ``status`` as a plain ``dict`` (for JSON, say).

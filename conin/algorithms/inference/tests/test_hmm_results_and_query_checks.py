@@ -4,7 +4,7 @@ from conin.algorithms.inference.hmm_results import (
     hidden_states_from_unrolled,
     key_solutions_by_time,
 )
-from conin.algorithms.inference.results import MapSolution, map_results
+from conin.algorithms.inference.results import RawMapResults, RawSolution
 from conin.algorithms.inference.query import _observed_time_range
 from conin.algorithms.inference.query_checks import reject_partial_query
 from conin.exceptions import InvalidInputError
@@ -12,13 +12,11 @@ from conin.representations.unrolled import unrolled_evidence
 
 
 def test_key_solutions_by_time():
-    solns = [MapSolution(states=["a", "b"]), MapSolution(states=["b", "b"])]
-    original = map_results(solns, solvetime=0.0)
-    results = key_solutions_by_time(original)
-    assert original.solution.states == ["a", "b"]  # a copy, not changed in place
-    assert results.solution.states == {0: "a", 1: "b"}
-    assert not hasattr(results.solution, "hidden")
-    assert results.solutions[1].states == {0: "b", 1: "b"}
+    solns = [RawSolution(states=["a", "b"]), RawSolution(states=["b", "b"])]
+    raw = RawMapResults(solutions=solns)
+    assert key_solutions_by_time(raw) is raw  # changed in place
+    assert raw.solutions[0].states == {0: "a", 1: "b"}
+    assert raw.solutions[1].states == {0: "b", 1: "b"}
 
 
 @pytest.mark.parametrize(
@@ -28,15 +26,14 @@ def test_hidden_states_from_unrolled(keyed_by_time, expected):
     # Every solution is converted (the or_topas solutions used to keep the
     # unrolled keys: only results.solution was converted).
     states = {("H", 0): "a", ("H", 1): "b", ("H", 2): "c", ("E", 1): "x"}
-    solns = [MapSolution(states=dict(states)), MapSolution(states=dict(states))]
-    results = hidden_states_from_unrolled(
-        map_results(solns, solvetime=0.0),
+    solns = [RawSolution(states=dict(states)), RawSolution(states=dict(states))]
+    raw = hidden_states_from_unrolled(
+        RawMapResults(solutions=solns),
         start=1,
         stop=2,
         keyed_by_time=keyed_by_time,
     )
-    assert results.solution.states == expected
-    assert results.solutions[1].states == expected
+    assert [s.states for s in raw.solutions] == [expected, expected]
 
 
 @pytest.mark.parametrize("variables", [None, [], ["A", "B"], ("B", "A")])

@@ -6,9 +6,10 @@ from conin.graphical_models import HiddenMarkovModel
 from conin.graphical_models.assignments import TimeSequence, as_sequence
 from conin.algorithms.inference.hmm_a_star import hmm_a_star
 from conin.algorithms.inference.results import (
-    replace_states,
     MapQueryResults,
-    score_hmm_solutions,
+    RawMapResults,
+    finish,
+    hmm_scorer,
 )
 from conin.representations.matvec import MatVecHMMRepresentation
 from conin.representations.recursive import RecursiveHMMRepresentation
@@ -62,15 +63,18 @@ def recursive_a_star(
         See :mod:`conin.algorithms.inference.results`.
     """
     cmodel = ConstrainedGraphicalModel.ensure(hmm, HiddenMarkovModel)
-    return _recursive_a_star(
-        cmodel.representation("recursive"),
-        observed=as_sequence(observed, "observed sequence"),
+    constraint = cmodel.representation("recursive")
+    observed = as_sequence(observed, "observed sequence")
+    raw = _recursive_a_star(
+        constraint,
+        observed=observed,
         num_solutions=num_solutions,
         debug=debug,
         max_iterations=max_iterations,
         max_time=max_time,
         max_prefixes=max_prefixes,
     )
+    return finish(raw, hmm_scorer(constraint.model, observed))
 
 
 def _recursive_a_star(
@@ -82,13 +86,12 @@ def _recursive_a_star(
     max_iterations: int | None = None,
     max_time: float | None = None,
     max_prefixes: int | None = None,
-) -> MapQueryResults:
-    """:func:`recursive_a_star` on a ``"recursive"`` representation."""
-    hmm = constraint.model
-    matvec = MatVecHMMRepresentation(hmm)
+) -> RawMapResults:
+    """:func:`recursive_a_star` on a ``"recursive"`` representation (unscored)."""
+    matvec = MatVecHMMRepresentation(constraint.model)
     h2e = matvec.hidden_states
     observed_ = [matvec.observable_to_internal[o] for o in observed]
-    ans_ = hmm_a_star(
+    raw = hmm_a_star(
         matvec,
         observed_,
         initial=lambda h: constraint.initial(h2e[h]),
@@ -106,5 +109,4 @@ def _recursive_a_star(
     )
 
     # Convert internal indices back to external labels
-    results = replace_states(ans_, lambda sol: [h2e[h] for h in sol.states])
-    return score_hmm_solutions(results, hmm, observed)
+    return raw.map_states(lambda sol: [h2e[h] for h in sol.states])

@@ -35,9 +35,9 @@ from conin.algorithms.inference.pyomo.hmm_network_flow import (
     parse_aos_solution_pyomo_ip_inference,
     parse_model_solution_pyomo_ip_inference,
 )
-from conin.algorithms.inference.results import MapSolution
+from conin.algorithms.inference.results import RawSolution
 from conin.algorithms.scoring import log_potential, log_probability
-from conin.algorithms.inference.pyomo import IntegerProgramResults, NetworkFlowSolution
+from conin.algorithms.inference.pyomo import IntegerProgramResults
 
 solve_module = importlib.import_module("conin.algorithms.inference.pyomo.solve")
 
@@ -103,7 +103,7 @@ def test_parse_model_solution_reads_the_assignment():
     _set_mn_assignment(model, abc_mn)
     soln = parse_model_solution_pyomo_map_query(model)
     assert soln.states == abc_mn
-    assert type(soln) is MapSolution
+    assert type(soln) is RawSolution
     assert soln.log_potential is None
 
 
@@ -175,7 +175,7 @@ def test_parse_network_flow_model_solution():
     )
     assert soln.states == HIDDEN
     assert soln.solver_objective == -1.5
-    assert isinstance(soln, NetworkFlowSolution) and soln.variables
+    assert soln.fields["variables"]
 
 
 def test_parse_network_flow_aos_solution_has_states():
@@ -189,7 +189,7 @@ def test_parse_network_flow_aos_solution_has_states():
     )
     assert soln.states == HIDDEN
     assert soln.solver_objective == -2.0
-    assert isinstance(soln, NetworkFlowSolution) and soln.variables
+    assert soln.fields["variables"]
 
 
 def test_parse_network_flow_solution_missing_state_raises():

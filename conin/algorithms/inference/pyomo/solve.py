@@ -6,7 +6,7 @@ The models are built by the ``"pyomo"`` representations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import munch
 import pyomo.environ as pe
@@ -17,8 +17,10 @@ from conin.exceptions import InvalidInputError
 from conin.algorithms.inference.query_checks import reject_partial_query
 from conin.algorithms.inference.results import (
     MapQueryResults,
-    MapSolution,
+    RawMapResults,
+    RawSolution,
     TerminationCondition,
+    finish,
 )
 from conin.representations.methods import reject_options_not_taken
 from conin.representations.pyomo.common import (
@@ -204,9 +206,7 @@ def requested_solutions(
     return (solver_options or {}).get("num_solutions")
 
 
-def _solve_pyomo(
-    repn: PyomoFactorRepresentation, q: munch.Munch
-) -> IntegerProgramResults:
+def _solve_pyomo(repn: PyomoFactorRepresentation, q: munch.Munch) -> RawMapResults:
     """Solve a MAP query on a ``"pyomo"`` representation of an MN, BN or DBN.
 
     ``q`` is the query of :func:`~conin.algorithms.inference.map_query` (``variables``,
@@ -232,9 +232,7 @@ def _solve_pyomo(
         omit_c5=use_cut_generation,
         timing=q.timing,
     )
-    return solve_pyomo_map_query_model(
-        model, timing=q.timing, evidence=q.evidence, **options
-    )
+    return _solve_ip_model(model, timing=q.timing, evidence=q.evidence, **options)
 
 
 def solve_pyomo_map_query_model(
@@ -269,6 +267,42 @@ def solve_pyomo_map_query_model(
     and the solver's termination in ``termination_message``
     (:func:`termination_of`).
     """
+    # _solve_ip_model makes its results_class IntegerProgramResults.
+    return cast(
+        IntegerProgramResults,
+        finish(
+            _solve_ip_model(
+                model,
+                solver=solver,
+                tee=tee,
+                solution_with_evidence=solution_with_evidence,
+                timing=timing,
+                solver_options=solver_options,
+                evidence=evidence,
+                write_lp_file=write_lp_file,
+                c5_user_cuts=c5_user_cuts,
+                c5_cut_tol=c5_cut_tol,
+                c5_max_cuts_per_node=c5_max_cuts_per_node,
+            )
+        ),
+    )
+
+
+def _solve_ip_model(
+    model: Any,
+    *,
+    solver: str | None = None,
+    tee: bool = False,
+    solution_with_evidence: bool = False,
+    timing: bool = False,
+    solver_options: Mapping[str, Any] | None = None,
+    evidence: Mapping[Any, Any] | None = None,
+    write_lp_file: str | None = None,
+    c5_user_cuts: bool = False,
+    c5_cut_tol: float = 1e-6,
+    c5_max_cuts_per_node: int = 100,
+) -> RawMapResults:
+    """:func:`solve_pyomo_map_query_model`, unfinished."""
     solver = mip_solver(solver)
     if timing:  # pragma:nocover
         timer = TicTocTimer()
@@ -340,11 +374,8 @@ def solve_pyomo_map_query_model(
             timer.toc("Completed optimization")
 
         if tc != TerminationCondition.optimal:
-            return IntegerProgramResults.of(
-                [],
-                solvetime=solvetime,
-                termination_condition=tc,
-                termination_message=message,
+            return RawMapResults.none(
+                solvetime, tc, message, results_class=IntegerProgramResults
             )
         solutions = [parse_model_solution_pyomo_map_query(model)]
         if cut_generator is not None:
@@ -376,11 +407,8 @@ def solve_pyomo_map_query_model(
             timer.toc("Completed optimization")
 
         if tc != TerminationCondition.optimal:
-            return IntegerProgramResults.of(
-                [],
-                solvetime=solvetime,
-                termination_condition=tc,
-                termination_message=message,
+            return RawMapResults.none(
+                solvetime, tc, message, results_class=IntegerProgramResults
             )
         solutions = [parse_model_solution_pyomo_map_query(model)]
 
@@ -388,30 +416,28 @@ def solve_pyomo_map_query_model(
     # Post-optimization processing
     #
     if evidence and not solution_with_evidence:
-        solutions = [
-            s.replace(states={k: v for k, v in s.states.items() if k not in evidence})
-            for s in solutions
-        ]
+        for soln in solutions:
+            soln.states = {k: v for k, v in soln.states.items() if k not in evidence}
 
     if timing:  # pragma:nocover
         timer.toc("optimize_map_query_model - STOP")
 
-    results = IntegerProgramResults.of(
-        solutions,
-        solvetime=solvetime,
-        termination_condition=tc,
-        termination_message=message,
-        num_requested=requested_solutions(solver, solver_options, tc),
-        cut_stats=cut_stats,
-    )
     if cut_stats is not None:
         if timing:  # pragma:nocover
             timer.toc(f"cut statistics: {cut_stats}")
 
-    return results
+    return RawMapResults(
+        solutions=solutions,
+        solvetime=solvetime,
+        termination_condition=tc,
+        termination_message=message,
+        num_requested=requested_solutions(solver, solver_options, tc),
+        results_class=IntegerProgramResults,
+        fields=dict(cut_stats=cut_stats),
+    )
 
 
-def parse_model_solution_pyomo_map_query(model: Any) -> MapSolution:
+def parse_model_solution_pyomo_map_query(model: Any) -> RawSolution:
     """Return the solution of a solved MAP query model, including the evidence.
 
     Every node gets the state whose indicator ``model.V(node, state)`` is 1,
@@ -420,10 +446,10 @@ def parse_model_solution_pyomo_map_query(model: Any) -> MapSolution:
     """
     var = {r: s.value for r, s in model.V if pe.value(model.V(r, s)) > 0.5}
     assert set(var) == {r for r, _ in model.V}, "Some variables do not have values."
-    return MapSolution(states=var, solver_objective=pe.value(model.o))
+    return RawSolution(states=var, solver_objective=pe.value(model.o))
 
 
-def parse_aos_solution_pyomo_map_query(model: Any, aos_solution: Any) -> MapSolution:
+def parse_aos_solution_pyomo_map_query(model: Any, aos_solution: Any) -> RawSolution:
     """Return the solution of an or_topas solution of a MAP query model.
 
     As :func:`parse_model_solution_pyomo_map_query`, it includes the evidence.
@@ -439,4 +465,4 @@ def parse_aos_solution_pyomo_map_query(model: Any, aos_solution: Any) -> MapSolu
 
     obj_list = aos_solution._objectives
     assert len(obj_list) > 0, "Solution in parse_aos_solution has empty objective list"
-    return MapSolution(states=var, solver_objective=obj_list[0].value)
+    return RawSolution(states=var, solver_objective=obj_list[0].value)

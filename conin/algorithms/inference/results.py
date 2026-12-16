@@ -28,11 +28,16 @@ apart (:func:`has_no_solution` tests for all three).  ``"optimal"`` means the
 ``num_requested`` best solutions were found, ``"insufficient_solutions"``
 that fewer (but some) exist or were found; the results check this when they
 are made, so a method cannot report a condition its solutions contradict.
+
+Each method makes its results once: its solver or search fills in a
+:class:`RawMapResults` (internal and mutable), and :func:`finish` makes the
+:class:`MapQueryResults` from it, scoring the solutions and dropping those
+of probability zero in one place.
 """
 
 import dataclasses
 import math
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, ClassVar, Self
 
@@ -58,9 +63,6 @@ __all__ = [
     "SolverStatus",
     "TerminationCondition",
     "has_no_solution",
-    "map_results",
-    "no_solution_results",
-    "replace_states",
 ]
 
 _TC = TerminationCondition
@@ -88,7 +90,7 @@ class MapSolution:
 
     It is frozen, and its ``states`` (and the containers a subclass lists in
     ``FROZEN_FIELDS``) are read-only copies (``FrozenDict``/``FrozenList``, which compare equal to
-    dicts and lists); derive changed solutions with :meth:`replace`.
+    dicts and lists).
 
     Attributes
     ----------
@@ -124,10 +126,6 @@ class MapSolution:
         # lists and dicts passed in.
         for name in self.FROZEN_FIELDS:
             object.__setattr__(self, name, freeze(getattr(self, name)))
-
-    def replace(self, **changes: Any) -> Self:
-        """A copy with ``changes`` (:func:`dataclasses.replace`)."""
-        return dataclasses.replace(self, **changes)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -210,144 +208,184 @@ class MapQueryResults(AlgorithmResults):
         return self.termination_condition in NO_SOLUTION
 
 
-def map_results(
-    solutions: Iterable[MapSolution],
-    *,
-    solvetime: float | None,
-    termination_condition: TerminationCondition = TerminationCondition.optimal,
-    termination_message: str | None = None,
-    num_requested: int | None = None,
-    **fields: Any,
-) -> MapQueryResults:
-    """The :class:`MapQueryResults` of ``solutions`` (see :meth:`MapQueryResults.of`)."""
-    return MapQueryResults.of(
-        solutions,
-        solvetime=solvetime,
-        termination_condition=termination_condition,
-        termination_message=termination_message,
-        num_requested=num_requested,
-        **fields,
-    )
-
-
-def no_solution_results(
-    solvetime: float | None,
-    termination_condition: TerminationCondition = (
-        TerminationCondition.infeasible_or_zero_probability
-    ),
-    termination_message: str | None = None,
-) -> MapQueryResults:
-    """The result of a query proved to have no solution (one of :data:`NO_SOLUTION`)."""
-    if termination_condition not in NO_SOLUTION:
-        raise ValueError(f"{termination_condition!r} is not in NO_SOLUTION")
-    return map_results(
-        [],
-        solvetime=solvetime,
-        termination_condition=termination_condition,
-        termination_message=termination_message,
-    )
-
-
 def has_no_solution(results: MapQueryResults) -> bool:
     """Whether ``results`` prove that the query has no solution."""
     return results.termination_condition in NO_SOLUTION
 
 
-def _drop_impossible(results: MapQueryResults) -> MapQueryResults:
-    """The results without the solutions of probability zero (``log_potential == -inf``).
+# ---------------------------------------------------------------------
+# Building results: every method fills in a RawMapResults, and finish()
+# makes the MapQueryResults from it, once.
+# ---------------------------------------------------------------------
 
-    If the method had found everything asked for (``optimal``) or all there
-    is (``insufficient_solutions``), the termination condition becomes
-    ``zero_probability`` without a solution left (the method found allowed
-    assignments, all of probability zero), and ``insufficient_solutions``
+
+@dataclass(kw_only=True)
+class RawSolution:
+    """A solution as a method found it, before :func:`finish` (mutable, internal).
+
+    ``log_potential`` is a score the method computed itself (Viterbi and A*);
+    ``finish`` replaces it when it scores the solutions on the model.
+    ``fields`` are the fields of a :class:`MapSolution` subclass
+    (``variables``, ``augmented``).
+    """
+
+    states: Any
+    solver_objective: float | None = None
+    log_potential: float | None = None
+    fields: dict[str, Any] = dataclasses.field(default_factory=dict)
+
+
+@dataclass(kw_only=True)
+class RawMapResults:
+    """What a method found, before :func:`finish` (mutable, internal).
+
+    The layers between a solver and the caller change it in place (labels,
+    the shape of ``states``, the evidence: :meth:`map_states`); only
+    :func:`finish` makes the frozen :class:`MapQueryResults`, and it alone
+    decides the final termination condition.
+    """
+
+    solutions: list[RawSolution] = dataclasses.field(default_factory=list)
+    solvetime: float | None = None
+    termination_condition: TerminationCondition = TerminationCondition.optimal
+    termination_message: str | None = None
+    num_requested: int | None = None
+    results_class: type[MapQueryResults] = MapQueryResults
+    solution_class: type[MapSolution] = MapSolution
+    fields: dict[str, Any] = dataclasses.field(default_factory=dict)
+
+    @classmethod
+    def none(
+        cls,
+        solvetime: float | None,
+        termination_condition: TerminationCondition = (
+            TerminationCondition.infeasible_or_zero_probability
+        ),
+        termination_message: str | None = None,
+        **kwargs: Any,
+    ) -> "RawMapResults":
+        """No solution, with a termination condition that says why."""
+        return cls(
+            solvetime=solvetime,
+            termination_condition=termination_condition,
+            termination_message=termination_message,
+            **kwargs,
+        )
+
+    def map_states(self, states: Callable[[RawSolution], Any]) -> "RawMapResults":
+        """Set each solution's ``states`` to ``states(solution)``; returns ``self``."""
+        for soln in self.solutions:
+            soln.states = states(soln)
+        return self
+
+
+Scorer = Callable[[RawSolution], float | None]
+
+
+def finish(raw: RawMapResults, log_potential: Scorer | None = None) -> MapQueryResults:
+    """The :class:`MapQueryResults` of ``raw``: the one place results are made.
+
+    ``log_potential(solution)`` scores each solution (``None`` keeps the
+    method's own score, if any).  Solutions of probability zero
+    (``log_potential == -inf``) are dropped: if the method had found
+    everything asked for (``optimal``) or all there is
+    (``insufficient_solutions``), the termination condition becomes
+    ``zero_probability`` with no solution left (the method found allowed
+    assignments, all of probability zero) and ``insufficient_solutions``
     with some left.  A limit is kept: the dropped solutions say nothing about
     those not found.
     """
-    solutions = tuple(s for s in results.solutions if s.log_potential != -math.inf)
-    dropped = len(results.solutions) - len(solutions)
-    if not dropped:
-        return results
-    if results.termination_condition not in (
-        TerminationCondition.optimal,
-        TerminationCondition.insufficient_solutions,
-    ):
-        return results.replace(solutions=solutions)
-    if solutions:
-        tc = TerminationCondition.insufficient_solutions
-        message = (
-            f"Found {len(solutions) + dropped} solutions, but {dropped} have "
-            f"probability zero and were dropped; {len(solutions)} remain."
-        )
-    else:
-        tc = TerminationCondition.zero_probability
-        message = (
-            "The solver's best assignment has probability zero, so every "
-            "allowed assignment does."
-        )
-    return results.replace(
-        solutions=solutions, termination_condition=tc, termination_message=message
+    if log_potential is not None:
+        for soln in raw.solutions:
+            soln.log_potential = log_potential(soln)
+    kept = [s for s in raw.solutions if s.log_potential != -math.inf]
+    dropped = len(raw.solutions) - len(kept)
+    tc, message = raw.termination_condition, raw.termination_message
+    num_requested = raw.num_requested
+    if dropped and tc in (_TC.optimal, _TC.insufficient_solutions):
+        if num_requested is None and tc == _TC.optimal:
+            num_requested = len(raw.solutions)
+        if kept:
+            tc = _TC.insufficient_solutions
+            message = (
+                f"Found {len(raw.solutions)} solutions, but {dropped} have "
+                f"probability zero and were dropped; {len(kept)} remain."
+            )
+        else:
+            tc = _TC.zero_probability
+            message = (
+                "The solver's best assignment has probability zero, so every "
+                "allowed assignment does."
+            )
+    return raw.results_class.of(
+        [
+            raw.solution_class(
+                states=s.states,
+                log_potential=s.log_potential,
+                solver_objective=s.solver_objective,
+                **s.fields,
+            )
+            for s in kept
+        ],
+        solvetime=raw.solvetime,
+        termination_condition=tc,
+        termination_message=message,
+        num_requested=num_requested,
+        **raw.fields,
     )
 
 
-def score_solutions(
-    results: MapQueryResults,
-    model: Any,
-    *,
-    evidence: Mapping[Any, Any] | None,
-    nodes: Sequence[Any],
-) -> MapQueryResults:
-    """The results with ``log_potential`` set on the solutions of an MN, BN or DBN query.
+def model_scorer(
+    model: Any, *, evidence: Mapping[Any, Any] | None, nodes: Sequence[Any]
+) -> Scorer:
+    """Score a solution of an MN, BN or DBN query.
 
     The assignment is the solution's ``states`` plus ``evidence``, restricted
     to ``nodes`` (the nodes of the model, unrolled for a DBN).  A solution
-    that does not cover ``nodes`` (a partial MAP query) gets ``None``; one
-    of probability zero is dropped.  The ``states`` are put in the order of
-    ``nodes``, so that every method returns them in the same order.
+    that does not cover ``nodes`` (a partial MAP query) gets ``None``.
+    """
+
+    def score(soln: RawSolution) -> float | None:
+        assignment = dict(evidence or {})
+        assignment.update(soln.states)
+        if not all(node in assignment for node in nodes):
+            return None
+        return log_potential(model, {node: assignment[node] for node in nodes})
+
+    return score
+
+
+def order_states(raw: RawMapResults, nodes: Sequence[Any]) -> RawMapResults:
+    """Put the ``states`` of every solution in the order of ``nodes``.
+
+    So that every method returns the states of an MN, BN or DBN in the same
+    order; nodes not in ``nodes`` come last.  Returns ``raw``.
     """
     order = {node: i for i, node in enumerate(nodes)}
-    scored = []
-    for soln in results.solutions:
-        states = dict(
-            sorted(soln.states.items(), key=lambda kv: order.get(kv[0], len(order)))
+    return raw.map_states(
+        lambda s: dict(
+            sorted(s.states.items(), key=lambda kv: order.get(kv[0], len(order)))
         )
-        assignment = dict(evidence or {})
-        assignment.update(states)
-        if all(node in assignment for node in nodes):
-            value = log_potential(model, {node: assignment[node] for node in nodes})
-        else:
-            value = None
-        scored.append(soln.replace(states=states, log_potential=value))
-    return _drop_impossible(results.replace(solutions=tuple(scored)))
+    )
 
 
-def score_hmm_solutions(
-    results: MapQueryResults,
-    hmm: HiddenMarkovModel,
-    observed: Sequence[Any] | dict[int, Any],
-) -> MapQueryResults:
-    """The results with ``log_potential`` set on the solutions of an HMM query.
+def hmm_scorer(
+    hmm: HiddenMarkovModel, observed: Sequence[Any] | dict[int, Any]
+) -> Scorer:
+    """Score a solution of an HMM query (``log P(hidden, observed)``).
 
     ``observed`` is the list of observations (the solutions cover the times
     ``0..len(states) - 1``), or a ``{time: label}`` dict of the observed
     times (the sparse observations of the MVR Viterbi, where an unobserved
-    time contributes its transition only).  A solution of probability zero
-    is dropped.
+    time contributes its transition only).
     """
-    scored = []
-    for soln in results.solutions:
+
+    def score(soln: RawSolution) -> float:
         hidden = as_sequence(soln.states, "hidden states")
         if isinstance(observed, dict):
             obs = observed
         else:
             obs = dict(enumerate(observed[: len(hidden)]))
-        scored.append(
-            soln.replace(log_potential=hmm_path_log_potential(hmm, hidden, obs))
-        )
-    return _drop_impossible(results.replace(solutions=tuple(scored)))
+        return hmm_path_log_potential(hmm, hidden, obs)
 
-
-def replace_states(results: MapQueryResults, states: Any) -> MapQueryResults:
-    """The results with each solution's ``states`` replaced by ``states(solution)``."""
-    return results.replace(
-        solutions=tuple(s.replace(states=states(s)) for s in results.solutions)
-    )
+    return score

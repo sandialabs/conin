@@ -41,10 +41,12 @@ from conin.algorithms.inference.results import (
     has_no_solution,
     MapQueryResults,
     MapSolution,
-    map_results,
-    no_solution_results,
-    score_hmm_solutions,
-    score_solutions,
+    RawMapResults,
+    RawSolution,
+    finish,
+    hmm_scorer,
+    model_scorer,
+    order_states,
 )
 from conin.algorithms.inference.unconstrained import viterbi
 from conin.algorithms.scoring import log_potential, log_probability
@@ -688,12 +690,12 @@ def test_toulbar2_without_pytoulbar2_raises_import_error(monkeypatch):
 # ---------------------------------------------------------------------
 
 
-def test_map_results_and_map_solution():
+def test_map_query_results_and_map_solution():
     soln = MapSolution(states={"A": 1}, solver_objective=2.0)
     assert soln == MapSolution(
         states={"A": 1}, log_potential=None, solver_objective=2.0
     )
-    results = map_results([soln], solvetime=0.5)
+    results = MapQueryResults.of([soln], solvetime=0.5)
     assert results == MapQueryResults(
         solutions=(soln,),
         termination_condition="optimal",
@@ -702,14 +704,14 @@ def test_map_results_and_map_solution():
     assert results.solution is soln and results.num_requested == 1
     assert results.status == "ok"
     assert results.termination_message == DEFAULT_MESSAGES[TerminationCondition.optimal]
-    empty = map_results(
+    empty = MapQueryResults.of(
         [], solvetime=0.0, termination_condition="max_time", termination_message="x"
     )
     assert empty.solution is None and empty.solutions == ()
     assert empty.status == SolverStatus.aborted
     assert empty.termination_message == "x"
     with pytest.raises(ValueError):
-        map_results([], solvetime=0.0, termination_condition="max_time: 1")
+        MapQueryResults.of([], solvetime=0.0, termination_condition="max_time: 1")
 
 
 def test_status_follows_the_termination_condition():
@@ -720,23 +722,47 @@ def test_status_follows_the_termination_condition():
     assert TerminationCondition.infeasible == "infeasible"
     assert SolverStatus.ok == "ok"
     for tc in NO_SOLUTION:
-        assert has_no_solution(no_solution_results(0.0, tc))
-    with pytest.raises(ValueError, match="NO_SOLUTION"):
-        no_solution_results(0.0, TerminationCondition.optimal)
-    failed = map_results(
-        [], solvetime=1.0, termination_condition="solver_error", termination_message="x"
-    )
+        assert has_no_solution(finish(RawMapResults.none(0.0, tc)))
+    failed = finish(RawMapResults.none(1.0, "solver_error", "x"))
     assert failed.status == "error" and not has_no_solution(failed)
+    assert failed.termination_message == "x"
 
 
-def test_score_solutions_restricts_to_the_nodes_and_adds_the_evidence():
-    pgm = mex.abc_mn()
-    results = map_results(
-        [MapSolution(states={"B": 2, "C": 1}), MapSolution(states={"B": 2})],
-        solvetime=0.0,
+def test_finish_makes_the_results_once():
+    raw = RawMapResults(
+        solutions=[RawSolution(states={"A": 1}, solver_objective=2.0)],
+        solvetime=0.5,
+        results_class=IntegerProgramResults,
+        fields=dict(cut_stats=CutStats(num_lazy_cuts=1, num_user_cuts=0)),
     )
-    results = score_solutions(
-        results, pgm, evidence={"A": 2, "Z": 0}, nodes=("A", "B", "C")
+    results = finish(raw)
+    assert type(results) is IntegerProgramResults
+    assert results.cut_stats.num_lazy_cuts == 1
+    assert results.solution == MapSolution(states={"A": 1}, solver_objective=2.0)
+    assert results.solvetime == 0.5 and results.termination_condition == "optimal"
+    # The fields of a solution subclass come from RawSolution.fields.
+    flow = finish(
+        RawMapResults(
+            solutions=[RawSolution(states=["h0"], fields=dict(variables={"x": 1.0}))],
+            solution_class=NetworkFlowSolution,
+        )
+    )
+    assert type(flow.solution) is NetworkFlowSolution
+    assert flow.solution.variables == {"x": 1.0}
+    # The layers change the raw results in place before they are finished.
+    raw = RawMapResults(solutions=[RawSolution(states=[0, 1])])
+    assert raw.map_states(lambda s: [str(h) for h in s.states]) is raw
+    assert finish(raw).solution.states == ["0", "1"]
+
+
+def test_model_scorer_restricts_to_the_nodes_and_adds_the_evidence():
+    pgm = mex.abc_mn()
+    raw = RawMapResults(
+        solutions=[RawSolution(states={"C": 1, "B": 2}), RawSolution(states={"B": 2})],
+        num_requested=2,
+    )
+    results = finish(
+        raw, model_scorer(pgm, evidence={"A": 2, "Z": 0}, nodes=("A", "B", "C"))
     )
     assert results.solutions[0].log_potential == pytest.approx(
         log_potential(pgm, {"A": 2, "B": 2, "C": 1})
@@ -744,55 +770,66 @@ def test_score_solutions_restricts_to_the_nodes_and_adds_the_evidence():
     assert results.solutions[1].log_potential is None
 
 
-def test_scoring_drops_solutions_of_probability_zero():
+def test_order_states_puts_the_states_in_node_order():
+    raw = RawMapResults(solutions=[RawSolution(states={"Z": 0, "C": 1, "B": 2})])
+    assert order_states(raw, ("A", "B", "C")) is raw
+    assert list(raw.solutions[0].states) == ["B", "C", "Z"]
+
+
+def test_finish_drops_solutions_of_probability_zero():
     pgm = DiscreteBayesianNetwork(
         states={"A": [0, 1]}, cpds=[DiscreteCPD(node="A", values=[1.0, 0.0])]
     )
-    results = map_results(
-        [MapSolution(states={"A": 1}), MapSolution(states={"A": 0})], solvetime=0.0
-    )
-    results = score_solutions(results, pgm, evidence={}, nodes=("A",))
+    score = model_scorer(pgm, evidence={}, nodes=("A",))
+
+    def raw(*states, **kwargs):
+        return RawMapResults(
+            solutions=[RawSolution(states={"A": a}) for a in states],
+            solvetime=0.0,
+            **kwargs,
+        )
+
+    results = finish(raw(1, 0), score)
     assert [s.states for s in results.solutions] == [{"A": 0}]
     assert results.solution is results.solutions[0]
     assert results.termination_condition == "insufficient_solutions"
     assert results.status == "warning"
     assert "1 have probability zero" in results.termination_message
 
-    results = map_results([MapSolution(states={"A": 1})], solvetime=0.0)
-    results = score_solutions(results, pgm, evidence={}, nodes=("A",))
-    _check_no_solution(results, "zero_probability")
+    _check_no_solution(finish(raw(1), score), "zero_probability")
 
     hmm = _impossible_hmm()
-    results = map_results([MapSolution(states=["x", "x"])], solvetime=0.0)
-    results = score_hmm_solutions(results, hmm, ["b", "b"])
-    _check_no_solution(results, "zero_probability")
+    hmm_raw = RawMapResults(solutions=[RawSolution(states=["x", "x"])], solvetime=0.0)
+    _check_no_solution(finish(hmm_raw, hmm_scorer(hmm, ["b", "b"])), "zero_probability")
 
     # All there is, all of probability zero: no solution.
-    results = map_results(
-        [MapSolution(states={"A": 1})],
-        solvetime=0.0,
-        termination_condition="insufficient_solutions",
-        num_requested=2,
+    results = finish(
+        raw(1, termination_condition="insufficient_solutions", num_requested=2), score
     )
-    results = score_solutions(results, pgm, evidence={}, nodes=("A",))
     _check_no_solution(results, "zero_probability")
 
     # A limit is kept: the dropped solutions say nothing about the others.
-    results = map_results(
-        [MapSolution(states={"A": 1})], solvetime=0.0, termination_condition="max_time"
-    )
-    results = score_solutions(results, pgm, evidence={}, nodes=("A",))
+    results = finish(raw(1, termination_condition="max_time"), score)
     assert results.solutions == () and results.termination_condition == "max_time"
 
+    # A method's own score is kept when finish() is given no scorer.
+    own = RawMapResults(
+        solutions=[RawSolution(states=[0], log_potential=-math.inf)], solvetime=0.0
+    )
+    _check_no_solution(finish(own), "zero_probability")
 
-def test_score_hmm_solutions_sparse_observations():
+
+def test_hmm_scorer_sparse_observations():
     # A {time: label} dict: an unobserved time contributes its transition only.
     hmm = hex_.sticky_hmm()
     hidden = ["h0", "h1", "h1"]
-    sparse = map_results([MapSolution(states=hidden)], solvetime=0.0)
-    sparse = score_hmm_solutions(sparse, hmm, {0: "o0", 2: "o1"})
-    dense = map_results([MapSolution(states=hidden)], solvetime=0.0)
-    dense = score_hmm_solutions(dense, hmm, ["o0", "o1", "o1"])
+
+    def scored(observed):
+        raw = RawMapResults(solutions=[RawSolution(states=list(hidden))])
+        return finish(raw, hmm_scorer(hmm, observed))
+
+    sparse = scored({0: "o0", 2: "o1"})
+    dense = scored(["o0", "o1", "o1"])
     full = log_probability(hmm, hidden, observed=["o0", "o1", "o1"])
     h1, o1 = (
         hmm.representation("matvec").hidden_to_internal["h1"],
@@ -832,40 +869,40 @@ def test_states_are_in_the_order_of_the_model_nodes(method, options):
 # ---------------------------------------------------------------------
 
 
-def test_map_results_reject_a_condition_their_solutions_contradict():
+def test_map_query_results_reject_a_condition_their_solutions_contradict():
     one = MapSolution(states={"A": 1})
     for tc in NO_SOLUTION:
         with pytest.raises(ValueError, match="cannot have solutions"):
-            map_results([one], solvetime=0.0, termination_condition=tc)
+            MapQueryResults.of([one], solvetime=0.0, termination_condition=tc)
     with pytest.raises(ValueError, match="'optimal' results need the 2"):
-        map_results([one], solvetime=0.0, num_requested=2)
+        MapQueryResults.of([one], solvetime=0.0, num_requested=2)
     with pytest.raises(ValueError, match="'optimal' results need the 1"):
-        map_results([], solvetime=0.0, termination_condition="optimal")
+        MapQueryResults.of([], solvetime=0.0, termination_condition="optimal")
     for solutions in ([], [one, one]):
         with pytest.raises(ValueError, match="between 1 and 1 solutions"):
-            map_results(
+            MapQueryResults.of(
                 solutions,
                 solvetime=0.0,
                 termination_condition="insufficient_solutions",
                 num_requested=2,
             )
     with pytest.raises(ValueError, match="'solver_error' results cannot have"):
-        map_results([one], solvetime=0.0, termination_condition="solver_error")
+        MapQueryResults.of([one], solvetime=0.0, termination_condition="solver_error")
     # A learner's condition is not a MAP query's.
     with pytest.raises(ValueError, match="cannot have termination condition"):
-        map_results([one], solvetime=0.0, termination_condition="converged")
+        MapQueryResults.of([one], solvetime=0.0, termination_condition="converged")
     with pytest.raises(TypeError, match="MapSolution"):
-        map_results([{"states": {"A": 1}}], solvetime=0.0)
+        MapQueryResults.of([{"states": {"A": 1}}], solvetime=0.0)
     # A limit may stop a search with or without solutions.
     for solutions in ([], [one]):
-        assert map_results(
+        assert MapQueryResults.of(
             solutions, solvetime=0.0, termination_condition="max_time"
         ).status == ("aborted")
 
 
-def test_map_results_are_frozen_and_replace_checks_again():
+def test_map_query_results_are_frozen_and_copies_are_checked_again():
     soln = MapSolution(states={"A": 1})
-    results = map_results([soln], solvetime=0.0)
+    results = MapQueryResults.of([soln], solvetime=0.0)
     with pytest.raises(dataclasses.FrozenInstanceError):
         results.solutions = ()
     with pytest.raises(dataclasses.FrozenInstanceError):
@@ -873,26 +910,21 @@ def test_map_results_are_frozen_and_replace_checks_again():
     # The status is derived, so it cannot be set to disagree.
     with pytest.raises(AttributeError):
         results.status = "error"
-    # Changing the condition resets the message to the new default ...
-    stopped = results.replace(termination_condition="max_time")
-    assert stopped.status == "aborted"
-    assert (
-        stopped.termination_message == DEFAULT_MESSAGES[TerminationCondition.max_time]
-    )
-    # ... and the copy is checked like new results.
+    # There is no replace method: results are made once, by finish().
+    assert not hasattr(results, "replace") and not hasattr(soln, "replace")
+    # A copy made with dataclasses.replace is checked like new results.
     with pytest.raises(ValueError, match="cannot have solutions"):
-        results.replace(termination_condition="infeasible")
+        dataclasses.replace(results, termination_condition="infeasible")
     assert results.termination_condition == "optimal"  # unchanged
 
 
-def test_map_results_to_dict():
+def test_map_query_results_to_dict():
     soln = MapSolution(states={"A": 1}, log_potential=-1.0)
     results = IntegerProgramResults.of(
         [soln],
         solvetime=0.5,
         cut_stats=CutStats(num_lazy_cuts=2, num_user_cuts=0),
     )
-    assert type(results.replace(solvetime=1.0)) is IntegerProgramResults
     d = results.to_dict()
     assert d["status"] == "ok" and d["termination_condition"] == "optimal"
     assert d["solutions"] == [
@@ -931,5 +963,3 @@ def test_solution_states_are_read_only():
         flow.variables["x"] = 0.0
     with pytest.raises(TypeError, match="read-only"):
         flow.states.append("h1")
-    # replace keeps the subclass
-    assert type(flow.replace(log_potential=-1.0)) is NetworkFlowSolution
