@@ -1,0 +1,109 @@
+"""The base class of the library constraints."""
+
+from collections.abc import Callable
+from typing import Any
+
+from conin.constraints.base import Constraint
+from conin.exceptions import InvalidInputError
+
+
+def _combine(op: str, parts: list["LibraryConstraint"]) -> "LibraryConstraint":
+    """The logical ``op`` of ``parts``; :mod:`.logic` sets :data:`COMBINE`."""
+    return COMBINE[0](op, parts)
+
+
+COMBINE: list[Callable[[str, list[Any]], Any]] = []
+"""The combinator behind ``&``, ``|``, ``^`` and ``~`` (set by ``logic.py``,
+which imports this module, so the operators need no import here)."""
+
+
+class LibraryConstraint:
+    """A constraint described independently of a constraint family.
+
+    A library constraint says *what* must hold (e.g. "between 10 and 12 h0
+    states"); :meth:`to` writes it in a constraint family, so the same
+    description can be solved by every method that accepts one of
+    :attr:`families`.
+
+    Subclasses set :attr:`families` and implement one ``_to_<family>`` method
+    per family.
+    """
+
+    families: tuple[str, ...] = ()
+    """tuple of str: The families :meth:`to` can write this constraint in."""
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+    def to(self, family: str) -> Constraint:
+        """This constraint written in ``family``.
+
+        Parameters
+        ----------
+        family : str
+            A constraint family, one of :attr:`families`.
+
+        Returns
+        -------
+        Constraint
+            A constraint of that family (e.g. an
+            :class:`~conin.constraints.OracleConstraint` for ``"oracle"``).
+
+        Raises
+        ------
+        InvalidInputError
+            If this constraint cannot be written in ``family``.
+        """
+        if family not in self.families:
+            raise InvalidInputError(
+                f"The constraint {self.name} cannot be written in the "
+                f"{family!r} family; its families are "
+                + ", ".join(repr(f) for f in self.families)
+            )
+        writer: Callable[[], Constraint] = getattr(self, "_to_" + family)
+        return writer()
+
+    def negation(self) -> "LibraryConstraint | None":
+        """The library constraint that holds exactly when this one doesn't.
+
+        ``None`` if there is none; :func:`negate` then has no smoek form.
+        """
+        return None
+
+    def __and__(self, other: "LibraryConstraint") -> "LibraryConstraint":
+        return _combine("and", [self, other])
+
+    def __or__(self, other: "LibraryConstraint") -> "LibraryConstraint":
+        return _combine("or", [self, other])
+
+    def __xor__(self, other: "LibraryConstraint") -> "LibraryConstraint":
+        return _combine("xor", [self, other])
+
+    def __invert__(self) -> "LibraryConstraint":
+        return _combine("not", [self])
+
+    def __repr__(self) -> str:
+        return f"<{type(self).__name__} {self.name}>"
+
+
+def bounds_name(lb: int | None, ub: int | None) -> str:
+    """``"==n"``, ``">=lb"``, ``"<=ub"`` or ``">=lb,<=ub"``, for constraint names."""
+    if lb == ub:
+        return f"=={lb}"
+    parts = [f">={lb}" if lb is not None else "", f"<={ub}" if ub is not None else ""]
+    return ",".join(p for p in parts if p)
+
+
+def check_bounds(lb: int | None, ub: int | None) -> None:
+    """Raise ``InvalidInputError`` unless ``0 <= lb <= ub`` (either may be ``None``)."""
+    if lb is None and ub is None:
+        raise InvalidInputError("A count needs a lower bound, an upper bound or both")
+    if (lb is not None and lb < 0) or (ub is not None and ub < 0):
+        raise InvalidInputError(f"Count bounds must not be negative, got {lb}, {ub}")
+    if lb is not None and ub is not None and lb > ub:
+        raise InvalidInputError(f"The lower bound {lb} is above the upper bound {ub}")
+
+
+def bounds_hold(n: int, lb: int | None, ub: int | None) -> bool:
+    """Whether ``lb <= n <= ub`` (a ``None`` bound always holds)."""
+    return (lb is None or n >= lb) and (ub is None or n <= ub)
