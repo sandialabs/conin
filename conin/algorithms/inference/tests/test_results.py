@@ -722,9 +722,10 @@ def test_status_follows_the_termination_condition():
     assert TerminationCondition.infeasible == "infeasible"
     assert SolverStatus.ok == "ok"
     for tc in NO_SOLUTION:
-        assert has_no_solution(finish(RawMapResults.none(0.0, tc)))
+        results = finish(RawMapResults.none(0.0, tc))
+        assert has_no_solution(results) and results.has_no_solution
     failed = finish(RawMapResults.none(1.0, "solver_error", "x"))
-    assert failed.status == "error" and not has_no_solution(failed)
+    assert failed.status == "error" and not failed.has_no_solution
     assert failed.termination_message == "x"
 
 

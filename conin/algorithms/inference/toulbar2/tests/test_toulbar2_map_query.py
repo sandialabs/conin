@@ -13,6 +13,8 @@ from conin.examples.tests.expected import expected_states
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints import toulbar2_constraint_fn
 from conin.algorithms.inference import map_query
+from conin.algorithms.inference.results import MapQueryResults
+from conin.algorithms.inference.toulbar2 import solve_toulbar2_map_query_model
 from conin.util import try_import
 
 with try_import() as pytoulbar2_available:
@@ -120,3 +122,15 @@ def test_pytoulbar2_not_available(monkeypatch, example, kwds):
     pgm = getattr(pgm, "pgm", pgm)
     with pytest.raises(ImportError, match="needs pytoulbar2"):
         map_query(pgm, method="toulbar2", **kwds)
+
+
+@skipif_toulbar2_not_available
+def test_solve_toulbar2_map_query_model_returns_finished_results():
+    cmodel = ConstrainedGraphicalModel(mex.abc_mn())
+    model = cmodel.representation("toulbar2").create_model(evidence={"B": 2})
+    results = solve_toulbar2_map_query_model(model)
+    assert type(results) is MapQueryResults and results.status == "ok"
+    assert results.solution.states == {"A": 2, "C": 1}
+    # The model is not seen here, so the solution is not scored.
+    assert results.solution.log_potential is None
+    assert results.solution.solver_objective is not None
