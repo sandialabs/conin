@@ -4,12 +4,9 @@ from typing import Any
 
 from conin.constraints.base import Constraint
 from conin.constraints.smoek import SmoekConstraint
-from conin.exceptions import InvalidInputError
 
 from .counts import balanced_sum
-from .sequence import SequenceConstraint, _on
-
-_WINDOW = {"only": "occurs_only_in_window", "at_least_once": "occurs_in_window"}
+from .sequence import SequenceConstraint
 
 
 def _smoek(name: str, func: Any) -> Constraint:
@@ -17,54 +14,43 @@ def _smoek(name: str, func: Any) -> Constraint:
     return SmoekConstraint(func=func, name=name)
 
 
-class StateAt(SequenceConstraint):
-    """``node`` is ``state`` at time step ``t``; ``t = -1`` is the last one.
+class _StateAndNode(SequenceConstraint):
+    """A sequence constraint on one ``state`` of ``node``."""
 
-    The automaton state is ``(ok, last)``: whether step ``t`` (for ``t >= 0``)
-    had ``state``, and the last state seen (for ``t = -1``).  Only ``t = -1``
-    has an MVR form, since other steps depend on the time.
-    """
+    state: Any
 
     def __init__(
-        self,
-        state: Any,
-        t: int,
-        *,
-        node: Any = "H",
-        time_steps: Any = None,
-        name: str | None = None,
+        self, state: Any, name: str, *, node: Any = "H", time_steps: Any = None
     ) -> None:
-        if t < -1:
-            raise InvalidInputError(
-                f"time_step must be 0 or more, or -1 (the last), got {t}"
-            )
-        super().__init__(
-            name or f"state_at_time({state!r}, time_step={t}{_on(node)})",
-            node,
-            time_steps,
-        )
-        self.state, self.t = state, t
-        self.homogeneous = t == -1
-        if t != -1:
-            self.families: tuple[str, ...] = (
-                "oracle",
-                "factor_oracle",
-                "recursive",
-                "smoek",
-            )
+        super().__init__(name, node, time_steps)
+        self._set(state=state)
 
-    start = (True, False)
 
-    def update(self, s: Any, x: Any, t: int) -> Any:
-        return (s[0] and (t != self.t or x == self.state), x == self.state)
+class StateAt(_StateAndNode):
+    """``node`` is ``state`` at time step ``t`` (0 is the first).
 
-    def accept(self, s: Any, T: int) -> bool:
-        if self.t == -1:
-            return s[1]
-        return self.t < T and s[0]
+    The automaton state is whether that holds so far.  Depends on the time
+    step, so it has no MVR form.
+    """
 
-    def partial(self, s: Any, t: int, T: int) -> bool:
-        return s[0] and self.t < T
+    homogeneous = False
+
+    t: int
+
+    def __init__(self, state: Any, t: int, name: str, **kw: Any) -> None:
+        super().__init__(state, name, **kw)
+        self._set(t=t)
+
+    start = True
+
+    def update(self, ok: bool, x: Any, t: int) -> bool:
+        return ok and (t != self.t or x == self.state)
+
+    def accept(self, ok: bool, T: int) -> bool:
+        return ok and self.t < T
+
+    def partial(self, ok: bool, t: int, T: int) -> bool:
+        return ok and self.t < T
 
     def _to_smoek(self) -> Constraint:
         def func(M: Any, data: Any) -> Any:
@@ -73,27 +59,40 @@ class StateAt(SequenceConstraint):
         return _smoek(self.name, func)
 
 
+class FinalStateIs(_StateAndNode):
+    """``node`` is ``state`` at the last time step.
+
+    The automaton state is whether the last state seen is ``state``.
+    """
+
+    start = False
+
+    def update(self, last: bool, x: Any, t: int) -> bool:
+        return bool(x == self.state)
+
+    def accept(self, last: bool, T: int) -> bool:
+        return last
+
+    def _to_smoek(self) -> Constraint:
+        def func(M: Any, data: Any) -> Any:
+            return M.V(self.node, self.steps(data)[-1], self.state) == 1
+
+        return _smoek(self.name, func)
+
+
 class ForbidTransition(SequenceConstraint):
-    """``node`` never goes from ``source`` at one step to ``target`` at the next."""
+    """``node`` never goes from ``source`` at one step to ``target`` at the next.
 
-    def __init__(
-        self,
-        source: Any,
-        target: Any,
-        *,
-        node: Any = "H",
-        time_steps: Any = None,
-        name: str | None = None,
-    ) -> None:
-        super().__init__(
-            name
-            or f"forbid_transition(from_state={source!r}, to_state={target!r}{_on(node)})",
-            node,
-            time_steps,
-        )
-        self.source, self.target = source, target
+    The automaton state is ``(ok, last state was source)``.
+    """
 
-    # The automaton state is (ok, last state was source).
+    source: Any
+    target: Any
+
+    def __init__(self, source: Any, target: Any, name: str, **kw: Any) -> None:
+        super().__init__(name, **kw)
+        self._set(source=source, target=target)
+
     start = (True, False)
 
     def update(self, s: Any, x: Any, t: int) -> Any:
@@ -116,164 +115,193 @@ class ForbidTransition(SequenceConstraint):
         return _smoek(self.name, func)
 
 
-class InWindow(SequenceConstraint):
-    """``state`` occurs only in, or at least once in, the steps ``lower..upper-1``.
+class _Window(_StateAndNode):
+    """A constraint on ``state`` at the steps ``lower, ..., upper - 1``.
 
-    ``mode="only"``: ``node`` is never ``state`` outside the window;
-    ``mode="at_least_once"``: it is ``state`` at least once inside it.
     ``upper=None`` is the end of the sequence.  Time steps count from the
     first one (0).  Depends on the time step, so it has no MVR form.
     """
 
-    families: tuple[str, ...] = ("oracle", "factor_oracle", "recursive", "smoek")
     homogeneous = False
 
-    def __init__(
-        self,
-        state: Any,
-        lower: int = 0,
-        upper: int | None = None,
-        *,
-        mode: str = "only",
-        node: Any = "H",
-        time_steps: Any = None,
-        name: str | None = None,
-    ) -> None:
-        if mode not in ("only", "at_least_once"):
-            raise InvalidInputError(
-                f"mode must be 'only' or 'at_least_once', got {mode!r}"
-            )
-        super().__init__(
-            name
-            or f"{_WINDOW[mode]}({state!r}, start={lower}, end={upper}{_on(node)})",
-            node,
-            time_steps,
-        )
-        self.state, self.lower, self.upper, self.mode = state, lower, upper, mode
+    lower: int
+    upper: int | None
 
-    def _inside(self, t: int) -> bool:
+    def __init__(
+        self, state: Any, lower: int, upper: int | None, name: str, **kw: Any
+    ) -> None:
+        super().__init__(state, name, **kw)
+        self._set(lower=lower, upper=upper)
+
+    def inside(self, t: int) -> bool:
+        """Whether the time step ``t`` is in the window."""
         return t >= self.lower and (self.upper is None or t < self.upper)
 
-    # The automaton state is (ok outside so far, seen inside so far).
-    start = (True, False)
 
-    def update(self, s: Any, x: Any, t: int) -> Any:
-        hit = x == self.state
-        if self._inside(t):
-            return (s[0], s[1] or hit)
-        return (s[0] and not hit, s[1])
+class OccursInWindow(_Window):
+    """``node`` is ``state`` at least once in the window.
 
-    def accept(self, s: Any, T: int) -> bool:
-        return s[0] if self.mode == "only" else s[1]
+    The automaton state is whether it has been so far.
+    """
 
-    def partial(self, s: Any, t: int, T: int) -> bool:
-        if self.mode == "only":
-            return s[0]
+    start = False
+
+    def update(self, seen: bool, x: Any, t: int) -> bool:
+        return seen or (self.inside(t) and x == self.state)
+
+    def accept(self, seen: bool, T: int) -> bool:
+        return seen
+
+    def partial(self, seen: bool, t: int, T: int) -> bool:
         end = T if self.upper is None else min(self.upper, T)
-        return s[1] or t < end
+        return seen or t < end
 
     def _to_smoek(self) -> Constraint:
-        def func(M: Any, data: Any) -> list[Any]:
+        def func(M: Any, data: Any) -> Any:
             T = self.steps(data)
-            inside = [t for i, t in enumerate(T) if self._inside(i)]
-            if self.mode == "only":
-                return [
-                    M.V(self.node, t, self.state) == 0
-                    for i, t in enumerate(T)
-                    if not self._inside(i)
-                ]
-            return [balanced_sum(M.V(self.node, t, self.state) for t in inside) >= 1]
+            inside = [t for i, t in enumerate(T) if self.inside(i)]
+            return balanced_sum(M.V(self.node, t, self.state) for t in inside) >= 1
 
         return _smoek(self.name, func)
 
 
-class Precedence(SequenceConstraint):
-    """Order of the states ``first`` and ``second`` of ``node``.
+class OccursOnlyInWindow(_Window):
+    """``node`` is never ``state`` outside the window.
 
-    ``kind``:
-
-    - ``"always_before"``: no ``first`` after the first ``second``;
-    - ``"once_before"``: if ``second`` occurs, ``first`` occurs before it;
-    - ``"once_after"``: if ``second`` occurs, ``first`` occurs after its
-      first occurrence.
-
-    ("``first`` always after ``second``" is ``always_before`` with the two
-    swapped.)
+    The automaton state is whether that holds so far.
     """
 
-    KINDS = ("always_before", "once_before", "once_after")
+    start = True
 
-    def __init__(
-        self,
-        first: Any,
-        second: Any,
-        *,
-        kind: str = "always_before",
-        node: Any = "H",
-        time_steps: Any = None,
-        name: str | None = None,
-    ) -> None:
-        if kind not in self.KINDS:
-            raise InvalidInputError(f"kind must be one of {self.KINDS}, got {kind!r}")
-        super().__init__(
-            name or f"{kind}({first!r}, {second!r}{_on(node)})", node, time_steps
-        )
-        self.first, self.second, self.kind = first, second, kind
+    def update(self, ok: bool, x: Any, t: int) -> bool:
+        return ok and (self.inside(t) or x != self.state)
 
-    # The automaton state is (ok, seen first, seen second); "ok" is the
-    # verdict so far, final once it is False (always/once_before) or settled.
-    start = (True, False, False)
-
-    def update(self, s: Any, x: Any, t: int) -> Any:
-        ok, seen1, seen2 = s
-        if self.kind == "always_before":
-            ok = ok and not (seen2 and x == self.first)
-        elif self.kind == "once_before":
-            ok = ok and not (x == self.second and not seen2 and not seen1)
-        else:  # once_after: pending until a first after the first second
-            if seen2 and x == self.first:
-                seen1 = True
-        if self.kind != "once_after":
-            seen1 = seen1 or x == self.first
-        return (ok, seen1, seen2 or x == self.second)
-
-    def accept(self, s: Any, T: int) -> bool:
-        ok, seen1, seen2 = s
-        if self.kind == "once_after":
-            return not seen2 or seen1
+    def accept(self, ok: bool, T: int) -> bool:
         return ok
 
-    def partial(self, s: Any, t: int, T: int) -> bool:
-        return s[0] if self.kind != "once_after" else True
+    def partial(self, ok: bool, t: int, T: int) -> bool:
+        return ok
 
     def _to_smoek(self) -> Constraint:
-        a, b, node = self.first, self.second, self.node
-
         def func(M: Any, data: Any) -> list[Any]:
             T = self.steps(data)
-            if self.kind == "always_before":
-                # second at i and first at j > i is forbidden.
-                return [
-                    M.V(node, T[i], b) + M.V(node, T[j], a) <= 1
-                    for i in range(len(T))
-                    for j in range(i + 1, len(T))
-                ]
-            if self.kind == "once_before":
-                # A second at j that is the first second needs a first before.
-                return [
-                    M.V(node, T[j], b)
-                    <= balanced_sum(
-                        M.V(node, T[i], a) + M.V(node, T[i], b) for i in range(j)
-                    )
-                    for j in range(1, len(T))
-                ] + [M.V(node, T[0], b) == 0]
-            # once_after: a second at i means a first after it, or a second
-            # earlier (so i is not the first second).
             return [
-                M.V(node, T[i], b)
+                M.V(self.node, t, self.state) == 0
+                for i, t in enumerate(T)
+                if not self.inside(i)
+            ]
+
+        return _smoek(self.name, func)
+
+
+class _Ordering(_StateAndNode):
+    """The order of ``state`` and the first ``trigger`` of ``node``."""
+
+    trigger: Any
+
+    def __init__(self, state: Any, trigger: Any, name: str, **kw: Any) -> None:
+        super().__init__(state, name, **kw)
+        self._set(trigger=trigger)
+
+
+class NeverOccursAfter(_Ordering):
+    """``node`` is never ``state`` after the first ``trigger``.
+
+    The automaton state is ``(ok, seen trigger)``.
+    """
+
+    start = (True, False)
+
+    def update(self, s: Any, x: Any, t: int) -> Any:
+        ok, seen = s
+        return (ok and not (seen and x == self.state), seen or x == self.trigger)
+
+    def accept(self, s: Any, T: int) -> bool:
+        return s[0]
+
+    def partial(self, s: Any, t: int, T: int) -> bool:
+        return s[0]
+
+    def _to_smoek(self) -> Constraint:
+        def func(M: Any, data: Any) -> list[Any]:
+            # trigger at i and state at j > i is forbidden.
+            T, node = self.steps(data), self.node
+            return [
+                M.V(node, T[i], self.trigger) + M.V(node, T[j], self.state) <= 1
+                for i in range(len(T))
+                for j in range(i + 1, len(T))
+            ]
+
+        return _smoek(self.name, func)
+
+
+class OccursBefore(_Ordering):
+    """If ``node`` is ever ``trigger``, it is ``state`` before the first time.
+
+    The automaton state is the verdict: ``None`` until ``state`` (``True``)
+    or ``trigger`` (``False``) occurs.
+    """
+
+    start = None
+
+    def update(self, verdict: Any, x: Any, t: int) -> Any:
+        if verdict is not None:
+            return verdict
+        if x == self.trigger:
+            return False
+        return True if x == self.state else None
+
+    def accept(self, verdict: Any, T: int) -> bool:
+        return verdict is not False
+
+    def partial(self, verdict: Any, t: int, T: int) -> bool:
+        return verdict is not False
+
+    def _to_smoek(self) -> Constraint:
+        def func(M: Any, data: Any) -> list[Any]:
+            # A trigger at j that is the first one needs a state before it.
+            T, node = self.steps(data), self.node
+            return [
+                M.V(node, T[j], self.trigger)
                 <= balanced_sum(
-                    [M.V(node, T[j], a) for j in range(i + 1, len(T))]
-                    + [M.V(node, T[j], b) for j in range(i)]
+                    M.V(node, T[i], self.state) + M.V(node, T[i], self.trigger)
+                    for i in range(j)
+                )
+                for j in range(1, len(T))
+            ] + [M.V(node, T[0], self.trigger) == 0]
+
+        return _smoek(self.name, func)
+
+
+class OccursAfter(_Ordering):
+    """If ``node`` is ever ``trigger``, it is ``state`` after the first time.
+
+    The automaton state is 0 before the first ``trigger``, 1 while waiting
+    for ``state`` after it, and 2 once it has occurred.
+    """
+
+    start = 0
+
+    def update(self, s: int, x: Any, t: int) -> int:
+        if s == 0:
+            return 1 if x == self.trigger else 0
+        if s == 1 and x == self.state:
+            return 2
+        return s
+
+    def accept(self, s: int, T: int) -> bool:
+        return s != 1
+
+    def _to_smoek(self) -> Constraint:
+        def func(M: Any, data: Any) -> list[Any]:
+            # A trigger at i means a state after it, or a trigger earlier
+            # (so i is not the first trigger).
+            T, node = self.steps(data), self.node
+            return [
+                M.V(node, T[i], self.trigger)
+                <= balanced_sum(
+                    [M.V(node, T[j], self.state) for j in range(i + 1, len(T))]
+                    + [M.V(node, T[j], self.trigger) for j in range(i)]
                 )
                 for i in range(len(T))
             ]
@@ -289,25 +317,15 @@ class Distinct(SequenceConstraint):
     The smoek form needs ``states``, the states ``node`` can take.
     """
 
-    def __init__(
-        self,
-        states: Any = None,
-        *,
-        node: Any = "H",
-        time_steps: Any = None,
-        name: str | None = None,
-    ) -> None:
-        super().__init__(
-            name or f"no_repeated_states({_on(node)[2:]})", node, time_steps
-        )
-        self.states = None if states is None else tuple(states)
-        if self.states is None:
-            self.families: tuple[str, ...] = (
-                "oracle",
-                "factor_oracle",
-                "recursive",
-                "mvr",
-            )
+    states: tuple[Any, ...] | None
+
+    def __init__(self, states: Any, name: str, **kw: Any) -> None:
+        super().__init__(name, **kw)
+        self._set(states=None if states is None else tuple(states))
+
+    @property
+    def has_smoek_form(self) -> bool:
+        return self.states is not None
 
     start: Any = frozenset()
 
@@ -338,15 +356,6 @@ class Contiguous(SequenceConstraint):
     MVR form has up to ``K * 2**K`` mediation states.  There is no smoek
     form.
     """
-
-    families: tuple[str, ...] = ("oracle", "factor_oracle", "recursive", "mvr")
-
-    def __init__(
-        self, *, node: Any = "H", time_steps: Any = None, name: str | None = None
-    ) -> None:
-        super().__init__(
-            name or f"states_in_contiguous_blocks({_on(node)[2:]})", node, time_steps
-        )
 
     start: Any = (frozenset(), None)
 

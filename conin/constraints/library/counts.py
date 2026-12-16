@@ -1,15 +1,15 @@
 """Library constraints that count states."""
 
 from collections.abc import Iterable
-from typing import Any
+from typing import Any, NamedTuple
 
 from conin.constraints.base import Constraint
 from conin.constraints.oracle import FactorOracleConstraint
 from conin.constraints.smoek import SmoekConstraint
-from conin.util.frozen import freeze
+from conin.exceptions import InvalidInputError
 
-from .base import bounds_hold, bounds_name, check_bounds
-from .sequence import SequenceConstraint, _on
+from .base import LibraryConstraint
+from .sequence import SequenceConstraint
 
 
 def balanced_sum(terms: Iterable[Any]) -> Any:
@@ -29,45 +29,105 @@ def balanced_sum(terms: Iterable[Any]) -> Any:
     return terms[0]
 
 
-def smoek_bounds(total: Any, lb: int | None, ub: int | None) -> list[Any]:
-    """The smoek constraints ``lb <= total <= ub``."""
-    if lb == ub:
-        return [total == lb]
-    return [
-        c
-        for c in (
-            None if lb is None else total >= lb,
-            None if ub is None else total <= ub,
-        )
-        if c is not None
-    ]
+class Bounds(NamedTuple):
+    """The bounds ``lb <= n <= ub`` of a count (``None``: no bound)."""
+
+    lb: int | None
+    ub: int | None
+
+    @classmethod
+    def of(
+        cls,
+        caller: str,
+        at_least: int | None = None,
+        at_most: int | None = None,
+        exactly: int | None = None,
+    ) -> "Bounds":
+        """The bounds given as the options of ``caller``, checked."""
+        if exactly is not None:
+            if at_least is not None or at_most is not None:
+                raise InvalidInputError(
+                    f"{caller} takes exactly= or at_least=/at_most=, not both"
+                )
+            at_least = at_most = exactly
+        lb, ub = at_least, at_most
+        if lb is None and ub is None:
+            raise InvalidInputError("A count needs at_least=, at_most= or exactly=")
+        if (lb is not None and lb < 0) or (ub is not None and ub < 0):
+            raise InvalidInputError(
+                f"Count bounds must not be negative, got at_least={lb}, at_most={ub}"
+            )
+        if lb is not None and ub is not None and lb > ub:
+            raise InvalidInputError(f"at_least={lb} is above at_most={ub}")
+        return cls(lb, ub)
+
+    def __str__(self) -> str:
+        """``"exactly=n"``, ``"at_least=lb"``, ``"at_most=ub"`` or both, for names."""
+        if self.lb == self.ub:
+            return f"exactly={self.lb}"
+        parts = [
+            f"at_least={self.lb}" if self.lb is not None else "",
+            f"at_most={self.ub}" if self.ub is not None else "",
+        ]
+        return ", ".join(p for p in parts if p)
+
+    def hold(self, n: int) -> bool:
+        """Whether ``lb <= n <= ub``."""
+        return (self.lb is None or n >= self.lb) and (self.ub is None or n <= self.ub)
+
+    def negation(self) -> "Bounds | None":
+        """The bounds that hold exactly when these don't, if there are any.
+
+        ``not (lb <= n <= ub)`` is ``n <= lb - 1 or n >= ub + 1``: a single
+        range only if one of the bounds is missing (or is trivial).
+        """
+        if self.lb is None or self.lb == 0:
+            return None if self.ub is None else Bounds(self.ub + 1, None)
+        if self.ub is None:
+            return Bounds(None, self.lb - 1)
+        return None
+
+    def smoek(self, total: Any) -> list[Any]:
+        """The smoek constraints ``lb <= total <= ub``."""
+        if self.lb == self.ub:
+            return [total == self.lb]
+        return [
+            c
+            for c in (
+                None if self.lb is None else total >= self.lb,
+                None if self.ub is None else total <= self.ub,
+            )
+            if c is not None
+        ]
 
 
 class Count(SequenceConstraint):
-    """The number of time steps where ``node`` is ``state`` is in ``[lb, ub]``.
+    """The number of time steps where ``node`` is ``state`` is within ``bounds``.
 
     The automaton state is the count so far, capped at ``ub + 1`` (or at
     ``lb`` without an upper bound), so the MVR form is finite.
     """
 
+    state: Any
+    bounds: Bounds
+    cap: int
+
     def __init__(
         self,
         state: Any,
-        lb: int | None,
-        ub: int | None,
+        bounds: Bounds,
+        name: str,
         *,
         node: Any = "H",
         time_steps: Any = None,
-        name: str | None = None,
     ) -> None:
-        check_bounds(lb, ub)
-        super().__init__(
-            name or f"state_count({state!r}, {bounds_name(lb, ub)}{_on(node)})",
-            node,
-            time_steps,
+        super().__init__(name, node, time_steps)
+        lb, ub = bounds
+        self._set(
+            state=state,
+            bounds=bounds,
+            cap=ub + 1 if ub is not None else (lb or 0),
         )
-        self.state, self.lb, self.ub = state, lb, ub
-        self.cap: int = ub + 1 if ub is not None else (lb or 0)
 
     start = 0
 
@@ -75,82 +135,72 @@ class Count(SequenceConstraint):
         return min(n + int(x == self.state), self.cap)
 
     def accept(self, n: int, T: int) -> bool:
-        return bounds_hold(n, self.lb, self.ub)
+        return self.bounds.hold(n)
 
     def partial(self, n: int, t: int, T: int) -> bool:
-        return (self.ub is None or n <= self.ub) and (
-            self.lb is None or n + (T - t) >= self.lb
-        )
+        lb, ub = self.bounds
+        return (ub is None or n <= ub) and (lb is None or n + (T - t) >= lb)
 
     def negation(self) -> "Count | None":
-        # not (lb <= n <= ub) is n <= lb - 1 or n >= ub + 1: one count only
-        # if one of the bounds is missing (or is trivial).
-        if self.lb is None or self.lb == 0:
-            return None if self.ub is None else self._with(self.ub + 1, None)
-        if self.ub is None:
-            return self._with(None, self.lb - 1)
-        return None
-
-    def _with(self, lb: int | None, ub: int | None) -> "Count":
+        bounds = self.bounds.negation()
+        if bounds is None:
+            return None
         return Count(
             self.state,
-            lb,
-            ub,
+            bounds,
+            f"negate({self.name})",
             node=self.node,
             time_steps=self.time_steps,
-            name=f"negate({self.name})",
         )
 
     def _to_smoek(self) -> Constraint:
         def func(M: Any, data: Any) -> list[Any]:
-            total = balanced_sum(
-                M.V(self.node, t, self.state) for t in self.steps(data)
+            return self.bounds.smoek(
+                balanced_sum(M.V(self.node, t, self.state) for t in self.steps(data))
             )
-            return smoek_bounds(total, self.lb, self.ub)
 
         func.__name__ = self.name
         return SmoekConstraint(func=func, name=self.name)
 
 
-class CountNodes(Count):
-    """The number of ``(node, state)`` pairs of ``targets`` that hold is in ``[lb, ub]``.
+class CountNodes(LibraryConstraint):
+    """The number of ``(node, state)`` pairs of ``targets`` that hold is within ``bounds``.
 
     For any model: ``targets`` maps node names to states.
     """
 
-    families: tuple[str, ...] = ("factor_oracle", "smoek")
+    @property
+    def families(self) -> tuple[str, ...]:
+        return ("factor_oracle", "smoek")
 
-    def __init__(
-        self,
-        targets: dict[Any, Any],
-        lb: int | None,
-        ub: int | None,
-        *,
-        name: str | None = None,
-    ) -> None:
-        check_bounds(lb, ub)
-        self.targets = freeze(dict(targets))
-        self.lb, self.ub = lb, ub
-        self.name = (
-            name
-            or f"count_nodes_in_state({len(self.targets)} nodes, {bounds_name(lb, ub)})"
-        )
+    targets: dict[Any, Any]
+    bounds: Bounds
 
-    def _with(self, lb: int | None, ub: int | None) -> "CountNodes":
-        return CountNodes(self.targets, lb, ub, name=f"negate({self.name})")
+    def __init__(self, targets: dict[Any, Any], bounds: Bounds, name: str) -> None:
+        super().__init__(name)
+        self._set(targets=dict(targets), bounds=bounds)
+
+    def negation(self) -> "CountNodes | None":
+        bounds = self.bounds.negation()
+        if bounds is None:
+            return None
+        return CountNodes(self.targets, bounds, f"negate({self.name})")
 
     def _to_factor_oracle(self) -> Constraint:
-        targets, lb, ub = self.targets, self.lb, self.ub
-
         def func(states: dict[Any, Any]) -> bool:
-            return bounds_hold(sum(states[v] == s for v, s in targets.items()), lb, ub)
+            return self.bounds.hold(
+                sum(states[v] == s for v, s in self.targets.items())
+            )
 
-        return FactorOracleConstraint(func=func, nodes=list(targets), name=self.name)
+        return FactorOracleConstraint(
+            func=func, nodes=list(self.targets), name=self.name
+        )
 
     def _to_smoek(self) -> Constraint:
         def func(M: Any) -> list[Any]:
-            total = balanced_sum(M.V(v, s) for v, s in self.targets.items())
-            return smoek_bounds(total, self.lb, self.ub)
+            return self.bounds.smoek(
+                balanced_sum(M.V(v, s) for v, s in self.targets.items())
+            )
 
         func.__name__ = self.name
         return SmoekConstraint(func=func, name=self.name)

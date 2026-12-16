@@ -428,10 +428,10 @@ def test_smoek_families_of_combinations():
 
 
 def test_negations():
-    assert L.state_count(A, at_least=3).negation().ub == 2
-    assert L.state_count(A, at_most=3).negation().lb == 4
-    assert L.state_never_occurs(A).negation().lb == 1
-    assert L.state_occurs(A).negation().ub == 0
+    assert L.state_count(A, at_least=3).negation().bounds.ub == 2
+    assert L.state_count(A, at_most=3).negation().bounds.lb == 4
+    assert L.state_never_occurs(A).negation().bounds.lb == 1
+    assert L.state_occurs(A).negation().bounds.ub == 0
     assert L.state_count(A, at_least=1, at_most=2).negation() is None
     assert L.never_occurs_after(A, after_first=B).negation() is None
     assert (~L.state_count(A, at_least=3)).negation().name == L.state_count(
@@ -487,8 +487,6 @@ def test_exactly_excludes_the_other_bounds():
         (lambda: L.state_count(A, at_least=-1, at_most=2), "must not be negative"),
         (lambda: L.state_count(A, at_least=3, at_most=2), "is above at_most"),
         (lambda: L.state_at_time(A, time_step=-2), "time_step must be 0 or more"),
-        (lambda: L.InWindow(A, mode="never"), "mode must be"),
-        (lambda: L.Precedence(A, B, kind="later"), "kind must be one of"),
         (lambda: L.all_different(nodes=["X"], states=[0, 1]), "at least two nodes"),
         (lambda: L.all_of(), "at least one constraint"),
         (
@@ -519,7 +517,7 @@ def test_state_at_mvr_needs_the_last_step():
 def test_library_constraints_are_immutable():
     constraint = L.state_count(A, at_least=1, at_most=2)
     with pytest.raises(AttributeError, match="immutable"):
-        constraint.lb = 5
+        constraint.bounds = L.Bounds(5, None)
     with pytest.raises(AttributeError, match="immutable"):
         (L.state_never_occurs(A) | L.state_never_occurs(B)).op = "and"
     with pytest.raises(TypeError, match="read-only"):

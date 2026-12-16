@@ -12,11 +12,6 @@ from conin.constraints.recursive import RecursiveConstraint
 from .base import LibraryConstraint
 
 
-def _on(node: Any) -> str:
-    """``", node=..."`` for a constraint name, or ``""`` for the default node."""
-    return "" if node == "H" else f", node={node!r}"
-
-
 class SequenceConstraint(LibraryConstraint):
     """A constraint on the states of one node over time, as an automaton.
 
@@ -26,26 +21,38 @@ class SequenceConstraint(LibraryConstraint):
     empty sequence is feasible iff ``accept(start, 0)``).  ``partial(state, t,
     T)`` says whether a prefix of length ``t`` can still be completed.
 
-    From these the oracle, recursive, MVR and factor oracle forms follow.
-    Subclasses whose ``update`` ignores ``t`` and whose ``accept`` ignores
-    ``T`` (``homogeneous = True``) also have an MVR form.
+    From these the oracle, recursive and factor oracle forms follow, and the
+    MVR form if ``update`` ignores ``t`` and ``accept`` ignores ``T``
+    (:attr:`homogeneous`).  Subclasses with a smoek form implement
+    ``_to_smoek``.
     """
 
-    families: tuple[str, ...] = (
-        "oracle",
-        "factor_oracle",
-        "recursive",
-        "mvr",
-        "smoek",
-    )
     homogeneous = True
+    """bool: Whether the automaton ignores the time step (then it has an MVR form)."""
+
+    node: Any
+    time_steps: tuple[int, ...] | None
 
     def __init__(
         self, name: str, node: Any = "H", time_steps: Iterable[int] | None = None
     ) -> None:
         super().__init__(name)
-        self.node = node
-        self.time_steps = None if time_steps is None else tuple(time_steps)
+        self._set(
+            node=node, time_steps=None if time_steps is None else tuple(time_steps)
+        )
+
+    @property
+    def has_smoek_form(self) -> bool:
+        """bool: Whether this constraint is linear, so has a smoek form."""
+        return hasattr(self, "_to_smoek")
+
+    @property
+    def families(self) -> tuple[str, ...]:
+        return (
+            ("oracle", "factor_oracle", "recursive")
+            + (("mvr",) if self.homogeneous else ())
+            + (("smoek",) if self.has_smoek_form else ())
+        )
 
     def steps(self, data: Any) -> list[int]:
         """The time steps of ``node``: :attr:`time_steps`, or else ``data.T``."""
@@ -117,12 +124,6 @@ class SequenceConstraint(LibraryConstraint):
         )
 
     def _to_mvr(self) -> Constraint:
-        if not self.homogeneous:
-            raise NotImplementedError(
-                f"The constraint {self.name} depends on the time step, so it "
-                "has no MVR form"
-            )
-
         def build(hidden_markov_model: Any) -> HomMVR:
             hidden = list(hidden_markov_model.hidden_states)
             ini = {x: self.initial(x) for x in hidden}

@@ -4,17 +4,34 @@ from typing import Any
 
 from conin.exceptions import InvalidInputError
 
-from .counts import Count, CountNodes
+from .counts import Bounds, Count, CountNodes
 from .nodes import AllDifferent, AllEqual
-from .sequence import _on
 from .temporal import (
     Contiguous,
     Distinct,
+    FinalStateIs,
     ForbidTransition,
-    InWindow,
-    Precedence,
+    NeverOccursAfter,
+    OccursAfter,
+    OccursBefore,
+    OccursInWindow,
+    OccursOnlyInWindow,
     StateAt,
 )
+
+
+def _named(kw: dict[str, Any], call: str) -> dict[str, Any]:
+    """``kw``, with the name ``call`` (plus any ``node=``) unless it has one.
+
+    The default names repeat the call, e.g. ``"state_count('h0', exactly=2)"``.
+    """
+    if "name" in kw:
+        return kw
+    node = kw.get("node", "H")
+    if node != "H":
+        sep = "" if call.endswith("()") else ", "
+        call = f"{call[:-1]}{sep}node={node!r})"
+    return {**kw, "name": call}
 
 
 def state_count(
@@ -33,13 +50,8 @@ def state_count(
     ``node=``, ``time_steps=`` and ``name=`` are as for every sequence
     constraint (see the module docstring).
     """
-    if exactly is not None:
-        if at_least is not None or at_most is not None:
-            raise InvalidInputError(
-                "state_count takes exactly= or at_least=/at_most=, not both"
-            )
-        at_least = at_most = exactly
-    return Count(state, at_least, at_most, **kw)
+    bounds = Bounds.of("state_count", at_least, at_most, exactly)
+    return Count(state, bounds, **_named(kw, f"state_count({state!r}, {bounds})"))
 
 
 def state_occurs(state: Any, **kw: Any) -> Count:
@@ -48,13 +60,7 @@ def state_occurs(state: Any, **kw: Any) -> Count:
     ``node=``, ``time_steps=`` and ``name=`` are as for every sequence
     constraint (see the module docstring).
     """
-    return Count(
-        state,
-        1,
-        None,
-        name=kw.pop("name", f"state_occurs({state!r}{_on(kw.get('node', 'H'))})"),
-        **kw,
-    )
+    return Count(state, Bounds(1, None), **_named(kw, f"state_occurs({state!r})"))
 
 
 def state_never_occurs(state: Any, **kw: Any) -> Count:
@@ -63,36 +69,32 @@ def state_never_occurs(state: Any, **kw: Any) -> Count:
     ``node=``, ``time_steps=`` and ``name=`` are as for every sequence
     constraint (see the module docstring).
     """
-    return Count(
-        state,
-        None,
-        0,
-        name=kw.pop("name", f"state_never_occurs({state!r}{_on(kw.get('node', 'H'))})"),
-        **kw,
-    )
+    return Count(state, Bounds(None, 0), **_named(kw, f"state_never_occurs({state!r})"))
 
 
-def state_at_time(state: Any, *, time_step: int, **kw: Any) -> StateAt:
+def state_at_time(state: Any, *, time_step: int, **kw: Any) -> StateAt | FinalStateIs:
     """The node is ``state`` at ``time_step`` (0 is the first; -1 the last).
 
     ``node=``, ``time_steps=`` and ``name=`` are as for every sequence
     constraint (see the module docstring).
     """
+    if time_step < -1:
+        raise InvalidInputError(
+            f"time_step must be 0 or more, or -1 (the last), got {time_step}"
+        )
+    kw = _named(kw, f"state_at_time({state!r}, time_step={time_step})")
+    if time_step == -1:
+        return FinalStateIs(state, **kw)
     return StateAt(state, time_step, **kw)
 
 
-def final_state_is(state: Any, **kw: Any) -> StateAt:
+def final_state_is(state: Any, **kw: Any) -> FinalStateIs:
     """The node is ``state`` at the last time step.
 
     ``node=``, ``time_steps=`` and ``name=`` are as for every sequence
     constraint (see the module docstring).
     """
-    return StateAt(
-        state,
-        -1,
-        name=kw.pop("name", f"final_state_is({state!r}{_on(kw.get('node', 'H'))})"),
-        **kw,
-    )
+    return FinalStateIs(state, **_named(kw, f"final_state_is({state!r})"))
 
 
 def forbid_transition(*, from_state: Any, to_state: Any, **kw: Any) -> ForbidTransition:
@@ -101,12 +103,13 @@ def forbid_transition(*, from_state: Any, to_state: Any, **kw: Any) -> ForbidTra
     ``node=``, ``time_steps=`` and ``name=`` are as for every sequence
     constraint (see the module docstring).
     """
-    return ForbidTransition(from_state, to_state, **kw)
+    call = f"forbid_transition(from_state={from_state!r}, to_state={to_state!r})"
+    return ForbidTransition(from_state, to_state, **_named(kw, call))
 
 
 def occurs_in_window(
     state: Any, *, start: int = 0, end: int | None = None, **kw: Any
-) -> InWindow:
+) -> OccursInWindow:
     """The node is ``state`` at least once at the time steps ``start, ..., end - 1``.
 
     ``end`` is exclusive, as in ``range(start, end)``; ``None`` is the end of
@@ -115,12 +118,13 @@ def occurs_in_window(
     ``node=``, ``time_steps=`` and ``name=`` are as for every sequence
     constraint (see the module docstring).
     """
-    return InWindow(state, start, end, mode="at_least_once", **kw)
+    call = f"occurs_in_window({state!r}, start={start}, end={end})"
+    return OccursInWindow(state, start, end, **_named(kw, call))
 
 
 def occurs_only_in_window(
     state: Any, *, start: int = 0, end: int | None = None, **kw: Any
-) -> InWindow:
+) -> OccursOnlyInWindow:
     """The node is ``state`` only at the time steps ``start, ..., end - 1``.
 
     ``end`` is exclusive, as in ``range(start, end)``; ``None`` is the end of
@@ -129,10 +133,11 @@ def occurs_only_in_window(
     ``node=``, ``time_steps=`` and ``name=`` are as for every sequence
     constraint (see the module docstring).
     """
-    return InWindow(state, start, end, mode="only", **kw)
+    call = f"occurs_only_in_window({state!r}, start={start}, end={end})"
+    return OccursOnlyInWindow(state, start, end, **_named(kw, call))
 
 
-def never_occurs_after(state: Any, *, after_first: Any, **kw: Any) -> Precedence:
+def never_occurs_after(state: Any, *, after_first: Any, **kw: Any) -> NeverOccursAfter:
     """The node is never ``state`` after the first time it is ``after_first``.
 
     For example, ``never_occurs_after("training", after_first="deployed")``.
@@ -140,11 +145,11 @@ def never_occurs_after(state: Any, *, after_first: Any, **kw: Any) -> Precedence
     ``node=``, ``time_steps=`` and ``name=`` are as for every sequence
     constraint (see the module docstring).
     """
-    name = kw.pop("name", f"never_occurs_after({state!r}, after_first={after_first!r})")
-    return Precedence(state, after_first, kind="always_before", name=name, **kw)
+    call = f"never_occurs_after({state!r}, after_first={after_first!r})"
+    return NeverOccursAfter(state, after_first, **_named(kw, call))
 
 
-def occurs_before(state: Any, *, before_first: Any, **kw: Any) -> Precedence:
+def occurs_before(state: Any, *, before_first: Any, **kw: Any) -> OccursBefore:
     """If the node is ever ``before_first``, it is ``state`` before the first time.
 
     For example, ``occurs_before("login", before_first="purchase")``.
@@ -152,11 +157,11 @@ def occurs_before(state: Any, *, before_first: Any, **kw: Any) -> Precedence:
     ``node=``, ``time_steps=`` and ``name=`` are as for every sequence
     constraint (see the module docstring).
     """
-    name = kw.pop("name", f"occurs_before({state!r}, before_first={before_first!r})")
-    return Precedence(state, before_first, kind="once_before", name=name, **kw)
+    call = f"occurs_before({state!r}, before_first={before_first!r})"
+    return OccursBefore(state, before_first, **_named(kw, call))
 
 
-def occurs_after(state: Any, *, after_first: Any, **kw: Any) -> Precedence:
+def occurs_after(state: Any, *, after_first: Any, **kw: Any) -> OccursAfter:
     """If the node is ever ``after_first``, it is ``state`` after the first time.
 
     For example, ``occurs_after("recovery", after_first="failure")``.
@@ -164,8 +169,8 @@ def occurs_after(state: Any, *, after_first: Any, **kw: Any) -> Precedence:
     ``node=``, ``time_steps=`` and ``name=`` are as for every sequence
     constraint (see the module docstring).
     """
-    name = kw.pop("name", f"occurs_after({state!r}, after_first={after_first!r})")
-    return Precedence(state, after_first, kind="once_after", name=name, **kw)
+    call = f"occurs_after({state!r}, after_first={after_first!r})"
+    return OccursAfter(state, after_first, **_named(kw, call))
 
 
 def no_repeated_states(*, states: Any = None, **kw: Any) -> Distinct:
@@ -177,7 +182,7 @@ def no_repeated_states(*, states: Any = None, **kw: Any) -> Distinct:
     ``node=``, ``time_steps=`` and ``name=`` are as for every sequence
     constraint (see the module docstring).
     """
-    return Distinct(states, **kw)
+    return Distinct(states, **_named(kw, "no_repeated_states()"))
 
 
 def states_in_contiguous_blocks(**kw: Any) -> Contiguous:
@@ -188,7 +193,7 @@ def states_in_contiguous_blocks(**kw: Any) -> Contiguous:
     ``node=``, ``time_steps=`` and ``name=`` are as for every sequence
     constraint (see the module docstring).
     """
-    return Contiguous(**kw)
+    return Contiguous(**_named(kw, "states_in_contiguous_blocks()"))
 
 
 def count_nodes_in_state(
@@ -204,13 +209,9 @@ def count_nodes_in_state(
     For any model.  For example, ``count_nodes_in_state({("A", 8): 1, ("A",
     9): 1}, at_most=1)``: the two nodes are not both 1.
     """
-    if exactly is not None:
-        if at_least is not None or at_most is not None:
-            raise InvalidInputError(
-                "count_nodes_in_state takes exactly= or at_least=/at_most=, not both"
-            )
-        at_least = at_most = exactly
-    return CountNodes(targets, at_least, at_most, **kw)
+    bounds = Bounds.of("count_nodes_in_state", at_least, at_most, exactly)
+    name = kw.pop("name", f"count_nodes_in_state({len(targets)} nodes, {bounds})")
+    return CountNodes(targets, bounds, name=name, **kw)
 
 
 def all_different(*, nodes: Any, states: Any, **kw: Any) -> AllDifferent:

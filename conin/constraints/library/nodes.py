@@ -15,12 +15,16 @@ from .counts import balanced_sum
 class _NodesConstraint(LibraryConstraint):
     """A constraint on the states of ``nodes`` (any model)."""
 
-    families: tuple[str, ...] = ("factor_oracle", "smoek")
+    @property
+    def families(self) -> tuple[str, ...]:
+        return ("factor_oracle", "smoek")
+
+    nodes: tuple[Any, ...]
+    states: tuple[Any, ...]
 
     def __init__(self, nodes: Iterable[Any], states: Iterable[Any], name: str) -> None:
         super().__init__(name)
-        self.nodes = tuple(nodes)
-        self.states = tuple(states)
+        self._set(nodes=tuple(nodes), states=tuple(states))
         if len(self.nodes) < 2:
             raise InvalidInputError(f"{name} needs at least two nodes")
 

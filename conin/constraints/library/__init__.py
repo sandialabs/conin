@@ -28,7 +28,7 @@ pyomo and toulbar2 methods.
 :class:`Logic` for the families a combination takes.
 """
 
-from .base import LibraryConstraint
+from .base import LibraryConstraint, Logic
 from .constraints import (
     state_count,
     state_occurs,
@@ -47,16 +47,20 @@ from .constraints import (
     all_different,
     all_equal,
 )
-from .counts import Count, CountNodes
-from .logic import Logic, all_of, any_of, exactly_one_of, implies, negate
+from .counts import Bounds, Count, CountNodes
+from .logic import all_of, any_of, exactly_one_of, implies, negate
 from .nodes import AllDifferent, AllEqual
 from .sequence import SequenceConstraint
 from .temporal import (
     Contiguous,
     Distinct,
+    FinalStateIs,
     ForbidTransition,
-    InWindow,
-    Precedence,
+    NeverOccursAfter,
+    OccursAfter,
+    OccursBefore,
+    OccursInWindow,
+    OccursOnlyInWindow,
     StateAt,
 )
 
@@ -64,12 +68,17 @@ __all__ = [
     "LibraryConstraint",
     "SequenceConstraint",
     "Logic",
+    "Bounds",
     "Count",
     "CountNodes",
     "StateAt",
+    "FinalStateIs",
     "ForbidTransition",
-    "InWindow",
-    "Precedence",
+    "OccursInWindow",
+    "OccursOnlyInWindow",
+    "NeverOccursAfter",
+    "OccursBefore",
+    "OccursAfter",
     "Distinct",
     "Contiguous",
     "AllDifferent",
