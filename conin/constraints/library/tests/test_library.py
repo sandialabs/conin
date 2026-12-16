@@ -454,3 +454,14 @@ def test_state_at_mvr_needs_the_last_step():
     # to() checks the families first, so this is the error users see.
     with pytest.raises(InvalidInputError, match="'mvr'"):
         L.state_at(A, 0).to("mvr")
+
+
+def test_library_constraints_are_immutable():
+    constraint = L.count(A, 1, 2)
+    with pytest.raises(AttributeError, match="immutable"):
+        constraint.lb = 5
+    with pytest.raises(AttributeError, match="immutable"):
+        (L.never(A) | L.never(B)).op = "and"
+    with pytest.raises(TypeError, match="read-only"):
+        L.count_nodes({"X": 1}, ub=1).targets["Y"] = 1
+    assert isinstance(L.all_different(["X", "Y"], [0, 1]).nodes, tuple)

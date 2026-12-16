@@ -19,8 +19,8 @@ class _NodesConstraint(LibraryConstraint):
 
     def __init__(self, nodes: Iterable[Any], states: Iterable[Any], name: str) -> None:
         super().__init__(name)
-        self.nodes = list(nodes)
-        self.states = list(states)
+        self.nodes = tuple(nodes)
+        self.states = tuple(states)
         if len(self.nodes) < 2:
             raise InvalidInputError(f"{name} needs at least two nodes")
 

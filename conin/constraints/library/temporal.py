@@ -282,7 +282,7 @@ class Distinct(SequenceConstraint):
         name: str | None = None,
     ) -> None:
         super().__init__(name or f"distinct({node})", node, times)
-        self.states = None if states is None else list(states)
+        self.states = None if states is None else tuple(states)
         if self.states is None:
             self.families: tuple[str, ...] = (
                 "oracle",
@@ -303,7 +303,7 @@ class Distinct(SequenceConstraint):
         return s is not None
 
     def _to_smoek(self) -> Constraint:
-        states = self.states or []
+        states: tuple[Any, ...] = self.states or ()
 
         def func(M: Any, data: Any) -> list[Any]:
             T = self.steps(data)

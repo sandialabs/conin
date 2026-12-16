@@ -52,7 +52,7 @@ class Logic(LibraryConstraint):
         if op == "not" and len(parts) != 1:
             raise InvalidInputError("not takes exactly one constraint")
         super().__init__(f"{op}(" + ",".join(p.name for p in parts) + ")")
-        self.op, self.parts = op, parts
+        self.op, self.parts = op, tuple(parts)
         common = [f for f in parts[0].families if all(f in p.families for p in parts)]
         self.families = tuple(f for f in common if f != "smoek" or op == "and")
         if op == "not" and "smoek" not in self.families:
@@ -76,7 +76,7 @@ class Logic(LibraryConstraint):
         For combinations of sequence constraints (or of combinations of them).
         """
         xs = list(xs)
-        parts: list[Any] = self.parts
+        parts: tuple[Any, ...] = self.parts
         return self._reduce(p.holds(xs) for p in parts)
 
     def _reduce(self, values: Iterable[bool]) -> bool:

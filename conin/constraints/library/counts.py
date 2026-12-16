@@ -6,6 +6,7 @@ from typing import Any
 from conin.constraints.base import Constraint
 from conin.constraints.oracle import FactorOracleConstraint
 from conin.constraints.smoek import SmoekConstraint
+from conin.util.frozen import freeze
 
 from .base import bounds_hold, bounds_name, check_bounds
 from .sequence import SequenceConstraint
@@ -126,7 +127,7 @@ class CountNodes(Count):
         name: str | None = None,
     ) -> None:
         check_bounds(lb, ub)
-        self.targets = dict(targets)
+        self.targets = freeze(dict(targets))
         self.lb, self.ub = lb, ub
         self.name = name or f"count({len(self.targets)} nodes,{bounds_name(lb, ub)})"
 

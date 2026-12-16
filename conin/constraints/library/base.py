@@ -1,5 +1,6 @@
 """The base class of the library constraints."""
 
+import functools
 from collections.abc import Callable
 from typing import Any
 
@@ -31,6 +32,38 @@ class LibraryConstraint:
 
     families: tuple[str, ...] = ()
     """tuple of str: The families :meth:`to` can write this constraint in."""
+
+    _frozen = False
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        # Freeze each instance when its outermost __init__ returns, so that
+        # library constraints are immutable, like constraints (see
+        # architecture.rst, "Immutability").
+        super().__init_subclass__(**kwargs)
+        init = cls.__dict__.get("__init__")
+        if init is None:
+            return
+
+        @functools.wraps(init)
+        def frozen_init(self: Any, *args: Any, **kw: Any) -> None:
+            outermost = not self.__dict__.get("_initializing", False)
+            object.__setattr__(self, "_initializing", True)
+            try:
+                init(self, *args, **kw)
+            finally:
+                if outermost:
+                    object.__setattr__(self, "_initializing", False)
+            if outermost:
+                object.__setattr__(self, "_frozen", True)
+
+        setattr(cls, "__init__", frozen_init)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        if self._frozen:
+            raise AttributeError(
+                f"{type(self).__name__} is immutable; cannot set {name!r}"
+            )
+        object.__setattr__(self, name, value)
 
     def __init__(self, name: str) -> None:
         self.name = name

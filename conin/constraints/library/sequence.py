@@ -40,11 +40,11 @@ class SequenceConstraint(LibraryConstraint):
     ) -> None:
         super().__init__(name)
         self.node = node
-        self.times = None if times is None else list(times)
+        self.times = None if times is None else tuple(times)
 
     def steps(self, data: Any) -> list[int]:
         """The time steps of ``node``: :attr:`times`, or else ``data.T``."""
-        return list(data.T) if self.times is None else self.times
+        return list(data.T) if self.times is None else list(self.times)
 
     # The automaton
     start: Hashable = None
