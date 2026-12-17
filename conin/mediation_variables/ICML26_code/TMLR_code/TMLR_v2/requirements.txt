@@ -1,0 +1,9 @@
+# Versions used on Python 3.11. CPU execution is sufficient.
+numpy==2.4.3
+scipy==1.17.1
+matplotlib==3.10.8
+torch==2.11.0
+munch==4.0.0
+pyomo==6.10.1
+jupyterlab==4.5.6
+ipykernel==7.2.0

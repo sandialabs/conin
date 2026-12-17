@@ -1,0 +1,2 @@
+case,hours,cells,n,score_u,score_u_sd,score_c,score_c_sd,gap,gap_sd,excess_u,excess_u_sd,excess_c,excess_c_sd,infeasible_u,infeasible_c,changed_by_grid,infeasible_after_grid
+"Corrected, 12h",12,750,100,-268.7243582531072,0.7371779850470559,-270.6842057749543,1.2484702046844314,-1.959847521847101,0.6871094619955552,8.616111111111111,6.898824465975756,0.0,0.0,100,0,0,0

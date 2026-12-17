@@ -553,6 +553,14 @@ def satTime_torch_list(hmm, cst_list, length_param, min_time = 0, pro_before = 3
     #Parameters for the other fixed constraints
     fixed_init, fixed_eval, fixed_upd = init_ind_list[:-2], final_ind_list[:-2], ind_list[:-2]
 
+    def evaluations_at(t):
+        # The update already tracks promoter visits. Check that flag at the
+        # one-based deadline and evaluate all other fixed constraints at T.
+        factors = fixed_eval[:2] if t == pro_before - 1 else []
+        if t == T - 1:
+            factors += fixed_eval[2:]
+        return factors
+
     #Parameters for estimated sat time constraint.
     sat_init, sat_true_eval, sat_upd = init_ind_list[-2:], final_ind_list[-2:], ind_list[-2:]
     sat_false_eval = [1-sat_true_eval[0], sat_true_eval[1]]
@@ -574,10 +582,10 @@ def satTime_torch_list(hmm, cst_list, length_param, min_time = 0, pro_before = 3
 
     #initialize. Let u,v denote the current/past indices of fixed constrained mediation space
     #indices are kurjvs
-    gamma[0] = torch.einsum(emit_weights[0],[0], init_prob, [0],*init_ind_list, *sat_false_eval, kr_indices).cpu()
-    alpha[0] = torch.einsum(emit_weights[0],[0], init_prob, [0],*init_ind_list, *sat_true_eval, kr_indices).cpu()
+    gamma[0] = torch.einsum(emit_weights[0],[0], init_prob, [0], *init_ind_list, *sat_false_eval, *evaluations_at(0), kr_indices).cpu()
+    alpha[0] = torch.einsum(emit_weights[0],[0], init_prob, [0], *init_ind_list, *sat_true_eval, *evaluations_at(0), kr_indices).cpu()
     beta[-1] = 1
-    beta[-2] = torch.einsum(tmat,[C+1, 0], *fixed_upd, *fixed_eval[2:], emit_weights[-1], [0], js_indices[:-1]).cpu()
+    beta[-2] = torch.einsum(tmat,[C+1, 0], *fixed_upd, *evaluations_at(T-1), emit_weights[-1], [0], js_indices[:-1]).cpu()
 
     fwd_norm = torch.zeros((T,))
     bck_norm = torch.zeros((T,))
@@ -606,30 +614,15 @@ def satTime_torch_list(hmm, cst_list, length_param, min_time = 0, pro_before = 3
             fwd_norm[:t+1] = fwd_norm[:t+1] - log_running_norm #renormalize for stability
             log_running_norm = 0
         
-        if t == pro_before:
-            gamma[t] = torch.einsum(V, kr_indices, *sat_false_eval, *fixed_upd[:2], kr_indices).cpu()
-            alpha[t] = torch.einsum(V, kr_indices, *sat_true_eval, *fixed_upd[:2], kr_indices).cpu()
-            
-        elif t == T -1 :
-            gamma[t] = torch.einsum(V, kr_indices, *sat_false_eval, *fixed_eval[2:], kr_indices).cpu()
-            alpha[t] = torch.einsum(V, kr_indices, *sat_true_eval, *fixed_eval[2:], kr_indices).cpu()
-            
-        else:
-            gamma[t] = torch.einsum(V, kr_indices, *sat_false_eval, kr_indices).cpu()
-            alpha[t] = torch.einsum(V, kr_indices, *sat_true_eval, kr_indices).cpu()
-            
-
-
+        gamma[t] = torch.einsum(V, kr_indices, *sat_false_eval, *evaluations_at(t), kr_indices).cpu()
+        alpha[t] = torch.einsum(V, kr_indices, *sat_true_eval, *evaluations_at(t), kr_indices).cpu()
 
     #Compute backward messages
     log_running_norm = 0
     for t in range(T-3,-1,-1):
-        if t == (pro_before - 1):
-            beta[t] = torch.einsum(beta[t+1].to(device), kr_indices[:-1], tmat, [C+1, 0], *fixed_upd, \
-                               emit_weights[t+1], [0], *fixed_eval[:2], js_indices[:-1]).cpu()
-        else:
-            beta[t] = torch.einsum(beta[t+1].to(device), kr_indices[:-1], tmat, [C+1, 0], *fixed_upd, \
-                               emit_weights[t+1], [0], js_indices[:-1]).cpu()
+        # beta[t] contains the factors strictly after position t.
+        beta[t] = torch.einsum(beta[t+1].to(device), kr_indices[:-1], tmat, [C+1, 0], *fixed_upd,
+                               emit_weights[t+1], [0], *evaluations_at(t+1), js_indices[:-1]).cpu()
         norm = beta[t].sum()
         if norm.item() <= 0.:
             raise ValueError(f'sums to 0! at time {t} on backward pass')

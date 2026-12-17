@@ -1,0 +1,29 @@
+Seeded input CCGGCCCCAAAAAACTATACN
+3b verified all 500 pairs. Max errors prior 5.55e-17, posterior 3.33e-16
+3a Viterbi joint probability 1.3492928512000006e-18
+3c mode and maximum probability error 8 1.9121214694939326e-07
+3d mean length and maximum probability error 23.88969488715719 1.433048813642701e-07
+3d sample lengths [21, 22, 27, 22, 25]
+3c mode and maximum probability error 15 9.975163828279676e-08
+3d mean length and maximum probability error 32.35018661842186 1.7795782572549435e-07
+GEM with observations, 100 calls, max absolute count error 1.23e-13
+GEM constraints only, 30 calls, max absolute count error 9.06e-14
+1,000 paths passed. Max initial objective error over 60 histories 1.73e-11
+constrained
+  steps 488.450 +/- 37.519
+  terminal_loglik -3724.003 +/- 28.477
+  init_l2 0.668 +/- 0.149
+  trans_l2 1.554 +/- 0.132
+  emit_l2 1.197 +/- 0.248
+joint
+  steps 80.900 +/- 39.679
+  terminal_loglik -4010.779 +/- 22.713
+  init_l2 0.699 +/- 0.019
+  trans_l2 1.854 +/- 0.064
+  emit_l2 1.136 +/- 0.214
+unconstrained
+  steps 463.900 +/- 52.685
+  terminal_loglik -3968.682 +/- 28.131
+  init_l2 1.001 +/- 0.249
+  trans_l2 1.737 +/- 0.160
+  emit_l2 1.404 +/- 0.262

@@ -1,0 +1,2 @@
+12 small cases passed (ILP, MVR, DP, enumeration). Maximum log score difference 1.78e-15
+150 Figure 5 cases passed (MVR, DP). Maximum log score difference 2.73e-12
