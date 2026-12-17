@@ -381,3 +381,19 @@ def test_partial_is_feasible_is_for_constrained_hmms_only():
         TypeError, match="only defined for a constrained HiddenMarkovModel"
     ):
         partial_is_feasible(cmodel, T=3, seq=[0])
+
+
+def test_library_constraints_are_checked():
+    import conin.constraints.library as L
+
+    hmm = hmm_examples.sticky_hmm()
+    a, b = hmm.hidden_states[:2]
+    cmodel = ConstrainedGraphicalModel(hmm, [L.final_state_is(b)])
+    assert is_feasible(cmodel, [a, a, b])
+    assert not is_feasible(cmodel, [a, b, a])
+    assert partial_is_feasible(
+        ConstrainedGraphicalModel(hmm, [L.state_never_occurs(b)]), T=3, seq=[a]
+    )
+    assert not partial_is_feasible(
+        ConstrainedGraphicalModel(hmm, [L.state_never_occurs(b)]), T=3, seq=[b]
+    )

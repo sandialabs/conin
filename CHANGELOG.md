@@ -87,6 +87,12 @@ Highlights
   The library's combinators (all_of, any_of, exactly_one_of, negate,
   implies, and the &, |, ^, ~ operators on library constraints) are
   replaced by these functions, which take library constraints too.
+- ConstrainedGraphicalModel takes library constraints as they are (family
+  "library"): each representation writes them in the first family of
+  conin.constraints.library.base.FAMILY_PREFERENCE (mvr, recursive, oracle,
+  factor_oracle, smoek) that it accepts, so one model works with every
+  method that can solve its constraints. cmodel.written_constraints(family)
+  returns the constraints with the library ones written in a family.
 - New conin.constraints.smoek_to_pyomo(constraint) writes a smoek
   constraint (or combination) as a pyomo constraint.
 - PyomoConstraint and SmoekConstraint take logic=(op, parts), set by the

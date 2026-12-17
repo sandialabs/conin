@@ -51,6 +51,31 @@ A ``"smoek"`` constraint also works with the methods that take ``"pyomo"``
 and ``"toulbar2"`` constraints (``integer_program`` and ``toulbar2``), so the
 library doesn't write those two families itself.
 
+A constrained model also takes library constraints as they are. Each method
+then writes them in a family it accepts (``"mvr"`` for ``mvr_viterbi``,
+``"oracle"`` for ``a_star``, ``"factor_oracle"`` for variable elimination,
+``"smoek"`` for ``integer_program`` and ``toulbar2``; see
+:data:`~conin.constraints.library.base.FAMILY_PREFERENCE`), so the same model
+works with every method that can solve its constraints:
+
+.. testcode::
+   :skipif: not toulbar2_available
+
+   cmodel = ConstrainedGraphicalModel(sticky_hmm(), constraints=[ten_to_twelve])
+   for method in ["variable_elimination", "a_star", "toulbar2"]:
+       results = map_query(cmodel, method=method, evidence=observed)
+       print(f"{method:20}", results.solution.states.count("h0"))
+
+.. testoutput::
+   :skipif: not toulbar2_available
+
+   variable_elimination 12
+   a_star               12
+   toulbar2             12
+
+They can be mixed with constraints of a family, if one method accepts them
+all; ``cmodel.constraints`` keeps the library constraints as they were given.
+
 Constraints on a sequence
 -------------------------
 

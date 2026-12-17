@@ -1,11 +1,19 @@
 """The base class of the library constraints, and their logical combinations."""
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, ClassVar
 
 from conin.constraints.base import Constraint
 from conin.exceptions import InvalidInputError
 from conin.util.frozen import freeze
+
+FAMILY_PREFERENCE = ("mvr", "recursive", "oracle", "factor_oracle", "smoek")
+"""The families a representation writes a library constraint in, best first.
+
+A representation uses the first of them that the constraint takes and the
+representation accepts (e.g. ``"oracle"`` for A*, whose oracles prune
+partial sequences, and ``"smoek"`` for the integer program).
+"""
 
 
 class LibraryConstraint:
@@ -16,9 +24,17 @@ class LibraryConstraint:
     description can be solved by every method that accepts one of
     :attr:`families`.
 
+    A library constraint can also be given to a
+    :class:`~conin.constrained_models.ConstrainedGraphicalModel` as it is: each
+    method then writes it in a family that its representation accepts (see
+    :data:`FAMILY_PREFERENCE`).
+
     Subclasses override :attr:`families` and implement one ``_to_<family>``
     method per family.
     """
+
+    family: ClassVar[str] = "library"
+    """str: The pseudo-family of library constraints in a constrained model."""
 
     @property
     def families(self) -> tuple[str, ...]:

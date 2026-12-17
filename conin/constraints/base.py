@@ -56,8 +56,8 @@ class Constraint(ABC):
         )
 
 
-def constraint_families(constraints: Iterable[Constraint]) -> set[str | None]:
-    """The set of distinct families of ``constraints``."""
+def constraint_families(constraints: Iterable[Any]) -> set[str | None]:
+    """The set of distinct families of ``constraints`` (their ``family``)."""
     return {type(c).family for c in constraints}
 
 

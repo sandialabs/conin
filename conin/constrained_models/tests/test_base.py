@@ -498,3 +498,58 @@ def test_the_sampling_methods_are_not_on_the_model():
         "generate_observed_from_hidden",
     ):
         assert not hasattr(ConstrainedGraphicalModel, name)
+
+
+# --- library constraints ------------------------------------------------------
+
+
+def test_library_constraints_are_kept_and_written_per_representation():
+    import conin.constraints.library as L
+
+    hmm = tc.sticky_hmm()
+    state = hmm.hidden_states[0]
+    constraint = L.state_occurs(state)
+    cmodel = ConstrainedGraphicalModel(hmm, [constraint])
+    assert cmodel.constraints == (constraint,)
+    assert cmodel.constraint_families == ("library",)
+    # Each representation sees the constraint in a family it accepts.
+    assert type(cmodel.representation("oracle").constraints[0]).family == "oracle"
+    assert type(cmodel.representation("recursive").constraints[0]).family == (
+        "recursive"
+    )
+    assert [type(c).family for c in cmodel.written_constraints("smoek")] == ["smoek"]
+
+
+def test_library_constraint_without_a_family_the_model_accepts_is_rejected():
+    import conin.constraints.library as L
+
+    mn = DiscreteMarkovNetwork(
+        states={"A": [0, 1], "B": [0, 1]},
+        factors=[DiscreteFactor(nodes=["A", "B"], values=[1, 2, 3, 4])],
+    )
+    # No representation of a Markov network accepts pyomo and toulbar2
+    # constraints together, whatever family the library constraint takes.
+    with pytest.raises(InvalidInputError, match="accepts the library constraints"):
+        ConstrainedGraphicalModel(
+            mn, [pyomo_c, tb2_c, L.all_equal(nodes=["A", "B"], states=[0, 1])]
+        )
+
+
+def test_library_constraint_rejected_by_a_representation_kind():
+    import conin.constraints.library as L
+
+    cmodel = ConstrainedGraphicalModel(
+        tc.sticky_hmm(), [L.state_occurs(tc.sticky_hmm().hidden_states[0])]
+    )
+    with pytest.raises(InvalidInputError, match="No 'matvec' representation"):
+        cmodel.representation("matvec")
+
+
+def test_unsupported_family_is_named_before_library_constraints():
+    import conin.constraints.library as L
+
+    cmodel = ConstrainedGraphicalModel(
+        tc.sticky_hmm(), [tb2_c, L.state_occurs(tc.sticky_hmm().hidden_states[0])]
+    )
+    with pytest.raises(InvalidInputError, match="constraint family 'toulbar2'"):
+        cmodel.representation("pyomo")

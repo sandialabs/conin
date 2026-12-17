@@ -312,10 +312,13 @@ def _check_constraints(
         The hidden-state sequence (HMMs; used by ``"mvr"`` and
         ``"recursive"`` constraints).
     """
-    constraints = [c for c in cmodel.constraints if type(c).family != "smoek"]
+    # Library constraints are checked in their factor_oracle form, which
+    # every one of them takes.
+    given = cmodel.written_constraints("factor_oracle")
+    constraints = [c for c in given if type(c).family != "smoek"]
     smoek_constraints = cast(
         list[SmoekConstraint],
-        [c for c in cmodel.constraints if type(c).family == "smoek"],
+        [c for c in given if type(c).family == "smoek"],
     )
     if smoek_constraints:
         # The smoek constraints are compiled together, into one factor

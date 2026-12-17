@@ -108,6 +108,12 @@ Representations and dispatch
   constrained model accepts a constraint family only if some builder is
   registered for it. Supporting a new family or model means registering a
   builder.
+- Library constraints (``conin.constraints.library``) have the pseudo-family
+  ``"library"``, for which no builder is registered: a constrained model
+  keeps them as they were given, and ``representation(kind)`` writes each
+  one in the first family of ``FAMILY_PREFERENCE`` that it takes and the
+  ``kind`` builder accepts, before it calls the builder. Builders therefore
+  only see constraints of registered families.
 - There is one constrained model class, ``ConstrainedGraphicalModel``. Its
   ``model_type`` is the nearest class in ``type(model).__mro__`` with a
   registered builder, so a subclass of a model class uses the builders of
