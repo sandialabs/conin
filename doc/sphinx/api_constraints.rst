@@ -134,6 +134,57 @@ for a disjunction, and compares it with the other ways to state one.
 
 .. autofunction:: conin.constraints.smoek_constraint_fn
 
+Combining constraints
+---------------------
+
+``And``, ``Or``, ``Xor`` (exactly one), ``Not`` and ``Implies(condition,
+consequence)`` (from ``conin.constraints``) combine constraints of one family into a constraint of the same family, so
+a combination is accepted wherever its parts are. Combinations nest.
+
+.. testcode::
+
+   from conin.constraints import Not, OracleConstraint, Or
+
+   has_h0 = OracleConstraint(func=lambda s: "h0" in s.values(), name="has_h0")
+   ends_h1 = OracleConstraint(func=lambda s: s[max(s)] == "h1", name="ends_h1")
+   either = Or(has_h0, Not(ends_h1))
+   print(either.name, either({0: "h1", 1: "h1"}), either({0: "h1", 1: "h0"}))
+
+.. testoutput::
+
+   Or(has_h0, Not(ends_h1)) False True
+
+How each family states a combination:
+
+- Oracle, factor oracle, recursive and MVR constraints evaluate their parts
+  (a factor oracle's scope is the union of its parts' scopes; a recursive
+  constraint runs its parts' states side by side; MVRs use ``mvr_and``,
+  ``mvr_or`` and ``mvr_not``). The oracle forms of ``negate`` can't prune
+  partial sequences in A*.
+- Pyomo and smoek constraints put each part of ``Or`` and ``Xor`` on a Pyomo disjunct with a binary indicator, and
+  Pyomo's ``gdp.bigm`` transformation computes the big-M constants. A
+  part's pyomo function gets a block on which its components go (reading
+  ``model.V`` and the integer program's other components works as usual).
+  For smoek constraints, variable elimination and A* evaluate the parts
+  instead. See :doc:`disjunctive_constraints` for a worked example.
+- ``Not`` of a pyomo or smoek constraint negates its linear constraints
+  (``not (e <= u)`` is ``e >= u + 1``), so they must have integer
+  coefficients on integer variables, and the part may not declare
+  variables of its own; otherwise solving raises ``InvalidInputError``.
+  Negations of combinations are pushed down to their parts first
+  (``Not(Or(a, b))`` is ``And(Not(a), Not(b))``).
+- Toulbar2 constraints take only ``And``: a toulbar2 cost function can't
+  be switched off. Write the parts as smoek constraints instead, which the
+  toulbar2 method also takes.
+
+Combining constraints of different families raises ``InvalidInputError``.
+The same functions combine library constraints (:doc:`api_library_constraints`)
+into a ``Logic``, which is written in any family that all its parts take.
+There are no ``&``, ``|`` and ``~`` operators: write ``Or(a, b)``.
+
+.. automodule:: conin.constraints.logic
+   :members: And, Or, Xor, Not, Implies, Logic
+
 Specialized Modules
 -------------------
 

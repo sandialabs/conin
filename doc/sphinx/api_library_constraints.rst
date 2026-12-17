@@ -122,45 +122,39 @@ families:
 Combining constraints
 ---------------------
 
-``all_of``, ``any_of``, ``exactly_one_of``, ``negate`` and
-``implies(condition=..., consequence=...)`` combine library constraints into
-another library constraint; ``a & b``, ``a | b``, ``a ^ b`` and ``~a`` are
-the same as the first four. A combination is written in a family by writing
-each part in it, so it takes the families that all its parts take, except
-smoek:
-
-- ``all_of`` takes smoek when its parts do;
-- ``negate`` takes smoek when the negation of its part is again a library
-  constraint with a smoek form: ``~state_count(s, at_least=k)`` is
-  ``state_count(s, at_most=k - 1)``, and ``~any_of(a, b)`` is
-  ``all_of(~a, ~b)``;
-- ``any_of`` and ``exactly_one_of`` have no smoek form (a linear disjunction
-  needs an auxiliary variable, see :doc:`disjunctive_constraints`).
+``And``, ``Or``, ``Xor``, ``Not`` and ``Implies`` (from
+``conin.constraints``) combine library constraints into another library
+constraint, a :class:`~conin.constraints.Logic`. A combination is written in a family by writing
+each part in it and combining them with the family's own combinations (see
+"Combining constraints" in :doc:`api_constraints`), so it takes every family
+that all its parts take. ``Not`` of a constraint whose negation is again
+a library constraint is written as that negation: ``Not(state_count(s,
+at_least=k))`` is ``state_count(s, at_most=k - 1)``, which in smoek needs no
+binary variable.
 
 .. testcode::
 
-   from conin.constraints.library import final_state_is, implies, state_occurs
+   from conin.constraints import Implies, Not, Or
+   from conin.constraints.library import final_state_is, state_occurs
 
-   either = state_count("h0", at_least=13) | final_state_is("h1")
+   either = Or(state_count("h0", at_least=13), final_state_is("h1"))
    print(either.families)
-   print((~state_count("h0", at_least=13)).families)
+   print(Not(state_count("h0", at_least=13)).families)
 
-   ran_then_ended_running = implies(condition=state_occurs("h1"),
-                                    consequence=final_state_is("h1"))
+   ran_then_ended_running = Implies(state_occurs("h1"), final_state_is("h1"))
    cmodel = ConstrainedGraphicalModel(
        sticky_hmm(), constraints=[ran_then_ended_running.to("recursive")])
    print(*map_query(cmodel, method="a_star", evidence=observed).solution.states)
 
 .. testoutput::
 
-   ('oracle', 'factor_oracle', 'recursive', 'mvr')
+   ('oracle', 'factor_oracle', 'recursive', 'mvr', 'smoek')
    ('oracle', 'factor_oracle', 'recursive', 'mvr', 'smoek')
    h0 h0 h0 h0 h0 h0 h0 h0 h0 h0 h0 h0 h0 h0 h0
 
-The oracle forms of ``negate`` can't prune partial sequences, so A* checks
-them only on complete ones. To combine constraints written for one family,
-use that family's tools instead (a predicate for oracles, ``mvr_and`` and
-``mvr_or`` for MVRs).
+The oracle forms of ``Not`` can't prune partial sequences, so A* checks
+them only on complete ones. The same functions combine constraints written
+for one family (see :doc:`api_constraints`).
 
 Reference
 ---------

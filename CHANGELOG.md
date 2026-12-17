@@ -70,13 +70,25 @@ Highlights
   count_nodes_in_state, all_different(nodes=, states=), all_equal.
   constraint.to(family) writes one in "oracle", "factor_oracle",
   "recursive", "mvr" or "smoek" (which also serves the pyomo and toulbar2
-  methods). all_of, any_of, exactly_one_of, negate and implies(condition=,
-  consequence=) (or &, |, ^, ~) combine them in every family the parts
-  share; smoek takes and, and not when the negation is again a library
-  constraint. The examples' factor_oracle, oracle, recursive and smoek
+  methods). conin.constraints.And, Or, Xor, Not and Implies combine them
+  in every family the parts share. The examples' factor_oracle, oracle, recursive and smoek
   constraints come from it, and the HMM examples gained an "mvr" family.
   It replaces conin.constraints.oracle.library, which is removed (see the
   table).
+- New conin.constraints.And, Or, Xor (exactly one), Not and
+  Implies(condition, consequence) combine constraints of one family into
+  a constraint of that family, for every family; combinations nest. Pyomo
+  and smoek constraints become Pyomo disjunctions with automatic big-M
+  constants (gdp.bigm), so integer_program and toulbar2 solve them, and
+  variable elimination and A* evaluate smoek combinations. Not of a
+  pyomo or smoek constraint needs integer coefficients and no variables of
+  its own. Toulbar2 constraints take only And. The library's combinators
+  (all_of, any_of, exactly_one_of, negate, implies, and the &, |, ^, ~
+  operators on library constraints) are replaced by these functions, which
+  take library constraints too.
+- PyomoConstraint and SmoekConstraint take logic=(op, parts), set by the
+  combinations; the toulbar2 translation of smoek constraints names the
+  variables they declare by their full Pyomo name.
 - pgmax, pomegranate and pyagrum support is removed.
 - CONIN has type hints, and a py.typed marker, so type checkers and editors
   see its signatures; CI checks them with mypy. TimeExpression is an
@@ -157,10 +169,8 @@ Migration table (old -> new)
                                        step u - 1 and, without upper_t, at
                                        the last step; end is exclusive
     and_constraints, or_constraints, xor_constraints, not_constraint
-                                    -> all_of, any_of, exactly_one_of,
-                                       negate (on library constraints; for
-                                       oracles of your own, write the
-                                       predicate)
+                                    -> conin.constraints.And, Or, Xor,
+                                       Not (on constraints of any family)
   OracleConstraint(nodes=...)       -> conin.constraints.FactorOracleConstraint
   conin.examples.markov_network.random_markov_network(seed, N, M, k, ...)
                                     -> conin.graphical_models.random_mn(
