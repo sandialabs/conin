@@ -148,7 +148,7 @@ class Count(SequenceConstraint):
         return Count(
             self.state,
             bounds,
-            f"negate({self.name})",
+            f"Not({self.name})",
             node=self.node,
             time_steps=self.time_steps,
         )
@@ -184,7 +184,7 @@ class CountNodes(LibraryConstraint):
         bounds = self.bounds.negation()
         if bounds is None:
             return None
-        return CountNodes(self.targets, bounds, f"negate({self.name})")
+        return CountNodes(self.targets, bounds, f"Not({self.name})")
 
     def _to_factor_oracle(self) -> Constraint:
         def func(states: dict[Any, Any]) -> bool:

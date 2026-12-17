@@ -16,11 +16,11 @@ from conin.config import default_mip_solver
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints import (
     Toulbar2Constraint,
-    all_of,
-    any_of,
-    exactly_one_of,
-    implies,
-    negate,
+    And,
+    Implies,
+    Not,
+    Or,
+    Xor,
     pyomo_constraint_fn,
     smoek_constraint_fn,
 )
@@ -100,11 +100,11 @@ def _combine(op, *parts):
         "implies": lambda xs: (not tests[0](xs)) or tests[1](xs),
     }[op]
     build = {
-        "or": any_of,
-        "and": all_of,
-        "xor": exactly_one_of,
-        "not": negate,
-        "implies": lambda a, b: implies(condition=a, consequence=b),
+        "or": Or,
+        "and": And,
+        "xor": Xor,
+        "not": Not,
+        "implies": Implies,
     }[op]
     return (
         predicate,
@@ -166,9 +166,7 @@ def test_negate_of_a_fractional_bound():
     def at_most_three_and_a_half(M, data):
         M.c = pe.Constraint(expr=sum(M.V("H", t, B) for t in data.T) <= 3.5)
 
-    cmodel = ConstrainedGraphicalModel(
-        HMM, constraints=[negate(at_most_three_and_a_half)]
-    )
+    cmodel = ConstrainedGraphicalModel(HMM, constraints=[Not(at_most_three_and_a_half)])
     states = map_query(cmodel, method="integer_program", evidence=OBSERVED)
     optimum, _ = best(lambda xs: list(xs).count(B) >= 4, OBSERVED)
     assert log_potential(
@@ -182,7 +180,7 @@ def test_negate_rejects_fractional_coefficients():
     def half(M, data):
         M.c = pe.Constraint(expr=0.5 * M.V("H", 0, A) <= 0.25)
 
-    cmodel = ConstrainedGraphicalModel(HMM, constraints=[negate(half)])
+    cmodel = ConstrainedGraphicalModel(HMM, constraints=[Not(half)])
     with pytest.raises(InvalidInputError, match="integer coefficients"):
         map_query(cmodel, method="integer_program", evidence=OBSERVED)
 
@@ -195,7 +193,7 @@ def test_negate_rejects_parts_with_their_own_variables():
         M.z = smoek.binary_variable()
         return M.z + M.V("H", 0, A) >= 1
 
-    cmodel = ConstrainedGraphicalModel(HMM, constraints=[negate(with_aux)])
+    cmodel = ConstrainedGraphicalModel(HMM, constraints=[Not(with_aux)])
     with pytest.raises(InvalidInputError, match="its own variables"):
         map_query(cmodel, method="integer_program", evidence=OBSERVED)
 
@@ -207,13 +205,13 @@ def test_negating_a_constraint_without_constraints_is_infeasible():
     def nothing(M, data):
         return []
 
-    cmodel = ConstrainedGraphicalModel(HMM, constraints=[negate(nothing)])
+    cmodel = ConstrainedGraphicalModel(HMM, constraints=[Not(nothing)])
     results = map_query(cmodel, method="integer_program", evidence=OBSERVED)
     assert results.solutions == ()
 
 
 @needs_toulbar2
-def test_all_of_toulbar2_constraints_applies_both():
+def test_And_of_toulbar2_constraints_applies_both():
     def last_is(state):
         def func(model, data):
             index, value, _ = model.V("H", data.T[-1], state)
@@ -225,8 +223,8 @@ def test_all_of_toulbar2_constraints_applies_both():
         return Toulbar2Constraint(func=func, name=f"last_{state}")
 
     for constraint, expected in [
-        (all_of(last_is(B)), B),
-        (all_of(last_is(C), last_is(C)), C),
+        (And(last_is(B)), B),
+        (And(last_is(C), last_is(C)), C),
     ]:
         cmodel = ConstrainedGraphicalModel(HMM, constraints=[constraint])
         results = map_query(cmodel, method="toulbar2", evidence=OBSERVED)

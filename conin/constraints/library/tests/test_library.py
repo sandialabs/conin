@@ -5,6 +5,7 @@ import itertools
 import pytest
 
 import conin.constraints.library as L
+from conin.constraints import And, Implies, Not, Or, Xor
 from conin.constraints.mvr.base import HomMVR
 from conin.examples.hidden_markov_model import three_state_hmm
 from conin.exceptions import InvalidInputError
@@ -249,7 +250,7 @@ class TestOracleForm:
     def test_or_constraints(self):
         constraint1 = O(L.state_count("h", at_least=3))
         constraint2 = O(L.state_count("h", at_most=1))
-        constraint = O(L.any_of(lib(constraint1), lib(constraint2)))
+        constraint = O(Or(lib(constraint1), lib(constraint2)))
         assert constraint(_d([]))
         assert constraint(_d([1, 2, "h", 1, 2]))
         assert not constraint(_d(["h", "h"]))
@@ -263,7 +264,7 @@ class TestOracleForm:
 
     def test_not_constraint(self):
         constraint = O(L.state_count("h", exactly=2))
-        constraint = O(L.negate(lib(constraint)))
+        constraint = O(Not(lib(constraint)))
         assert constraint(_d([]))
         assert constraint(_d([1, 2, "h", 1, 2]))
         assert not constraint(_d(["h", "h"]))
@@ -278,7 +279,7 @@ class TestOracleForm:
     def test_xor_constraints(self):
         constraint1 = O(L.state_count("h", at_least=2))
         constraint2 = O(L.state_count("h", at_most=2))
-        constraint = O(L.exactly_one_of(lib(constraint1), lib(constraint2)))
+        constraint = O(Xor(lib(constraint1), lib(constraint2)))
         assert constraint(_d([]))
         assert constraint(_d([1, 2, "h", 1, 2]))
         assert not constraint(_d(["h", "h"]))
@@ -292,20 +293,20 @@ class TestOracleForm:
 
         constraint1 = O(L.state_count("h", at_least=3))
         constraint2 = O(L.state_count("h", at_most=1))
-        constraint = O(L.exactly_one_of(lib(constraint1), lib(constraint2)))
+        constraint = O(Xor(lib(constraint1), lib(constraint2)))
         assert not constraint(_d(["h", "h"]))
 
         assert constraint.partial_func(3, _d(["h", "h"]))
 
         constraint1 = O(L.state_count("h", at_most=2))
         constraint2 = O(L.state_count("h", at_most=1))
-        constraint = O(L.exactly_one_of(lib(constraint1), lib(constraint2)))
+        constraint = O(Xor(lib(constraint1), lib(constraint2)))
         assert not constraint.partial_func(10, _d(["h", "h", "h"]))
 
     def test_and_constraints(self):
         constraint1 = O(L.state_count("h", at_least=2))
         constraint2 = O(L.state_count("h", at_most=2))
-        constraint = O(L.all_of(lib(constraint1), lib(constraint2)))
+        constraint = O(And(lib(constraint1), lib(constraint2)))
         assert not constraint(_d([]))
         assert not constraint(_d([1, 2, "h", 1, 2]))
         assert constraint(_d(["h", "h"]))
@@ -340,11 +341,11 @@ CASES = [
     L.occurs_after(A, after_first=C),
     L.no_repeated_states(),
     L.states_in_contiguous_blocks(),
-    L.state_count(A, at_least=2) | L.final_state_is(C),
-    ~L.state_count(B, at_least=2),
-    L.exactly_one_of(L.state_occurs(A), L.state_at_time(C, time_step=0)),
-    L.implies(condition=L.state_occurs(A), consequence=L.final_state_is(B)),
-    ~(L.state_count(A, at_least=2) | L.state_never_occurs(C)),
+    Or(L.state_count(A, at_least=2), L.final_state_is(C)),
+    Not(L.state_count(B, at_least=2)),
+    Xor(L.state_occurs(A), L.state_at_time(C, time_step=0)),
+    Implies(L.state_occurs(A), L.final_state_is(B)),
+    Not(Or(L.state_count(A, at_least=2), L.state_never_occurs(C))),
 ]
 SEQS = [xs for T in range(1, 5) for xs in itertools.product([A, B, C], repeat=T)]
 
@@ -411,11 +412,11 @@ def test_families():
 
 def test_combinations_take_the_families_their_parts_share():
     for combination in [
-        L.state_count(A, at_least=2) & L.state_never_occurs(B),
-        L.state_count(A, at_least=2) | L.state_never_occurs(B),
-        L.state_count(A, at_least=2) ^ L.state_never_occurs(B),
-        ~L.state_count(A, at_least=1, at_most=2),
-        ~L.never_occurs_after(A, after_first=B),
+        And(L.state_count(A, at_least=2), L.state_never_occurs(B)),
+        Or(L.state_count(A, at_least=2), L.state_never_occurs(B)),
+        Xor(L.state_count(A, at_least=2), L.state_never_occurs(B)),
+        Not(L.state_count(A, at_least=1, at_most=2)),
+        Not(L.never_occurs_after(A, after_first=B)),
     ]:
         assert combination.families == (
             "oracle",
@@ -424,14 +425,16 @@ def test_combinations_take_the_families_their_parts_share():
             "mvr",
             "smoek",
         )
-    assert "smoek" not in (L.state_occurs(A) | L.states_in_contiguous_blocks()).families
+    assert (
+        "smoek" not in Or(L.state_occurs(A), L.states_in_contiguous_blocks()).families
+    )
 
 
 def test_negation_with_an_exact_negation_needs_no_disjunction():
-    negated = (~L.state_count(A, at_least=2)).to("smoek")
+    negated = Not(L.state_count(A, at_least=2)).to("smoek")
     assert negated.logic is None
-    assert negated.name == f"negate(state_count({A!r}, at_least=2))"
-    assert (~L.never_occurs_after(A, after_first=B)).to("smoek").logic is not None
+    assert negated.name == f"Not(state_count({A!r}, at_least=2))"
+    assert Not(L.never_occurs_after(A, after_first=B)).to("smoek").logic is not None
 
 
 def test_negations():
@@ -441,9 +444,10 @@ def test_negations():
     assert L.state_occurs(A).negation().bounds.ub == 0
     assert L.state_count(A, at_least=1, at_most=2).negation() is None
     assert L.never_occurs_after(A, after_first=B).negation() is None
-    assert (~L.state_count(A, at_least=3)).negation().name == L.state_count(
-        A, at_least=3
-    ).name
+    assert (
+        Not(L.state_count(A, at_least=3)).negation().name
+        == L.state_count(A, at_least=3).name
+    )
 
 
 def test_names_read_like_the_calls():
@@ -460,10 +464,10 @@ def test_names_read_like_the_calls():
     assert L.never_occurs_after(A, after_first=B).name == (
         f"never_occurs_after({A!r}, after_first={B!r})"
     )
-    assert (L.state_never_occurs(A) & L.state_never_occurs(B)).name == (
-        f"all_of(state_never_occurs({A!r}), state_never_occurs({B!r}))"
+    assert And(L.state_never_occurs(A), L.state_never_occurs(B)).name == (
+        f"And(state_never_occurs({A!r}), state_never_occurs({B!r}))"
     )
-    assert (~L.state_count(A, at_least=2)).negation().name == (
+    assert Not(L.state_count(A, at_least=2)).negation().name == (
         f"state_count({A!r}, at_least=2)"
     )
     assert L.state_count(A, at_least=1, name="mine").to("oracle").name == "mine"
@@ -476,8 +480,6 @@ def test_options_are_keyword_only():
         L.occurs_in_window(A, 1, 3)
     with pytest.raises(TypeError):
         L.forbid_transition(A, B)
-    with pytest.raises(TypeError):
-        L.implies(L.state_occurs(A), L.final_state_is(B))
 
 
 def test_exactly_excludes_the_other_bounds():
@@ -495,17 +497,17 @@ def test_exactly_excludes_the_other_bounds():
         (lambda: L.state_count(A, at_least=3, at_most=2), "is above at_most"),
         (lambda: L.state_at_time(A, time_step=-2), "time_step must be 0 or more"),
         (lambda: L.all_different(nodes=["X"], states=[0, 1]), "at least two nodes"),
-        (lambda: L.all_of(), "at least one constraint"),
+        (lambda: And(), "at least one constraint"),
         (
-            lambda: L.all_of(L.state_never_occurs(A).to("oracle")),
-            "combines library constraints",
+            lambda: And(L.state_occurs(A), L.state_never_occurs(A).to("oracle")),
+            "write library constraints in the family",
         ),
         (
             lambda: L.state_count(A, at_least=1).to("pyomo"),
             "cannot be written in the 'pyomo'",
         ),
         (
-            lambda: (L.state_occurs(A) | L.states_in_contiguous_blocks()).to("smoek"),
+            lambda: Or(L.state_occurs(A), L.states_in_contiguous_blocks()).to("smoek"),
             "cannot be written",
         ),
     ],
@@ -526,7 +528,7 @@ def test_library_constraints_are_immutable():
     with pytest.raises(AttributeError, match="immutable"):
         constraint.bounds = L.Bounds(5, None)
     with pytest.raises(AttributeError, match="immutable"):
-        (L.state_never_occurs(A) | L.state_never_occurs(B)).op = "and"
+        Or(L.state_never_occurs(A), L.state_never_occurs(B)).op = "and"
     with pytest.raises(TypeError, match="read-only"):
         L.count_nodes_in_state({"X": 1}, at_most=1).targets["Y"] = 1
     assert isinstance(L.all_different(nodes=["X", "Y"], states=[0, 1]).nodes, tuple)

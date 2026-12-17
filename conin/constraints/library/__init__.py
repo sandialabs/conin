@@ -23,12 +23,12 @@ several nodes (``count_nodes_in_state``, ``all_different``, ``all_equal``) take
 ``"factor_oracle"`` and ``"smoek"``; smoek constraints also work with the
 pyomo and toulbar2 methods.
 
-``all_of``, ``any_of``, ``exactly_one_of``, ``negate`` and ``implies`` (or ``&``,
-``|``, ``^`` and ``~``) combine library constraints into another one; see
-:class:`Logic` for the families a combination takes.
+:func:`conin.constraints.And`, ``Or``, ``Xor``, ``Not`` and ``Implies``
+combine library constraints into another one; see
+:class:`conin.constraints.Logic` for the families a combination takes.
 """
 
-from .base import LibraryConstraint, Logic
+from .base import LibraryConstraint
 from .constraints import (
     state_count,
     state_occurs,
@@ -48,7 +48,6 @@ from .constraints import (
     all_equal,
 )
 from .counts import Bounds, Count, CountNodes
-from .logic import all_of, any_of, exactly_one_of, implies, negate
 from .nodes import AllDifferent, AllEqual
 from .sequence import SequenceConstraint
 from .temporal import (
@@ -67,7 +66,6 @@ from .temporal import (
 __all__ = [
     "LibraryConstraint",
     "SequenceConstraint",
-    "Logic",
     "Bounds",
     "Count",
     "CountNodes",
@@ -99,9 +97,4 @@ __all__ = [
     "count_nodes_in_state",
     "all_different",
     "all_equal",
-    "all_of",
-    "any_of",
-    "exactly_one_of",
-    "negate",
-    "implies",
 ]

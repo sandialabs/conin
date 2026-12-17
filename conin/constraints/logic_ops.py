@@ -3,7 +3,7 @@
 from collections.abc import Iterable
 
 OPERATORS = ("and", "or", "xor", "not")
-NAMES = {"and": "all_of", "or": "any_of", "xor": "exactly_one_of", "not": "negate"}
+NAMES = {"and": "And", "or": "Or", "xor": "Xor", "not": "Not"}
 
 
 def reduce(op: str, values: Iterable[bool]) -> bool:

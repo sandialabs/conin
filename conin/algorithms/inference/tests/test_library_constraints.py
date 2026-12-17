@@ -10,6 +10,7 @@ import math
 import pytest
 
 import conin.constraints.library as L
+from conin.constraints import And, Implies, Not, Or, Xor
 from conin.algorithms.inference.query import map_query
 from conin.algorithms.scoring import log_potential
 from conin.config import default_mip_solver
@@ -36,13 +37,15 @@ CONSTRAINTS = [
     L.occurs_after(C, after_first=B),
     L.no_repeated_states(states=STATES),  # infeasible for 5 steps
     L.states_in_contiguous_blocks(),
-    L.state_count(A, at_least=2) | L.final_state_is(C),
-    L.state_count(B, at_least=1, at_most=2)
-    & L.forbid_transition(from_state=A, to_state=B),
-    ~L.state_count(B, at_least=2),
-    ~(L.state_count(A, at_least=2) | L.state_never_occurs(C)),
-    L.exactly_one_of(L.state_never_occurs(A), L.final_state_is(A)),
-    L.implies(condition=L.state_occurs(A), consequence=L.final_state_is(C)),
+    Or(L.state_count(A, at_least=2), L.final_state_is(C)),
+    And(
+        L.state_count(B, at_least=1, at_most=2),
+        L.forbid_transition(from_state=A, to_state=B),
+    ),
+    Not(L.state_count(B, at_least=2)),
+    Not(Or(L.state_count(A, at_least=2), L.state_never_occurs(C))),
+    Xor(L.state_never_occurs(A), L.final_state_is(A)),
+    Implies(L.state_occurs(A), L.final_state_is(C)),
 ]
 METHODS = {
     "oracle": ["a_star"],

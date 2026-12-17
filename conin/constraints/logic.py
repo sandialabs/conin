@@ -1,15 +1,16 @@
-"""Logical combinations (and, or, xor, not, implies) of constraints of one family.
+"""Logical combinations (and, or, xor, not, implies) of constraints.
 
-:func:`all_of`, :func:`any_of`, :func:`exactly_one_of`, :func:`negate` and
-:func:`implies` combine constraints of one family into a constraint of the
-same family, so a combination is accepted by every method that accepts its
-parts.  Constraints that test assignments (oracle, factor oracle, recursive,
-MVR) evaluate their parts; the linear families (pyomo, smoek) switch their
-parts on and off with binary variables (see :mod:`conin.constraints.disjunction`),
-and toulbar2 constraints take only :func:`all_of`.
+:func:`And`, :func:`Or`, :func:`Xor`, :func:`Not` and :func:`Implies`
+combine constraints of one family into a constraint of the same family, so
+a combination is accepted by every method that accepts its parts.
+Constraints that test assignments (oracle, factor oracle, recursive, MVR)
+evaluate their parts; the linear families (pyomo, smoek) switch their parts
+on and off with binary variables (see :mod:`conin.constraints.disjunction`),
+and toulbar2 constraints take only :func:`And`.
 
-Library constraints (:mod:`conin.constraints.library`) have their own
-combinations, which take every family that all their parts take.
+Library constraints (:mod:`conin.constraints.library`) combine into a
+:class:`Logic`, a library constraint that takes every family that all of
+its parts take.
 """
 
 import warnings
@@ -19,6 +20,7 @@ from typing import Any
 from conin.exceptions import InvalidInputError
 
 from .base import Constraint
+from .library.base import LibraryConstraint
 from .disjunction import pyomo_combination, smoek_combination
 from .logic_ops import NAMES, OPERATORS, reduce, reduce_partial
 from .mvr.constraint import MVRConstraint
@@ -30,7 +32,7 @@ from .toulbar2 import Toulbar2Constraint
 
 
 def combination_name(op: str, parts: Iterable[Any]) -> str:
-    """``"any_of(a, b)"`` and so on, from the parts' names."""
+    """``"Or(a, b)"`` and so on, from the parts' names."""
     return f"{NAMES[op]}(" + ", ".join(p.name for p in parts) + ")"
 
 
@@ -41,14 +43,15 @@ def check_parts(op: str, parts: list[Any]) -> None:
     if not parts:
         raise InvalidInputError(f"{NAMES[op]} needs at least one constraint")
     if op == "not" and len(parts) != 1:
-        raise InvalidInputError("negate takes exactly one constraint")
+        raise InvalidInputError("Not takes exactly one constraint")
 
 
 def combine(op: str, parts: Iterable[Any], name: str | None = None) -> Any:
     """The constraint ``op`` (``"and"``, ``"or"``, ``"xor"`` or ``"not"``) of ``parts``.
 
-    The parts must be constraints of one family; the result is of that
-    family.
+    The parts must be constraints of one family, and the result is of that
+    family; or they are all library constraints, and the result is a
+    :class:`Logic`.
 
     Raises
     ------
@@ -58,12 +61,14 @@ def combine(op: str, parts: Iterable[Any], name: str | None = None) -> Any:
     """
     parts = list(parts)
     check_parts(op, parts)
+    if all(isinstance(p, LibraryConstraint) for p in parts):
+        return Logic(op, parts, name=name)
     for i, p in enumerate(parts):
         if not isinstance(p, Constraint):
             raise InvalidInputError(
                 f"{NAMES[op]} combines constraints, got {type(p).__name__} "
-                f"(argument {i}); library constraints have their own "
-                "combinations (conin.constraints.library.any_of, ...)"
+                f"(argument {i}); write library constraints in the family "
+                "with .to(family) to combine them with other constraints"
             )
     families = {type(p).family for p in parts}
     if len(families) > 1:
@@ -180,28 +185,99 @@ COMBINERS: dict[str, Callable[[str, list[Any], str], Any]] = {
 }
 
 
-def all_of(*constraints: Any, name: str | None = None) -> Any:
-    """All of ``constraints`` hold (also ``a & b``)."""
+class Logic(LibraryConstraint):
+    """The logical ``op`` (``"and"``, ``"or"``, ``"xor"`` or ``"not"``) of ``parts``.
+
+    :func:`And`, :func:`Or`, :func:`Xor`, :func:`Not` and :func:`Implies`
+    build it from library constraints.  :meth:`to` writes each part in the
+    family and combines them with :func:`combine`, so a combination takes every
+    family that all of its parts take.  ``not`` of a constraint with an exact
+    negation (``not state_count(s, at_least=k)`` is ``state_count(s,
+    at_most=k - 1)``) is written as that negation, which in the linear
+    families needs no auxiliary variable.  The oracle forms of ``not``
+    cannot prune partial assignments.
+    """
+
+    op: str
+    parts: tuple[LibraryConstraint, ...]
+
+    def __init__(
+        self,
+        op: str,
+        parts: Iterable[LibraryConstraint],
+        *,
+        name: str | None = None,
+    ) -> None:
+        parts = list(parts)
+        check_parts(op, parts)
+        for p in parts:
+            if not isinstance(p, LibraryConstraint):
+                raise InvalidInputError(
+                    f"{NAMES[op]} combines library constraints, got "
+                    f"{type(p).__name__}; write the library constraints in "
+                    "that family with .to(family) first"
+                )
+        super().__init__(name if name is not None else combination_name(op, parts))
+        self._set(op=op, parts=tuple(parts))
+
+    @property
+    def families(self) -> tuple[str, ...]:
+        return tuple(
+            f
+            for f in self.parts[0].families
+            if all(f in p.families for p in self.parts)
+        )
+
+    def negation(self) -> LibraryConstraint | None:
+        if self.op == "not":
+            return self.parts[0]
+        if self.op == "or" or (self.op == "and" and len(self.parts) == 1):
+            negs = [p.negation() for p in self.parts]
+            found = [n for n in negs if n is not None]
+            if len(found) == len(negs):
+                return found[0] if len(found) == 1 else Logic("and", found)
+        return None
+
+    def holds(self, xs: Any, T: int | None = None) -> bool:
+        """Whether the state sequence ``xs`` satisfies this combination.
+
+        For combinations of sequence constraints (or of combinations of them).
+        """
+        xs = list(xs)
+        parts: tuple[Any, ...] = self.parts
+        return reduce(self.op, (p.holds(xs) for p in parts))
+
+    def to(self, family: str) -> Constraint:
+        self._check_family(family)
+        if self.op == "not":
+            negation = self.parts[0].negation()
+            if negation is not None:
+                return negation.to(family)._replace(name=self.name)
+        return combine(self.op, [p.to(family) for p in self.parts], self.name)
+
+
+def And(*constraints: Any, name: str | None = None) -> Any:
+    """All of ``constraints`` hold."""
     return combine("and", constraints, name)
 
 
-def any_of(*constraints: Any, name: str | None = None) -> Any:
-    """At least one of ``constraints`` holds (also ``a | b``)."""
+def Or(*constraints: Any, name: str | None = None) -> Any:
+    """At least one of ``constraints`` holds."""
     return combine("or", constraints, name)
 
 
-def exactly_one_of(*constraints: Any, name: str | None = None) -> Any:
-    """Exactly one of ``constraints`` holds (also ``a ^ b`` for two)."""
+def Xor(*constraints: Any, name: str | None = None) -> Any:
+    """Exactly one of ``constraints`` holds."""
     return combine("xor", constraints, name)
 
 
-def negate(constraint: Any, *, name: str | None = None) -> Any:
-    """``constraint`` does not hold (also ``~a``)."""
+def Not(constraint: Any, *, name: str | None = None) -> Any:
+    """``constraint`` does not hold."""
     return combine("not", [constraint], name)
 
 
-def implies(*, condition: Any, consequence: Any, name: str | None = None) -> Any:
-    """If ``condition`` holds, so does ``consequence`` (``~condition | consequence``)."""
+def Implies(condition: Any, consequence: Any, *, name: str | None = None) -> Any:
+    """If ``condition`` holds, so does ``consequence`` (``Or(Not(condition), consequence)``)."""
     if name is None:
-        name = f"implies(condition={condition.name}, consequence={consequence.name})"
-    return combine("or", [negate(condition), consequence], name)
+        name = f"Implies({condition.name}, {consequence.name})"
+    return combine("or", [Not(condition), consequence], name)

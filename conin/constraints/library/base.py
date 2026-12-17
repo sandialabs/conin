@@ -1,11 +1,9 @@
 """The base class of the library constraints, and their logical combinations."""
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from typing import Any
 
 from conin.constraints.base import Constraint
-from conin.constraints.logic import check_parts, combination_name, combine
-from conin.constraints.logic_ops import NAMES, reduce
 from conin.exceptions import InvalidInputError
 from conin.util.frozen import freeze
 
@@ -76,85 +74,10 @@ class LibraryConstraint:
     def negation(self) -> "LibraryConstraint | None":
         """The library constraint that holds exactly when this one doesn't.
 
-        ``None`` if there is none; :func:`negate` then has no smoek form.
+        ``None`` if there is none (then :func:`~conin.constraints.Not` of it
+        is written with the family's own negation).
         """
         return None
-
-    def __and__(self, other: "LibraryConstraint") -> "LibraryConstraint":
-        return Logic("and", [self, other])
-
-    def __or__(self, other: "LibraryConstraint") -> "LibraryConstraint":
-        return Logic("or", [self, other])
-
-    def __xor__(self, other: "LibraryConstraint") -> "LibraryConstraint":
-        return Logic("xor", [self, other])
-
-    def __invert__(self) -> "LibraryConstraint":
-        return Logic("not", [self])
 
     def __repr__(self) -> str:
         return f"<{type(self).__name__} {self.name}>"
-
-
-class Logic(LibraryConstraint):
-    """The logical ``op`` (``"and"``, ``"or"``, ``"xor"`` or ``"not"``) of ``parts``.
-
-    :meth:`to` writes each part in the family and combines them with
-    :func:`conin.constraints.logic.combine`, so a combination takes every
-    family that all of its parts take.  ``not`` of a constraint with an exact
-    negation (``not state_count(s, at_least=k)`` is ``state_count(s,
-    at_most=k - 1)``) is written as that negation, which in the linear
-    families needs no auxiliary variable.  The oracle forms of ``not``
-    cannot prune partial assignments.
-    """
-
-    op: str
-    parts: tuple[LibraryConstraint, ...]
-
-    def __init__(self, op: str, parts: Iterable[LibraryConstraint]) -> None:
-        parts = list(parts)
-        check_parts(op, parts)
-        for p in parts:
-            if not isinstance(p, LibraryConstraint):
-                raise InvalidInputError(
-                    f"{NAMES[op]} combines library constraints, got "
-                    f"{type(p).__name__}; write the library constraints in "
-                    "that family with .to(family) first"
-                )
-        super().__init__(combination_name(op, parts))
-        self._set(op=op, parts=tuple(parts))
-
-    @property
-    def families(self) -> tuple[str, ...]:
-        return tuple(
-            f
-            for f in self.parts[0].families
-            if all(f in p.families for p in self.parts)
-        )
-
-    def negation(self) -> LibraryConstraint | None:
-        if self.op == "not":
-            return self.parts[0]
-        if self.op == "or" or (self.op == "and" and len(self.parts) == 1):
-            negs = [p.negation() for p in self.parts]
-            found = [n for n in negs if n is not None]
-            if len(found) == len(negs):
-                return found[0] if len(found) == 1 else Logic("and", found)
-        return None
-
-    def holds(self, xs: Any, T: int | None = None) -> bool:
-        """Whether the state sequence ``xs`` satisfies this combination.
-
-        For combinations of sequence constraints (or of combinations of them).
-        """
-        xs = list(xs)
-        parts: tuple[Any, ...] = self.parts
-        return reduce(self.op, (p.holds(xs) for p in parts))
-
-    def to(self, family: str) -> Constraint:
-        self._check_family(family)
-        if self.op == "not":
-            negation = self.parts[0].negation()
-            if negation is not None:
-                return negation.to(family)._replace(name=self.name)
-        return combine(self.op, [p.to(family) for p in self.parts], self.name)

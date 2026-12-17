@@ -7,7 +7,7 @@ constraints, with big-M constants it computes from the variables' bounds.
 The result is an ordinary linear model, so every method that reads the
 linear constraints (the integer program, toulbar2) takes it.
 
-``negate`` of a part negates its linear constraints: ``not (lo <= e <= hi)``
+``Not`` of a part negates its linear constraints: ``not (lo <= e <= hi)``
 is ``e <= lo - 1`` or ``e >= hi + 1``, which needs integer coefficients (the
 indicator variables are binary) and a part that declares no variables of
 its own.
@@ -74,11 +74,11 @@ def _integral(expr: Any, name: str) -> tuple[Any, float]:
     """``(linear part, constant)`` of ``expr``; raise unless its coefficients are integers."""
     repn = generate_standard_repn(expr)
     if not repn.is_linear():
-        raise InvalidInputError(f"negate needs linear constraints; {name} is not")
+        raise InvalidInputError(f"Not needs linear constraints; {name} is not")
     for var, coef in zip(repn.linear_vars, repn.linear_coefs):
         if coef != int(coef) or not (var.is_binary() or var.is_integer()):
             raise InvalidInputError(
-                f"negate needs integer coefficients on integer variables; "
+                f"Not needs integer coefficients on integer variables; "
                 f"{name} has {coef} * {var.name}"
             )
     linear = sum(c * v for v, c in zip(repn.linear_vars, repn.linear_coefs))
@@ -102,7 +102,7 @@ def negated_sides(block: Any, own_vars: set[int]) -> list[Callable[[Any], None]]
         for var in _vars(con.body):
             if id(var) in own_vars:
                 raise InvalidInputError(
-                    f"negate can't negate a constraint with its own variables "
+                    f"Not can't negate a constraint with its own variables "
                     f"({var.name} in {con.name})"
                 )
         body, constant = _integral(con.body, con.name)
