@@ -177,13 +177,20 @@ How each family states a combination:
   be switched off. Write the parts as smoek constraints instead, which the
   toulbar2 method also takes.
 
-Combining constraints of different families raises ``InvalidInputError``.
+Combining constraints of different families raises ``InvalidInputError``,
+except pyomo and smoek constraints: the smoek parts are converted with
+``smoek_to_pyomo``, and the combination is a pyomo constraint.
+``conin.constraints.smoek_to_pyomo(constraint)`` also converts a single
+smoek constraint (or combination), e.g. to see the Pyomo components it
+generates.
 The same functions combine library constraints (:doc:`api_library_constraints`)
 into a ``Logic``, which is written in any family that all its parts take.
 There are no ``&``, ``|`` and ``~`` operators: write ``Or(a, b)``.
 
 .. automodule:: conin.constraints.logic
    :members: And, Or, Xor, Not, Implies, Logic
+
+.. autofunction:: conin.constraints.smoek_to_pyomo
 
 Specialized Modules
 -------------------

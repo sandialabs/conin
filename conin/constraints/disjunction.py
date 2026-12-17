@@ -300,3 +300,33 @@ def add_smoek_to_pyomo_block(
             sub = pe.Block()
             block.add_component(_fresh_name(block, "combination"), sub)
             build_tree(_tree(c), Scope(sub, model), data, _smoek_leaf)
+
+
+def smoek_to_pyomo(constraint: SmoekConstraint) -> PyomoConstraint:
+    """The smoek ``constraint`` as a pyomo constraint.
+
+    The pyomo constraint generates the smoek constraint's Pyomo components
+    (as the integer program would) on a block of its own, so it can be
+    combined with other pyomo constraints (see :mod:`conin.constraints.logic`).
+    Combinations of smoek constraints convert too.
+
+    Raises
+    ------
+    InvalidInputError
+        If ``constraint`` is not a :class:`SmoekConstraint`.
+    """
+    if not isinstance(constraint, SmoekConstraint):
+        raise InvalidInputError(
+            f"smoek_to_pyomo takes a smoek constraint, got {type(constraint).__name__}"
+        )
+
+    def func(model: Any, data: Any) -> None:
+        if not smoek_available:
+            build_smoek_model([constraint], data)  # raises the ImportError
+        block, owner = _block_of(model), _model_of(model)
+        sub = pe.Block()
+        block.add_component(_fresh_name(block, "smoek"), sub)
+        add_smoek_to_pyomo_block([constraint], sub, owner, data)
+
+    func.__name__ = constraint.name
+    return PyomoConstraint(func=func, name=constraint.name)

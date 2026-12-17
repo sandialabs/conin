@@ -8,3 +8,4 @@ from .recursive import RecursiveConstraint
 from .mvr.constraint import MVRConstraint, mvr_constraint_fn
 from .smoek import smoek_constraint_fn, SmoekConstraint
 from .logic import And, Or, Xor, Not, Implies, Logic
+from .disjunction import smoek_to_pyomo
