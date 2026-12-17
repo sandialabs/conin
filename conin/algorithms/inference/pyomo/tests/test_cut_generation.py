@@ -20,6 +20,7 @@ from conin.representations.pyomo.common import has_omitted_c5
 from conin.algorithms.inference.pyomo.solve import solve_model
 from conin.algorithms.inference import map_query
 from conin.algorithms.inference.pyomo import CutStats
+from conin.tests.optional import needs_mip
 
 mip_solver = default_mip_solver
 other_mip_solver = pyomo.opt.check_available_solvers("highs", "glpk")
@@ -31,9 +32,6 @@ try:
 except Exception:
     gurobi_available = False
 
-skipif_no_mip_solvers = pytest.mark.skipif(
-    not mip_solver, reason="No mip solver installed"
-)
 skipif_no_other_mip_solvers = pytest.mark.skipif(
     not other_mip_solver, reason="No non-gurobi mip solver installed"
 )
@@ -114,6 +112,7 @@ def test_abc_mn_evidence_gurobi_cut_generation():
 
 
 @skipif_gurobi_not_available
+@needs_mip
 @skipif_no_other_mip_solvers
 @pytest.mark.parametrize("density", [1.0, 0.7])
 @pytest.mark.parametrize("user_cuts", [False, True])
@@ -144,6 +143,7 @@ def test_random_gurobi_cut_generation(density, user_cuts):
         )
 
 
+@needs_mip
 @skipif_no_other_mip_solvers
 def test_omit_c5_fallback():
     """
@@ -328,6 +328,7 @@ def test_c5_generator_mipnode_adds_the_most_violated_new_rows():
     assert cb.cuts == [] and cb.lazy == []
 
 
+@needs_mip
 @skipif_no_other_mip_solvers
 @pytest.mark.usefixtures("fake_gurobipy")
 @pytest.mark.parametrize("density", [1.0, 0.7])

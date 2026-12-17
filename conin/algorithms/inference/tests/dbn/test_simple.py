@@ -6,6 +6,7 @@ from conin.util import try_import
 
 from conin.examples import dynamic_bayesian_network as examples
 from conin.algorithms.inference import map_query
+from conin.tests.optional import needs_mip
 
 with try_import() as pytoulbar2_available:
     import pytoulbar2  # noqa: F401
@@ -13,9 +14,6 @@ with try_import() as pytoulbar2_available:
 mip_solver = default_mip_solver
 
 
-skipif_no_mip_solver = pytest.mark.skipif(
-    not mip_solver, reason="No mip solver installed"
-)
 skipif_toulbar2_not_available = pytest.mark.skipif(
     not pytoulbar2_available, reason="pytoulbar2 not installed"
 )
@@ -32,7 +30,7 @@ skipif_toulbar2_not_available = pytest.mark.skipif(
 #
 
 
-@skipif_no_mip_solver
+@needs_mip
 def test_simple0_dbn_mip():
     example = examples.simple0_dbn()
     results = map_query(example, method="integer_program", solver=mip_solver)
@@ -44,14 +42,14 @@ def test_simple0_dbn_mip():
 #
 
 
-@skipif_no_mip_solver
+@needs_mip
 def test_simple1_dbn_mip():
     example = examples.simple1_dbn()
     results = map_query(example, method="integer_program", solver=mip_solver)
     assert results.solution.states == expected_states("simple1_dbn")
 
 
-@skipif_no_mip_solver
+@needs_mip
 def test_simple1_dbn_mip_evidence():
     example = examples.simple1_dbn()
     q = {
@@ -66,7 +64,7 @@ def test_simple1_dbn_mip_evidence():
     assert q == results.solution.states
 
 
-@skipif_no_mip_solver
+@needs_mip
 def test_simple1_steady_dbn_pyomo():
     example = examples.simple1_steady_dbn(family="pyomo")
     results = map_query(example, method="integer_program", solver=mip_solver)
@@ -160,7 +158,7 @@ def _static_and_dynamic_dbn():
     return pgm, {"S": 1, ("Z", 0): 1, ("Z", 1): 1}
 
 
-@skipif_no_mip_solver
+@needs_mip
 def test_static_and_dynamic_dbn_mip():
     pgm, expected = _static_and_dynamic_dbn()
     results = map_query(pgm, method="integer_program", solver=mip_solver)

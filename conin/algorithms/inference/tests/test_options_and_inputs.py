@@ -18,16 +18,13 @@ from conin.algorithms.inference.pyomo import ip_inference, lp_inference
 from conin.algorithms.inference.recursive import recursive_a_star
 from conin.algorithms.inference.unconstrained import viterbi
 from conin.algorithms.scoring import log_probability_query
-from conin.tests.optional import needs_torch
+from conin.tests.optional import needs_mip, needs_torch
 from conin.util import try_import
 
 with try_import() as pytoulbar2_available:
     import pytoulbar2  # noqa: F401
 
 
-needs_mip_solver = pytest.mark.skipif(
-    default_mip_solver is None, reason="No MIP solver installed"
-)
 needs_toulbar2 = pytest.mark.skipif(
     not pytoulbar2_available, reason="pytoulbar2 not installed"
 )
@@ -55,19 +52,19 @@ def _dbn():
 @pytest.mark.parametrize(
     "method,make,kwds",
     [
-        pytest.param("integer_program", _mn, MIP, marks=needs_mip_solver, id="ip-mn"),
+        pytest.param("integer_program", _mn, MIP, marks=needs_mip, id="ip-mn"),
         pytest.param(
             "integer_program",
             hex_.sticky_hmm,
             dict(ip_formulation="network_flow", evidence=OBSERVED, **MIP),
-            marks=needs_mip_solver,
+            marks=needs_mip,
             id="ip-network-flow",
         ),
         pytest.param(
             "integer_program",
             functools.partial(hex_.sticky_h0_count_hmm, family="pyomo"),
             dict(ip_formulation="network_flow", evidence=["o0"] * 12, **MIP),
-            marks=needs_mip_solver,
+            marks=needs_mip,
             id="ip-network-flow-constrained",
         ),
         pytest.param("toulbar2", _mn, {}, marks=needs_toulbar2, id="toulbar2-mn"),
@@ -116,13 +113,13 @@ def test_unknown_option_raises_type_error(method, make, kwds):
 @pytest.mark.parametrize(
     "method,make,kwds,option",
     [
-        pytest.param("integer_program", _mn, MIP, "model", marks=needs_mip_solver),
+        pytest.param("integer_program", _mn, MIP, "model", marks=needs_mip),
         pytest.param(
             "integer_program",
             hex_.sticky_hmm,
             dict(ip_formulation="network_flow", evidence=OBSERVED, **MIP),
             "repn",
-            marks=needs_mip_solver,
+            marks=needs_mip,
         ),
         pytest.param("toulbar2", _mn, {}, "model", marks=needs_toulbar2),
         pytest.param(
@@ -153,7 +150,7 @@ def test_option_named_like_an_internal_argument_is_unexpected(
 @pytest.mark.parametrize(
     "method,kwds",
     [
-        pytest.param("integer_program", MIP, marks=needs_mip_solver),
+        pytest.param("integer_program", MIP, marks=needs_mip),
         pytest.param("toulbar2", {}, marks=needs_toulbar2),
         pytest.param("variable_elimination", {}),
     ],
@@ -177,7 +174,7 @@ def test_log_probability_query_unknown_option_raises_type_error():
 @pytest.mark.parametrize(
     "method,kwds",
     [
-        pytest.param("integer_program", MIP, marks=needs_mip_solver),
+        pytest.param("integer_program", MIP, marks=needs_mip),
         pytest.param("toulbar2", {}, marks=needs_toulbar2),
         pytest.param("variable_elimination", {}),
     ],
@@ -221,11 +218,11 @@ def test_hmm_functions_reject_empty_observations(search, make):
 # ---------------------------------------------------------------------
 
 HMM_METHODS = [
-    pytest.param("integer_program", MIP, marks=needs_mip_solver, id="ip"),
+    pytest.param("integer_program", MIP, marks=needs_mip, id="ip"),
     pytest.param(
         "integer_program",
         dict(ip_formulation="network_flow", **MIP),
-        marks=needs_mip_solver,
+        marks=needs_mip,
         id="ip-network-flow",
     ),
     pytest.param("toulbar2", {}, marks=needs_toulbar2, id="toulbar2"),
@@ -287,7 +284,7 @@ def test_hmm_start_must_be_zero(method, kwds):
 @pytest.mark.parametrize(
     "method,kwds",
     [
-        pytest.param("integer_program", MIP, marks=needs_mip_solver),
+        pytest.param("integer_program", MIP, marks=needs_mip),
         pytest.param("toulbar2", {}, marks=needs_toulbar2),
         pytest.param("variable_elimination", {}),
     ],
@@ -298,7 +295,7 @@ def test_dbn_start_must_be_zero(method, kwds):
 
 
 DBN_METHODS = [
-    pytest.param("integer_program", MIP, marks=needs_mip_solver),
+    pytest.param("integer_program", MIP, marks=needs_mip),
     pytest.param("toulbar2", {}, marks=needs_toulbar2),
     pytest.param("variable_elimination", {}),
 ]
@@ -349,7 +346,7 @@ def _sparse_mn():
 @pytest.mark.parametrize(
     "method,kwds",
     [
-        pytest.param("integer_program", MIP, marks=needs_mip_solver),
+        pytest.param("integer_program", MIP, marks=needs_mip),
         pytest.param("toulbar2", {}, marks=needs_toulbar2),
         pytest.param("variable_elimination", {}),
     ],

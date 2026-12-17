@@ -22,7 +22,7 @@ from conin.examples.tests.builders import (
 )
 from conin.algorithms.inference.results import has_no_solution
 from conin.examples.tests.expected import EXPECTED
-from conin.tests.optional import needs_torch, torch_installed
+from conin.tests.optional import needs_mip, needs_torch, torch_installed
 
 # Check for available MIP solver
 mip_solver = default_mip_solver
@@ -33,9 +33,6 @@ skipif_toulbar2_not_available = pytest.mark.skipif(
 )
 skipif_smoek_not_available = pytest.mark.skipif(
     not smoek_available, reason="smoek not installed"
-)
-skipif_no_mip_solver = pytest.mark.skipif(
-    not mip_solver, reason="No mip solver installed"
 )
 skipif_gurobi_not_available = pytest.mark.skipif(
     not mip_solver or mip_solver != "gurobi", reason="Gurobi not installed"
@@ -101,7 +98,7 @@ HMM_METHODS = {
 #: The packages and solvers a method or option needs, as skip marks.
 _NEEDS = {
     "toulbar2": [skipif_toulbar2_not_available],
-    "integer_program": [skipif_no_mip_solver],
+    "integer_program": [needs_mip],
     "use_cut_generation": [skipif_gurobi_not_available],
     "mvr_viterbi": [needs_torch],
 }
@@ -315,14 +312,24 @@ def test_every_example_has_an_expected_solution():
     assert names == set(EXPECTED)
 
 
-@pytest.mark.parametrize("builder,family", example_cases())
+def _solution_cases():
+    # The families solved by integer_program need a MIP solver.
+    return [
+        pytest.param(
+            *p.values,
+            id=p.id,
+            marks=[needs_mip] if METHOD[p.values[1]] == "integer_program" else [],
+        )
+        for p in example_cases()
+    ]
+
+
+@pytest.mark.parametrize("builder,family", _solution_cases())
 def test_example_solution(builder, family):
     model = build(builder, family)
     kwargs, expected = EXPECTED[builder.__name__]
     method = METHOD[family]
     if method == "integer_program":
-        if not mip_solver:
-            pytest.skip("No mip solver installed")
         skip_if_too_big_for_solver(builder, mip_solver)
         kwargs = dict(kwargs, solver=mip_solver)
     if method == "toulbar2" and not pytoulbar2_available:

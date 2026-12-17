@@ -22,6 +22,7 @@ from conin.constraints import (
 from conin.algorithms.inference import map_query
 from conin.algorithms.inference.oracle import a_star
 from conin.util import try_import
+from conin.tests.optional import needs_mip
 
 with try_import() as pytoulbar2_available:
     import pytoulbar2  # noqa: F401
@@ -209,7 +210,7 @@ def test_is_feasible_dbn_sets_T_on_a_copy_of_the_application_data():
     assert cmodel.data == munch.Munch(k=1)
 
 
-@pytest.mark.skipif(default_mip_solver is None, reason="No MIP solver installed")
+@needs_mip
 def test_integer_program_solves_with_the_application_data():
     @pyomo_constraint_fn()
     def at_most_k_zeros(M, D):
@@ -250,7 +251,7 @@ def test_toulbar2_partial_variables_raise_not_implemented_error(make, kwds, vari
 
 
 @skipif_toulbar2_not_available
-@pytest.mark.skipif(default_mip_solver is None, reason="No MIP solver installed")
+@needs_mip
 @pytest.mark.parametrize(
     "make,kwds,variables",
     [
@@ -293,9 +294,7 @@ def test_toulbar2_all_variables_is_a_full_query():
         pytest.param(
             "integer_program",
             dict(solver=default_mip_solver),
-            marks=pytest.mark.skipif(
-                default_mip_solver is None, reason="No MIP solver installed"
-            ),
+            marks=needs_mip,
         ),
         pytest.param("toulbar2", {}, marks=skipif_toulbar2_not_available),
         pytest.param("variable_elimination", {}),
@@ -318,7 +317,7 @@ def test_hmm_solution_with_evidence_raises_type_error(method, kwds):
         )
 
 
-@pytest.mark.skipif(default_mip_solver is None, reason="No MIP solver installed")
+@needs_mip
 @pytest.mark.parametrize(
     "make,kwds",
     [

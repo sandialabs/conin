@@ -13,9 +13,8 @@ import conin.constraints.library as L
 from conin.constraints import And, Implies, Not, Or, Xor
 from conin.algorithms.inference.query import map_query
 from conin.algorithms.scoring import log_potential
-from conin.config import default_mip_solver
 from conin.constrained_models import ConstrainedGraphicalModel
-from conin.tests.optional import needs_torch
+from conin.tests.optional import needs_mip, needs_torch
 from conin.util import try_import
 
 from .mixing_hmm import EVIDENCE, HMM, STATES, best, binds
@@ -61,8 +60,8 @@ def _cases():
         for family in constraint.families:
             for method in METHODS[family]:
                 marks = []
-                if method == "integer_program" and default_mip_solver is None:
-                    marks.append(pytest.mark.skip(reason="No MIP solver"))
+                if method == "integer_program":
+                    marks.append(needs_mip)
                 if method == "toulbar2" and not pytoulbar2_available:
                     marks.append(pytest.mark.skip(reason="pytoulbar2 not installed"))
                 if method == "mvr_viterbi":

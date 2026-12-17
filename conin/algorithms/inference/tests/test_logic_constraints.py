@@ -12,7 +12,6 @@ import pytest
 
 from conin.algorithms.inference.query import map_query
 from conin.algorithms.scoring import log_potential
-from conin.config import default_mip_solver
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints import (
     Toulbar2Constraint,
@@ -27,6 +26,7 @@ from conin.constraints import (
 )
 from conin.exceptions import InvalidInputError
 from conin.util import try_import
+from conin.tests.optional import needs_mip
 
 with try_import() as pytoulbar2_available:
     import pytoulbar2  # noqa: F401
@@ -38,7 +38,6 @@ from .mixing_hmm import EVIDENCE, HMM, STATES, best, binds
 A, B, C = STATES
 OBSERVED = EVIDENCE[0]
 
-needs_mip = pytest.mark.skipif(default_mip_solver is None, reason="No MIP solver")
 needs_toulbar2 = pytest.mark.skipif(
     not pytoulbar2_available, reason="pytoulbar2 not installed"
 )

@@ -22,7 +22,6 @@ if not smoek_available:
 
 import pyomo.environ as pyo
 
-from conin.config import default_mip_solver
 from conin.examples.bayesian_network import cancer_bn
 from conin.examples.hidden_markov_model import sticky_h0_count_hmm, sticky_hmm
 from conin.constrained_models import ConstrainedGraphicalModel
@@ -31,6 +30,7 @@ from conin.algorithms.feasibility import is_feasible
 from conin.algorithms.scoring import log_potential
 from conin.exceptions import InvalidInputError
 from conin import pyomo_constraint_fn, smoek_constraint_fn
+from conin.tests.optional import needs_mip
 
 with try_import() as pytoulbar2_available:
     import pytoulbar2  # noqa: F401
@@ -38,7 +38,6 @@ with try_import() as pytoulbar2_available:
 skipif_toulbar2_not_available = pytest.mark.skipif(
     not pytoulbar2_available, reason="pytoulbar2 not installed"
 )
-needs_mip = pytest.mark.skipif(default_mip_solver is None, reason="no MIP solver")
 
 
 EVIDENCE = {"Pollution": 0, "Smoker": 1}

@@ -49,15 +49,13 @@ from conin.representations.toulbar2 import (
 from conin.util import try_import
 from conin.algorithms.inference.pyomo import NetworkFlowSolution
 from conin.algorithms.inference.results import MapSolution
+from conin.tests.optional import needs_mip
 
 with try_import() as pytoulbar2_available:
     import pytoulbar2  # noqa: F401
 
 mq = importlib.import_module("conin.algorithms.inference.query")
 
-skipif_no_mip_solver = pytest.mark.skipif(
-    default_mip_solver is None, reason="No MIP solver installed"
-)
 skipif_toulbar2_not_available = pytest.mark.skipif(
     not pytoulbar2_available, reason="pytoulbar2 not installed"
 )
@@ -302,7 +300,7 @@ def _query(**kwds):
     return q
 
 
-@skipif_no_mip_solver
+@needs_mip
 @pytest.mark.parametrize(
     "model,kwds,expected",
     [
@@ -413,7 +411,7 @@ def test_network_flow_on_a_markov_network_raises_invalid_input():
         )
 
 
-@skipif_no_mip_solver
+@needs_mip
 def test_ip_formulation_markov_network_is_accepted_for_every_model():
     # ip_formulation used to reach the solver (TypeError) on MN/BN/DBN.
     results = map_query(
@@ -463,7 +461,7 @@ def _hmm_method_params():
         pytest.param(
             "integer_program",
             dict(solver=default_mip_solver),
-            marks=skipif_no_mip_solver,
+            marks=needs_mip,
         ),
         pytest.param("toulbar2", {}, marks=skipif_toulbar2_not_available),
         pytest.param("variable_elimination", {}),
@@ -563,7 +561,7 @@ def test_a_star_with_recursive_constraints_and_no_solution():
     assert results.termination_condition == "infeasible_or_zero_probability"
 
 
-@skipif_no_mip_solver
+@needs_mip
 @pytest.mark.parametrize(
     "model",
     [hex_.sticky_hmm, lambda: ConstrainedGraphicalModel(hex_.sticky_hmm())],
@@ -583,7 +581,7 @@ def test_network_flow_without_constraints_uses_the_lp_path(model):
     assert type(results.solution) is MapSolution  # the LP path: no variables
 
 
-@skipif_no_mip_solver
+@needs_mip
 def test_network_flow_with_constraints_uses_the_ip_path():
     results = map_query(
         hex_.sticky_h0_count_hmm(family="pyomo"),
@@ -604,7 +602,7 @@ def test_network_flow_with_constraints_uses_the_ip_path():
         pytest.param(
             "integer_program",
             dict(solver=default_mip_solver),
-            marks=skipif_no_mip_solver,
+            marks=needs_mip,
         ),
         pytest.param("toulbar2", {}, marks=skipif_toulbar2_not_available),
         pytest.param("variable_elimination", {}),
@@ -626,7 +624,7 @@ def test_dbn_stop_defaults_to_one(method, solver):
         pytest.param(
             "integer_program",
             dict(solver=default_mip_solver, ip_formulation="network_flow"),
-            marks=skipif_no_mip_solver,
+            marks=needs_mip,
             id="network_flow",
         )
     ],

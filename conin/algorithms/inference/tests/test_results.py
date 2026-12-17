@@ -50,7 +50,7 @@ from conin.algorithms.inference.results import (
 )
 from conin.algorithms.inference.unconstrained import viterbi
 from conin.algorithms.scoring import log_potential, log_probability
-from conin.tests.optional import needs_torch
+from conin.tests.optional import needs_mip, needs_torch
 from conin.util import try_import
 
 with try_import() as pytoulbar2_available:
@@ -58,7 +58,6 @@ with try_import() as pytoulbar2_available:
 
 OBSERVED = ["o0", "o0", "o1", "o0", "o0"]
 
-needs_mip = pytest.mark.skipif(default_mip_solver is None, reason="no MIP solver")
 needs_toulbar2 = pytest.mark.skipif(
     not pytoulbar2_available, reason="pytoulbar2 not installed"
 )
@@ -635,6 +634,7 @@ def test_static_results_are_scored_with_the_evidence(method, options, case):
         assert isinstance(soln.solver_objective, float)
 
 
+@needs_mip
 @pytest.mark.parametrize("case", list(_static_cases()))
 def test_solver_methods_agree_on_log_potential(case):
     pgm, kwds = _static_cases()[case]
@@ -646,7 +646,7 @@ def test_solver_methods_agree_on_log_potential(case):
     if pytoulbar2_available:
         scores["tb2"] = map_query(pgm, method="toulbar2", **kwds).solution.log_potential
     if len(scores) < 2:
-        pytest.skip("needs a MIP solver and pytoulbar2")
+        pytest.skip("needs pytoulbar2")
     assert scores["ip"] == pytest.approx(scores["tb2"])
 
 

@@ -32,7 +32,7 @@ from conin.config import default_mip_solver
 from conin.algorithms.inference.results import NO_SOLUTION, TerminationCondition
 from conin.exceptions import InvalidInputError
 from conin.graphical_models import create_bn_from_dbn
-from conin.tests.optional import torch_installed as torch_available
+from conin.tests.optional import needs_mip, torch_installed as torch_available
 from conin.util import try_import
 
 from . import random_models as rm
@@ -266,13 +266,28 @@ def _ids(kinds):
     ]
 
 
+MIP_METHODS = ("integer_program", "network_flow")
+
+
 @pytest.mark.parametrize("kind,i", _ids(KINDS))
 def test_map_query_agrees_with_brute_force(kind, i):
+    # The methods that need no MIP solver; the integer programs are tested
+    # below, so that CI's solver jobs (pytest -m mip) run them.
+    _check_methods(kind, i, lambda name: name not in MIP_METHODS)
+
+
+@needs_mip
+@pytest.mark.parametrize("kind,i", _ids(KINDS))
+def test_integer_program_agrees_with_brute_force(kind, i):
+    _check_methods(kind, i, lambda name: name in MIP_METHODS)
+
+
+def _check_methods(kind, i, selected):
     c = case(kind, i)
     methods = HMM_METHODS if c.kind == "hmm" else STATIC_METHODS
     problems = []
     for name, method, options, families in methods:
-        if not _available(name):
+        if not selected(name) or not _available(name):
             continue
         for family in families:
             best = scores(kind, i, family is not None)
@@ -322,7 +337,7 @@ def test_a_star_top_k_agrees_with_brute_force(kind, i, family):
 
 
 @pytest.mark.skipif(not or_topas_available, reason="or_topas is not installed")
-@pytest.mark.skipif(default_mip_solver is None, reason="no MIP solver installed")
+@needs_mip
 @pytest.mark.parametrize(
     "kind,i,ip_formulation",
     [

@@ -6,6 +6,7 @@ from conin.examples.tests.expected import SECOND_BEST, expected_states
 from conin.util import try_import
 from conin.examples import markov_network as examples
 from conin.algorithms.inference import map_query
+from conin.tests.optional import needs_mip
 
 with try_import() as pytoulbar2_available:
     import pytoulbar2  # noqa: F401
@@ -17,9 +18,6 @@ mip_solver = default_mip_solver
 gurobi_available = len(pyomo.opt.check_available_solvers("gurobi")) > 0
 
 
-skipif_no_mip_solvers = pytest.mark.skipif(
-    not mip_solver, reason="No mip solver installed"
-)
 skipif_ortopas_not_available = pytest.mark.skipif(
     not or_topas_available, reason="or_topas not installed"
 )
@@ -38,7 +36,7 @@ skipif_toulbar2_not_available = pytest.mark.skipif(
 # ===============================================================================
 
 
-@skipif_no_mip_solvers
+@needs_mip
 def test_abc_mn_mip_evidence():
     """
     Testing abc_mn with Pyomo MIP solvers
@@ -66,7 +64,7 @@ def test_abc_mn_mip_evidence():
     assert q == results.solution.states
 
 
-@skipif_no_mip_solvers
+@needs_mip
 def test_abc_all_different_mn_pyomo_mip():
     """
     Testing abc_mn with Pyomo MIP solvers
@@ -158,7 +156,7 @@ def test_abc_all_different_mn_toulbar2():
 # ===============================================================================
 
 
-@skipif_no_mip_solvers
+@needs_mip
 @skipif_ortopas_not_available
 def test_abc_mn_topas_balas_ask_1_solution():
     example = examples.abc_mn()
@@ -209,7 +207,7 @@ def test_abc_mn_topas_gurobi_ask_1_solution():
     assert q == results.solution.states
 
 
-@skipif_no_mip_solvers
+@needs_mip
 @skipif_ortopas_not_available
 def test_abc_ranked_mn_topas_balas_ask_2_solution():
     example = examples.abc_ranked_mn()
@@ -287,7 +285,7 @@ def test_abc_ranked_mn_topas_gurobi_ask_2_with_opt_gap_solution():
 
 
 @skipif_ortopas_not_available
-@skipif_no_mip_solvers
+@needs_mip
 def test_abc_ranked_all_different_mn_topas_balas_ask_1_solution():
     example = examples.abc_ranked_all_different_mn(family="pyomo")
     solver_options = dict(
