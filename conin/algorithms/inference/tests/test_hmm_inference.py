@@ -15,6 +15,7 @@ from conin.constraints.library import state_count
 from conin.algorithms.inference.pyomo import ip_inference
 
 import conin.examples.hidden_markov_model as tc
+from conin.tests.optional import needs_mip
 
 mip_solver = default_mip_solver
 
@@ -67,7 +68,7 @@ def chmm(hmm, constraints):
 
 class Test_Inference_ip:
 
-    @pytest.mark.skipif(not mip_solver, reason="No mip solver installed")
+    @needs_mip
     def test_ip(self, chmm, chmm1_pyomo):
         observed = ["o1", "o0", "o0", "o0", "o0", "o0", "o0", "o0", "o0", "o0"]
 
@@ -98,7 +99,7 @@ class Test_Inference_ip:
         ]
 
     @pytest.mark.skipif(not or_topas_available, reason="or_topas is not installed")
-    @pytest.mark.skipif(not mip_solver, reason="No mip solver installed")
+    @needs_mip
     def test_ip_aos_trivial(self, chmm1_pyomo):
         observed = ["o1", "o0", "o0", "o0", "o0", "o0", "o0", "o0", "o0", "o0"]
         solver_options = dict(
@@ -137,7 +138,7 @@ class Test_Inference_ip:
         ]
 
     @pytest.mark.skipif(not or_topas_available, reason="or_topas is not installed")
-    @pytest.mark.skipif(not mip_solver, reason="No mip solver installed")
+    @needs_mip
     def test_ip_aos_1(self, chmm1_pyomo_aos):
         # this test does not run into the constraints that limit inference
         observed = ["o1", "o0", "o0", "o0", "o0", "o0", "o0", "o0", "o0", "o0"]
@@ -187,7 +188,7 @@ class Test_Inference_ip:
         ]
 
     @pytest.mark.skipif(not or_topas_available, reason="or_topas is not installed")
-    @pytest.mark.skipif(not mip_solver, reason="No mip solver installed")
+    @needs_mip
     def test_ip_aos_2(self, chmm1_pyomo_aos):
         # this test does run into the constraints that limit inference
         observed = [
@@ -242,7 +243,7 @@ class Test_Inference_ip:
         ]
 
     @pytest.mark.skipif(not or_topas_available, reason="or_topas is not installed")
-    @pytest.mark.skipif(not mip_solver, reason="No mip solver installed")
+    @needs_mip
     def test_ip_aos_3(self, chmm2_pyomo_aos):
         # this test does not run into the constraints that limit inference
 
@@ -325,7 +326,7 @@ class Test_Inference_ip:
         ]
 
     @pytest.mark.skipif(not or_topas_available, reason="or_topas is not installed")
-    @pytest.mark.skipif(not mip_solver, reason="No mip solver installed")
+    @needs_mip
     def test_ip_aos_4(self, chmm2_pyomo_aos):
         # this test does run into the constraints that limit inference
         # length = 14
@@ -422,7 +423,7 @@ class Test_Inference_ip:
             "h0",
         ]
 
-    @pytest.mark.skipif(not mip_solver, reason="No mip solver installed")
+    @needs_mip
     def test_ip2(self, chmm, chmm1_pyomo):
         observed = ["o1", "o1", "o1", "o1", "o1", "o1", "o1", "o1", "o1", "o1"]
 
@@ -453,7 +454,7 @@ class Test_Inference_ip:
             "h0",
         ]
 
-    @pytest.mark.skipif(not mip_solver, reason="No mip solver installed")
+    @needs_mip
     def test_ip_deterministic_hmm(self):
         hmm = tc.sticky_h0_count_hmm(family="pyomo")
 
@@ -492,7 +493,7 @@ def _deterministic_emission_hmm():
 
 
 @pytest.mark.skipif(not or_topas_available, reason="or_topas is not installed")
-@pytest.mark.skipif(not mip_solver, reason="No mip solver installed")
+@needs_mip
 @pytest.mark.parametrize("ip_formulation", ["default", "network_flow"])
 class Test_or_topas_map_query:
     def options(self, ip_formulation, num_solutions):

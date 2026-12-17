@@ -17,10 +17,7 @@ from conin.algorithms.inference import map_query
 from conin.algorithms.inference.pyomo import solve_pyomo_map_query_model
 import conin.examples.hidden_markov_model as tc
 from conin.algorithms.inference.pyomo import ip_inference
-
-skipif_no_mip_solver = pytest.mark.skipif(
-    not default_mip_solver, reason="No mip solver installed"
-)
+from conin.tests.optional import needs_mip
 
 
 @pytest.mark.parametrize("evidence", [None, "o0o1", {0: "o0", 2: "o1"}])
@@ -44,7 +41,7 @@ def test_network_flow_rejects_unsupported_model():
         )
 
 
-@skipif_no_mip_solver
+@needs_mip
 def test_network_flow_smoek_constraints():
     pytest.importorskip("smoek")
     results = map_query(
@@ -69,7 +66,7 @@ def test_hmm_unknown_ip_formulation_raises():
         )
 
 
-@pytest.mark.skipif(not default_mip_solver, reason="No mip solver installed")
+@needs_mip
 @pytest.mark.parametrize("ip_formulation", [None, "markov_network", "network_flow"])
 @pytest.mark.parametrize("evidence", [["o0", "o1", "o1"], {0: "o0", 1: "o1", 2: "o1"}])
 def test_hmm_ip_formulations_agree(ip_formulation, evidence):
@@ -86,7 +83,7 @@ def test_hmm_ip_formulations_agree(ip_formulation, evidence):
     assert results.solution.states == expected
 
 
-@pytest.mark.skipif(not default_mip_solver, reason="No mip solver installed")
+@needs_mip
 def test_network_flow_warns_about_cut_generation(caplog):
     with caplog.at_level("WARNING", logger="conin"):
         map_query(
@@ -108,7 +105,7 @@ def _count_constraint(name, state):
     return pyomo_constraint_fn(name=f"at_least_one_{state}")(count)
 
 
-@skipif_no_mip_solver
+@needs_mip
 def test_pyomo_constraints_with_distinct_names_all_apply():
     cmodel = ConstrainedGraphicalModel(
         hex_.sticky_hmm(),
@@ -120,7 +117,7 @@ def test_pyomo_constraints_with_distinct_names_all_apply():
     assert {"h0", "h1"} <= set(results.solution.states)
 
 
-@pytest.mark.skipif(not default_mip_solver, reason="No mip solver installed")
+@needs_mip
 def test_ip_inference_uses_the_pyomo_network_flow_representation():
     results = ip_inference(
         hmm=tc.sticky_h0_count_hmm(family="pyomo"),
@@ -149,7 +146,7 @@ def _num_zeros_hmm():
     )
 
 
-@pytest.mark.skipif(not default_mip_solver, reason="No mip solver installed")
+@needs_mip
 def test_network_flow_constraint_reads_the_application_data():
     # A Pyomo constraint that reads data.num_zeros gets the data passed to
     # ConstrainedGraphicalModel(..., data=...).
@@ -184,14 +181,14 @@ def _two_factors_over_a():
     )
 
 
-@pytest.mark.skipif(not default_mip_solver, reason="No mip solver installed")
+@needs_mip
 def test_factors_over_the_same_nodes_map_query():
     # The integer program returned {"A": 1, "B": 0} (log-potential -2.12).
     results = map_query(_two_factors_over_a(), method="integer_program")
     assert results.solution.states == {"A": 0, "B": 1}
 
 
-@pytest.mark.skipif(not default_mip_solver, reason="No mip solver installed")
+@needs_mip
 def test_two_nodes_mn():
     # Obbens, p.18: two_nodes_mn documents no solution states
     model = (

@@ -269,10 +269,17 @@ its results and/or effects.
   (``needs_pgmpy``, ``needs_torch``), which do not import the package, and
   imports pgmpy where a test uses it: pytest-xdist imports every test module
   in every worker, and pgmpy takes seconds to import.
-- CI runs the suite with only HiGHS, only GLPK, and no MIP solver (the
-  ``mip-solver-tests`` job). Tests must not hardcode a MIP solver:
-  parametrize over the installed ones, or skip when
-  ``conin.config.default_mip_solver is None``. The ``gurobi-tests`` job runs
+- A test that needs a MIP solver (it solves with ``integer_program`` or a
+  Pyomo solver) is marked ``needs_mip`` (``conin/tests/optional.py``; also
+  as ``pytest.param(..., marks=needs_mip)``). ``conftest.py`` skips it when
+  no MIP solver is installed, and fails a test that skips for want of a MIP
+  solver without the marker. CI runs the whole suite with HiGHS (the
+  ``tests`` job), the marked tests with only GLPK (``pytest -m mip``), and the
+  whole suite with no MIP solver (the ``mip-solver-tests`` job), so tests
+  must not hardcode a MIP solver: use ``conin.config.default_mip_solver``, or
+  parametrize over the installed solvers. A test that runs several methods
+  puts the integer programs in a test of their own, so that ``-m mip``
+  selects them. The ``gurobi-tests`` job runs
   the tests that need Gurobi (listed in ``.github/workflows/pytest.yml``)
   with the size-limited license of the ``gurobipy`` wheel, so their models
   must stay under 2000 variables and constraints; add a new Gurobi test file

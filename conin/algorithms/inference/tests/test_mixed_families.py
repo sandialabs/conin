@@ -19,9 +19,9 @@ from conin import (
     pyomo_constraint_fn,
     toulbar2_constraint_fn,
 )
-from conin.config import default_mip_solver
 from conin.exceptions import InvalidInputError
 from conin.util import try_import
+from conin.tests.optional import needs_mip
 
 with try_import() as smoek_available:
     from conin import smoek_constraint_fn
@@ -30,7 +30,6 @@ with try_import() as pytoulbar2_available:
     import pytoulbar2  # noqa: F401
 
 pytestmark = pytest.mark.skipif(not smoek_available, reason="smoek not installed")
-needs_mip = pytest.mark.skipif(default_mip_solver is None, reason="no MIP solver")
 needs_toulbar2 = pytest.mark.skipif(
     not pytoulbar2_available, reason="pytoulbar2 not installed"
 )

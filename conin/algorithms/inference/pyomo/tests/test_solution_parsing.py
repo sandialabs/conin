@@ -38,6 +38,7 @@ from conin.algorithms.inference.pyomo.hmm_network_flow import (
 from conin.algorithms.inference.results import RawSolution
 from conin.algorithms.scoring import log_potential, log_probability
 from conin.algorithms.inference.pyomo import IntegerProgramResults
+from conin.tests.optional import needs_mip
 
 solve_module = importlib.import_module("conin.algorithms.inference.pyomo.solve")
 
@@ -115,7 +116,7 @@ def test_parse_model_solution_includes_the_evidence():
     assert soln.states == abc_mn
 
 
-@pytest.mark.skipif(default_mip_solver is None, reason="No MIP solver installed")
+@needs_mip
 @pytest.mark.parametrize("with_evidence", [False, True])
 def test_map_query_keeps_a_node_fixed_by_a_pyomo_constraint(with_evidence):
     # A node whose indicator a pyomo constraint fixes is not evidence; it was

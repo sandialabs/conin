@@ -24,3 +24,10 @@ torch_installed = installed("torch")
 
 needs_pgmpy = pytest.mark.skipif(not pgmpy_installed, reason="pgmpy not installed")
 needs_torch = pytest.mark.skipif(not torch_installed, reason="torch not installed")
+
+
+needs_mip = pytest.mark.mip
+"""The test needs a MIP solver: ``conin/conftest.py`` skips it without one,
+and CI's solver jobs select these tests with ``pytest -m mip``.  Use it for
+every test that solves with ``integer_program`` (or a Pyomo solver), also as
+``pytest.param(..., marks=needs_mip)``."""

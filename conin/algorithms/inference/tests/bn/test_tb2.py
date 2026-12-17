@@ -5,6 +5,7 @@ from conin.examples.tests.expected import expected_states
 from conin.util import try_import
 from conin.examples import bayesian_network as examples
 from conin.algorithms.inference import map_query
+from conin.tests.optional import needs_mip
 
 with try_import() as pytoulbar2_available:
     import pytoulbar2  # noqa: F401
@@ -12,9 +13,6 @@ with try_import() as pytoulbar2_available:
 mip_solver = default_mip_solver
 
 
-skipif_no_mip_solvers = pytest.mark.skipif(
-    not mip_solver, reason="No mip solver installed"
-)
 skipif_toulbar2_not_available = pytest.mark.skipif(
     not pytoulbar2_available, reason="pytoulbar2 not installed"
 )
@@ -27,7 +25,7 @@ skipif_toulbar2_not_available = pytest.mark.skipif(
 # ===============================================================================
 
 
-@skipif_no_mip_solvers
+@needs_mip
 def test_tb2_bn_mip():
     example = examples.tb2_bn()
     q = expected_states("tb2_bn")

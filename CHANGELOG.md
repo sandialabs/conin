@@ -93,6 +93,11 @@ Highlights
   combinations; the toulbar2 translation of smoek constraints names the
   variables they declare by their full Pyomo name.
 - pgmax, pomegranate and pyagrum support is removed.
+- Tests that need a MIP solver are marked mip (needs_mip in
+  conin.tests.optional; conftest.py skips them without a solver and fails
+  an unmarked test that skips for want of one). CI's mip-solver-tests job
+  runs only those with GLPK (pytest -m mip) and drops its HiGHS run, which
+  repeated the tests job; the no-solver run still runs the whole suite.
 - CONIN has type hints, and a py.typed marker, so type checkers and editors
   see its signatures; CI checks them with mypy. TimeExpression is an
   abstract base class, and the parameter of Util.normalize_dictionary and

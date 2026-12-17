@@ -6,6 +6,7 @@ from conin.util import try_import
 
 from conin.examples import bayesian_network as examples
 from conin.algorithms.inference import map_query
+from conin.tests.optional import needs_mip
 
 with try_import() as pytoulbar2_available:
     import pytoulbar2  # noqa: F401
@@ -20,7 +21,7 @@ mip_solver = default_mip_solver
 # ===============================================================================
 
 
-@pytest.mark.skipif(not mip_solver, reason="No mip solver installed")
+@needs_mip
 def test_dbda_5_1_bn_pyomo():
     example = examples.dbda_5_1_bn()
     results = map_query(example, method="integer_program", solver=mip_solver)

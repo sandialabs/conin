@@ -117,13 +117,18 @@ jobs:
         run: |
             pytest -n auto -r s -vv conin
 
+  # The tests job runs everything with HiGHS (dev_environment.yml installs
+  # it). Here, the tests that need a MIP solver (marked mip, see
+  # conftest.py) run with GLPK, and the whole suite runs with no MIP solver
+  # (and without torch), which also checks that every test that needs one
+  # is marked.
   mip-solver-tests:
     needs: format-check
     strategy:
       fail-fast: false  # If one job fails, the rest will still run
       matrix:
         os: [ubuntu-latest] # Omitting macos-latest because it is expensive
-        solver: ["highs", "glpk", "none"]
+        solver: ["glpk", "none"]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -169,12 +174,6 @@ jobs:
             pip uninstall -y highspy || true
             conda install -y glpk
 
-      - name: Configure solver - highs
-        if: ${{ matrix.solver == 'highs' }}
-        run: |
-            pip install highspy
-            conda uninstall -y glpk || true
-
       - name: Install package
         run: pip install -e .
 
@@ -187,12 +186,12 @@ jobs:
             import conin.config
             solver = conin.config.default_mip_solver
             print('default MIP solver:', solver)
-            expected = {'highs': ('highs', 'appsi_highs'), 'glpk': ('glpk',), 'none': (None,)}
+            expected = {'glpk': ('glpk',), 'none': (None,)}
             sys.exit(solver not in expected['${{ matrix.solver }}'])
             "
 
       - name: Test with pytest
-        run: pytest -n auto -r s -vv conin
+        run: pytest -n auto -r s -vv ${{ matrix.solver == 'glpk' && '-m mip' || '' }} conin
 
   # The Gurobi paths (the persistent solver, the lazy C5 cuts and or_topas's
   # solution pool) need gurobipy, whose pip wheel comes with a size-limited
