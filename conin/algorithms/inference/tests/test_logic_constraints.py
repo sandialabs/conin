@@ -15,6 +15,7 @@ from conin.algorithms.scoring import log_potential
 from conin.config import default_mip_solver
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints import (
+    Toulbar2Constraint,
     all_of,
     any_of,
     exactly_one_of,
@@ -121,6 +122,7 @@ CASES = {
     "not_or": _combine("not", _combine("or", LAST_B, LAST_C)),
     "or_of_and": _combine("or", _combine("and", A3, LAST_B), LAST_C),
     "not_xor": _combine("not", _combine("xor", LAST_B, ONE_OR_TWO_B)),
+    "not_and": _combine("not", _combine("and", _count(A, 1), _last(B))),
 }
 MARKS = {"integer_program": [needs_mip], "toulbar2": [needs_toulbar2]}
 FAMILY_METHODS = [
@@ -157,6 +159,24 @@ def test_combination_gives_the_brute_force_optimum(case, family, method, observe
 
 
 @needs_mip
+def test_negate_of_a_fractional_bound():
+    # count <= 3.5 is count <= 3, so its negation is count >= 4 (and the
+    # unconstrained solution has four B).
+    @pyomo_constraint_fn
+    def at_most_three_and_a_half(M, data):
+        M.c = pe.Constraint(expr=sum(M.V("H", t, B) for t in data.T) <= 3.5)
+
+    cmodel = ConstrainedGraphicalModel(
+        HMM, constraints=[negate(at_most_three_and_a_half)]
+    )
+    states = map_query(cmodel, method="integer_program", evidence=OBSERVED)
+    optimum, _ = best(lambda xs: list(xs).count(B) >= 4, OBSERVED)
+    assert log_potential(
+        HMM, list(states.solution.states), observed=OBSERVED
+    ) == pytest.approx(optimum)
+
+
+@needs_mip
 def test_negate_rejects_fractional_coefficients():
     @pyomo_constraint_fn
     def half(M, data):
@@ -178,3 +198,51 @@ def test_negate_rejects_parts_with_their_own_variables():
     cmodel = ConstrainedGraphicalModel(HMM, constraints=[negate(with_aux)])
     with pytest.raises(InvalidInputError, match="its own variables"):
         map_query(cmodel, method="integer_program", evidence=OBSERVED)
+
+
+@needs_smoek
+@needs_mip
+def test_negating_a_constraint_without_constraints_is_infeasible():
+    @smoek_constraint_fn
+    def nothing(M, data):
+        return []
+
+    cmodel = ConstrainedGraphicalModel(HMM, constraints=[negate(nothing)])
+    results = map_query(cmodel, method="integer_program", evidence=OBSERVED)
+    assert results.solutions == ()
+
+
+@needs_toulbar2
+def test_all_of_toulbar2_constraints_applies_both():
+    def last_is(state):
+        def func(model, data):
+            index, value, _ = model.V("H", data.T[-1], state)
+            model.AddFunction(
+                [index],
+                [0 if s == state else float("inf") for s in model.states[index]],
+            )
+
+        return Toulbar2Constraint(func=func, name=f"last_{state}")
+
+    for constraint, expected in [
+        (all_of(last_is(B)), B),
+        (all_of(last_is(C), last_is(C)), C),
+    ]:
+        cmodel = ConstrainedGraphicalModel(HMM, constraints=[constraint])
+        results = map_query(cmodel, method="toulbar2", evidence=OBSERVED)
+        assert results.solution.states[-1] == expected
+
+
+@needs_smoek
+@pytest.mark.parametrize("family,method", FAMILY_METHODS)
+def test_two_combinations_on_one_model(family, method):
+    k = 1 if family == "pyomo" else 2
+    first, second = CASES["or"], CASES["xor"]
+    cmodel = ConstrainedGraphicalModel(HMM, constraints=[first[k], second[k]])
+    results = map_query(cmodel, method=method, evidence=OBSERVED)
+    both = lambda xs: first[0](xs) and second[0](xs)  # noqa: E731
+    states = results.solution.states
+    assert both(states)
+    assert log_potential(HMM, list(states), observed=OBSERVED) == pytest.approx(
+        best(both, OBSERVED)[0]
+    )

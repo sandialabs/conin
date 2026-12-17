@@ -14,6 +14,7 @@ its own.
 """
 
 import functools
+import math
 from collections.abc import Callable
 from typing import Any
 
@@ -105,11 +106,12 @@ def negated_sides(block: Any, own_vars: set[int]) -> list[Callable[[Any], None]]
                     f"({var.name} in {con.name})"
                 )
         body, constant = _integral(con.body, con.name)
+        # body is an integer, so not (body <= u) is body >= floor(u) + 1.
         if con.has_ub():
-            above = body >= float(pe.value(con.upper)) - constant + 1
+            above = body >= math.floor(float(pe.value(con.upper)) - constant) + 1
             sides.append(functools.partial(_add, expr=above))
         if con.has_lb():
-            below = body <= float(pe.value(con.lower)) - constant - 1
+            below = body <= math.ceil(float(pe.value(con.lower)) - constant) - 1
             sides.append(functools.partial(_add, expr=below))
         con.deactivate()
     return sides
