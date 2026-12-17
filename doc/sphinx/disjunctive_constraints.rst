@@ -153,6 +153,59 @@ work on the model's own variables only, so they raise
 The same formulation can be written as a ``pyomo`` constraint, with a
 ``pyomo.environ.Var(within=pyomo.environ.Binary)`` for :math:`z`.
 
+``any_of``: the disjunction written for you
+-------------------------------------------
+
+:func:`conin.constraints.any_of` states the disjunction from its two sides,
+each an ordinary linear constraint, and CONIN adds the binary variable and
+the big-M constants (computed from the variables' bounds by Pyomo's
+``gdp.bigm`` transformation).  Since the sides themselves have no auxiliary
+variable, variable elimination and A* take it too: they evaluate the sides.
+
+.. testcode::
+
+   from conin.constraints import any_of
+
+   def run_minus_walk(model, data):
+       return sum(model.V("H", t, "run") - model.V("H", t, "walk")
+                  for t in data.T)
+
+   @smoek_constraint_fn
+   def mostly_running(model, data):
+       return run_minus_walk(model, data) >= 4
+
+   @smoek_constraint_fn
+   def mostly_walking(model, data):
+       return run_minus_walk(model, data) <= -4
+
+   either = tracker.with_constraints(
+       [went_for_a_run, any_of(mostly_running, mostly_walking)])
+   for method in ["variable_elimination", "a_star"]:
+       results = map_query(either, method=method, evidence=readings)
+       print(f"{method:21}", *results.solution.states)
+
+.. testoutput::
+
+   variable_elimination  rest rest run run run run run rest rest
+   a_star                rest rest run run run run run rest rest
+
+.. testcode::
+   :skipif: not toulbar2_available or not mip_solver_available
+
+   for method in ["integer_program", "toulbar2"]:
+       results = map_query(either, method=method, evidence=readings)
+       print(f"{method:21}", *results.solution.states)
+
+.. testoutput::
+   :skipif: not toulbar2_available or not mip_solver_available
+
+   integer_program       rest rest run run run run run rest rest
+   toulbar2              rest rest run run run run run rest rest
+
+``all_of``, ``exactly_one_of``, ``negate`` and ``implies`` combine
+constraints the same way, for every constraint family (toulbar2 constraints
+take only ``all_of``); see :doc:`api_constraints`.
+
 A case split
 ------------
 
@@ -276,6 +329,10 @@ Summary
      - ``integer_program``, ``toulbar2``
      - An auxiliary variable, and a constant :math:`M` that must be large
        enough (and one that is too large weakens the integer program's relaxation).
+   * - ``any_of`` of smoek constraints
+     - Every method that takes smoek constraints
+     - Nothing to state; the integer program gets one binary variable per
+       side, with big-M constants from the variables' bounds.
    * - Case split into one linear constraint per side
      - Every method that takes constraints
      - One query per alternative.

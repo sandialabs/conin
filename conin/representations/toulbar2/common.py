@@ -25,6 +25,7 @@ from pyomo.common.collections import ComponentMap
 from pyomo.common.timing import TicTocTimer
 
 from conin.constraints.base import Constraint
+from conin.constraints.disjunction import add_smoek_to_pyomo_block, smoek_available
 from conin.constraints.smoek.decorators import SmoekConstraint, build_smoek_model
 from conin.exceptions import InvalidInputError
 from conin.graphical_models import DiscreteBayesianNetwork, DiscreteMarkovNetwork
@@ -34,9 +35,6 @@ from conin.representations.base import Representation, apply_constraints
 from conin.util import try_import, State
 from conin.util.constraint_data import merge_constraint_data
 from conin.util.var_wrapper import PyomoVarWrapper
-
-with try_import() as smoek_available:
-    import smoek
 
 with try_import() as pytoulbar2_available:
     import pytoulbar2
@@ -336,11 +334,14 @@ def add_smoek_constraints_to_toulbar2_model(
         For a nonlinear constraint, or one that uses a continuous or
         unbounded variable that the smoek constraints declare themselves.
     """
-    smoek_model = build_smoek_model(constraints, data)
+    if not smoek_available:
+        build_smoek_model(constraints, data)  # raises the ImportError
 
     pyomo_model = pyo.ConcreteModel()
     N = sum(len(pgm.states_of(k)) for k, _ in model.V.items())
-    pyomo_model.V_conin_temp = pyo.Var(pyo.RangeSet(0, N - 1))
+    # Binary, so that the big-M transformation of logical combinations can
+    # bound the constraints.
+    pyomo_model.V_conin_temp = pyo.Var(pyo.RangeSet(0, N - 1), domain=pyo.Binary)
 
     pyomo_model.V_to_tb2 = ComponentMap()
     tmp: dict[tuple[Any, State], Any] = {}
@@ -356,11 +357,8 @@ def add_smoek_constraints_to_toulbar2_model(
     # A block of their own, so that the names the smoek constraints choose
     # cannot replace V_to_tb2 or V_conin_temp.
     pyomo_model.smoek_constraints = pyo.Block()
-    pyomo_model.smoek_constraints.V = pyomo_model.V
-    smoek.pymodel.pyomo.generate(
-        model=smoek_model,
-        pyomo_model=pyomo_model.smoek_constraints,
-        data=data,
+    add_smoek_to_pyomo_block(
+        list(constraints), pyomo_model.smoek_constraints, pyomo_model, data
     )
     add_toulbar2_constraints(model=model, pyomo_model=pyomo_model)
     return model
@@ -556,7 +554,9 @@ def _add_toulbar2_variable(model: Any, var: Any) -> tuple[int, list[int]]:
                 f"The smoek variable {var.local_name} is integer, but no integer "
                 f"lies between its bounds ({var.lb}, {var.ub})."
             )
-        return model.AddVariable(f"smoek_{var.local_name}", values), values
+        # The full name: the indicator variables of disjunctions share a
+        # local name.
+        return model.AddVariable(f"smoek_{var.name}", values), values
     raise NotImplementedError(
         f"A smoek constraint uses the variable {var.local_name}, which "
         f"{problem}; the toulbar2 translation supports only binary and bounded "

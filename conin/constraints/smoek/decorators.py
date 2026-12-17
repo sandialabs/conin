@@ -65,8 +65,18 @@ class SmoekConstraint(Constraint):
     func: Callable[..., Any]
     num_args: int
     name: str
+    logic: tuple[str, tuple["SmoekConstraint", ...]] | None
+    """For a logical combination (:mod:`conin.constraints.logic`), the
+    operator and the parts; ``func`` then adds nothing, and the translations
+    combine the parts."""
 
-    def __init__(self, func: Callable[..., Any], name: str | None = None) -> None:
+    def __init__(
+        self,
+        func: Callable[..., Any],
+        name: str | None = None,
+        *,
+        logic: tuple[str, tuple["SmoekConstraint", ...]] | None = None,
+    ) -> None:
         """
         Initialize the constraint.
 
@@ -80,7 +90,12 @@ class SmoekConstraint(Constraint):
                 "Smoek constraint defined with more than 2 arguments"
             )
 
-        self._set(func=func, num_args=num_args, name=name if name else func.__name__)
+        self._set(
+            func=func,
+            num_args=num_args,
+            name=name if name else func.__name__,
+            logic=logic,
+        )
 
     def __call__(self, model: Any, data: Any) -> None:
         """

@@ -72,11 +72,21 @@ Highlights
   "recursive", "mvr" or "smoek" (which also serves the pyomo and toulbar2
   methods). all_of, any_of, exactly_one_of, negate and implies(condition=,
   consequence=) (or &, |, ^, ~) combine them in every family the parts
-  share; smoek takes and, and not when the negation is again a library
-  constraint. The examples' factor_oracle, oracle, recursive and smoek
+  share. The examples' factor_oracle, oracle, recursive and smoek
   constraints come from it, and the HMM examples gained an "mvr" family.
   It replaces conin.constraints.oracle.library, which is removed (see the
   table).
+- New conin.constraints.all_of, any_of, exactly_one_of, negate and
+  implies(condition=, consequence=) combine constraints of one family into
+  a constraint of that family, for every family; combinations nest. Pyomo
+  and smoek constraints become Pyomo disjunctions with automatic big-M
+  constants (gdp.bigm), so integer_program and toulbar2 solve them, and
+  variable elimination and A* evaluate smoek combinations. negate of a
+  pyomo or smoek constraint needs integer coefficients and no variables of
+  its own. Toulbar2 constraints take only all_of.
+- PyomoConstraint and SmoekConstraint take logic=(op, parts), set by the
+  combinations; the toulbar2 translation of smoek constraints names the
+  variables they declare by their full Pyomo name.
 - pgmax, pomegranate and pyagrum support is removed.
 - CONIN has type hints, and a py.typed marker, so type checkers and editors
   see its signatures; CI checks them with mypy. TimeExpression is an

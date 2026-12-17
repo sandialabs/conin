@@ -409,22 +409,29 @@ def test_families():
     )
 
 
-def test_smoek_families_of_combinations():
-    assert "smoek" in (L.state_count(A, at_least=2) & L.state_never_occurs(B)).families
-    assert (
-        "smoek" not in (L.state_count(A, at_least=2) | L.state_never_occurs(B)).families
-    )
-    assert (
-        "smoek" not in (L.state_count(A, at_least=2) ^ L.state_never_occurs(B)).families
-    )
-    assert "smoek" in (~L.state_count(A, at_least=2)).families
-    assert "smoek" in (~L.state_count(A, at_most=2)).families
-    # not (1 <= n <= 2) is n == 0 or n >= 3: no single count.
-    assert "smoek" not in (~L.state_count(A, at_least=1, at_most=2)).families
-    assert (
-        "smoek" in (~(L.state_count(A, at_least=2) | L.state_never_occurs(B))).families
-    )
-    assert "smoek" not in (~L.never_occurs_after(A, after_first=B)).families
+def test_combinations_take_the_families_their_parts_share():
+    for combination in [
+        L.state_count(A, at_least=2) & L.state_never_occurs(B),
+        L.state_count(A, at_least=2) | L.state_never_occurs(B),
+        L.state_count(A, at_least=2) ^ L.state_never_occurs(B),
+        ~L.state_count(A, at_least=1, at_most=2),
+        ~L.never_occurs_after(A, after_first=B),
+    ]:
+        assert combination.families == (
+            "oracle",
+            "factor_oracle",
+            "recursive",
+            "mvr",
+            "smoek",
+        )
+    assert "smoek" not in (L.state_occurs(A) | L.states_in_contiguous_blocks()).families
+
+
+def test_negation_with_an_exact_negation_needs_no_disjunction():
+    negated = (~L.state_count(A, at_least=2)).to("smoek")
+    assert negated.logic is None
+    assert negated.name == f"negate(state_count({A!r}, at_least=2))"
+    assert (~L.never_occurs_after(A, after_first=B)).to("smoek").logic is not None
 
 
 def test_negations():
@@ -498,7 +505,7 @@ def test_exactly_excludes_the_other_bounds():
             "cannot be written in the 'pyomo'",
         ),
         (
-            lambda: (L.state_never_occurs(A) | L.state_never_occurs(B)).to("smoek"),
+            lambda: (L.state_occurs(A) | L.states_in_contiguous_blocks()).to("smoek"),
             "cannot be written",
         ),
     ],

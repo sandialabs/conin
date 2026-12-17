@@ -126,16 +126,12 @@ Combining constraints
 ``implies(condition=..., consequence=...)`` combine library constraints into
 another library constraint; ``a & b``, ``a | b``, ``a ^ b`` and ``~a`` are
 the same as the first four. A combination is written in a family by writing
-each part in it, so it takes the families that all its parts take, except
-smoek:
-
-- ``all_of`` takes smoek when its parts do;
-- ``negate`` takes smoek when the negation of its part is again a library
-  constraint with a smoek form: ``~state_count(s, at_least=k)`` is
-  ``state_count(s, at_most=k - 1)``, and ``~any_of(a, b)`` is
-  ``all_of(~a, ~b)``;
-- ``any_of`` and ``exactly_one_of`` have no smoek form (a linear disjunction
-  needs an auxiliary variable, see :doc:`disjunctive_constraints`).
+each part in it and combining them with the family's own combinations (see
+"Combining constraints" in :doc:`api_constraints`), so it takes every family
+that all its parts take. ``negate`` of a constraint whose negation is again
+a library constraint is written as that negation: ``~state_count(s,
+at_least=k)`` is ``state_count(s, at_most=k - 1)``, which in smoek needs no
+binary variable.
 
 .. testcode::
 
@@ -153,7 +149,7 @@ smoek:
 
 .. testoutput::
 
-   ('oracle', 'factor_oracle', 'recursive', 'mvr')
+   ('oracle', 'factor_oracle', 'recursive', 'mvr', 'smoek')
    ('oracle', 'factor_oracle', 'recursive', 'mvr', 'smoek')
    h0 h0 h0 h0 h0 h0 h0 h0 h0 h0 h0 h0 h0 h0 h0
 

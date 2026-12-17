@@ -21,6 +21,7 @@ import munch
 import pyomo.environ as pe
 from pyomo.common.timing import TicTocTimer
 
+from conin.constraints.disjunction import add_smoek_to_pyomo_block, smoek_available
 from conin.constraints.smoek.decorators import SmoekConstraint, build_smoek_model
 from conin.exceptions import InvalidInputError
 from conin.constraints.base import Constraint
@@ -29,9 +30,6 @@ from conin.representations.pyomo.factor_repn import JDict, SDict, VDict, WDict
 from conin.util import try_import, State
 from conin.util.constraint_data import merge_constraint_data
 from conin.util.var_wrapper import PyomoVarWrapper
-
-with try_import() as smoek_available:
-    import smoek
 
 with try_import() as gurobipy_available:
     import gurobipy
@@ -84,22 +82,16 @@ def add_smoek_constraints_to_pyomo_model(
     InvalidInputError
         If ``model`` already has a component ``smoek_constraints``.
     """
-    smoek_model = build_smoek_model(constraints, data)
     if model.component("smoek_constraints") is not None:
         raise InvalidInputError(
             "The integer program already has a component smoek_constraints "
             "(added by a pyomo constraint?); CONIN puts the smoek constraints "
             "there, so give that component another name"
         )
+    if not smoek_available:
+        build_smoek_model(constraints, data)  # raises the ImportError
     model.smoek_constraints = pe.Block()
-    # The generated rules read the variables as m_.V(...) on the block.
-    model.smoek_constraints.V = model.V
-    smoek.pymodel.pyomo.generate(
-        model=smoek_model,
-        pyomo_model=model.smoek_constraints,
-        data=data,
-        component_map=dict(V=model.V),
-    )
+    add_smoek_to_pyomo_block(list(constraints), model.smoek_constraints, model, data)
     return model
 
 
