@@ -23,6 +23,7 @@ from conin.constraints import (
     Xor,
     pyomo_constraint_fn,
     smoek_constraint_fn,
+    smoek_to_pyomo,
 )
 from conin.exceptions import InvalidInputError
 from conin.util import try_import
@@ -244,3 +245,48 @@ def test_two_combinations_on_one_model(family, method):
     assert log_potential(HMM, list(states), observed=OBSERVED) == pytest.approx(
         best(both, OBSERVED)[0]
     )
+
+
+@needs_smoek
+@needs_mip
+@pytest.mark.parametrize("case", sorted(CASES))
+@pytest.mark.parametrize("observed", EVIDENCE, ids=["evidence0", "evidence1"])
+def test_smoek_constraints_written_as_pyomo_give_the_same_optimum(case, observed):
+    predicate, _, smoek_form = CASES[case]
+    cmodel = ConstrainedGraphicalModel(HMM, constraints=[smoek_to_pyomo(smoek_form)])
+    assert cmodel.constraints[0].family == "pyomo"
+    states = map_query(cmodel, method="integer_program", evidence=observed)
+    assert predicate(states.solution.states)
+    assert log_potential(
+        HMM, list(states.solution.states), observed=observed
+    ) == pytest.approx(best(predicate, observed)[0])
+
+
+@needs_smoek
+@needs_mip
+@pytest.mark.parametrize(
+    "build,expected",
+    [
+        (lambda: Or(A3[2], LAST_B[1]), lambda xs: A3[0](xs) or LAST_B[0](xs)),
+        (
+            lambda: Xor(A3[1], LAST_B[2], LAST_C[2]),
+            lambda xs: A3[0](xs) + LAST_B[0](xs) + LAST_C[0](xs) == 1,
+        ),
+        (
+            lambda: Not(And(_count(A, 1)[2], LAST_B[1])),
+            lambda xs: not (A in xs and LAST_B[0](xs)),
+        ),
+    ],
+    ids=["or", "xor", "not_and"],
+)
+@pytest.mark.parametrize("observed", EVIDENCE, ids=["evidence0", "evidence1"])
+def test_combinations_of_smoek_and_pyomo_constraints(build, expected, observed):
+    constraint = build()
+    assert constraint.family == "pyomo"
+    assert binds(expected)
+    cmodel = ConstrainedGraphicalModel(HMM, constraints=[constraint])
+    states = map_query(cmodel, method="integer_program", evidence=observed)
+    assert expected(states.solution.states)
+    assert log_potential(
+        HMM, list(states.solution.states), observed=observed
+    ) == pytest.approx(best(expected, observed)[0])

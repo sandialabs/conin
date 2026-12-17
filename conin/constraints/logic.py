@@ -21,7 +21,7 @@ from conin.exceptions import InvalidInputError
 
 from .base import Constraint
 from .library.base import LibraryConstraint
-from .disjunction import pyomo_combination, smoek_combination
+from .disjunction import pyomo_combination, smoek_combination, smoek_to_pyomo
 from .logic_ops import NAMES, OPERATORS, reduce, reduce_partial
 from .mvr.constraint import MVRConstraint
 from .mvr.operators import mvr_and, mvr_not, mvr_or
@@ -51,7 +51,9 @@ def combine(op: str, parts: Iterable[Any], name: str | None = None) -> Any:
 
     The parts must be constraints of one family, and the result is of that
     family; or they are all library constraints, and the result is a
-    :class:`Logic`.
+    :class:`Logic`.  Pyomo and smoek parts can be mixed: the smoek parts are
+    converted with :func:`~conin.constraints.disjunction.smoek_to_pyomo`, and
+    the result is a pyomo constraint.
 
     Raises
     ------
@@ -71,6 +73,10 @@ def combine(op: str, parts: Iterable[Any], name: str | None = None) -> Any:
                 "with .to(family) to combine them with other constraints"
             )
     families = {type(p).family for p in parts}
+    if families == {"pyomo", "smoek"}:
+        # The smoek parts are written as pyomo constraints.
+        parts = [smoek_to_pyomo(p) if p.family == "smoek" else p for p in parts]
+        families = {"pyomo"}
     if len(families) > 1:
         raise InvalidInputError(
             f"{NAMES[op]} combines constraints of one family, got the families "

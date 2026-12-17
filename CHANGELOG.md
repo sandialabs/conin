@@ -82,10 +82,13 @@ Highlights
   constants (gdp.bigm), so integer_program and toulbar2 solve them, and
   variable elimination and A* evaluate smoek combinations. Not of a
   pyomo or smoek constraint needs integer coefficients and no variables of
-  its own. Toulbar2 constraints take only And. The library's combinators
-  (all_of, any_of, exactly_one_of, negate, implies, and the &, |, ^, ~
-  operators on library constraints) are replaced by these functions, which
-  take library constraints too.
+  its own. Toulbar2 constraints take only And. Pyomo and smoek
+  constraints can be mixed in one combination, which is a pyomo constraint.
+  The library's combinators (all_of, any_of, exactly_one_of, negate,
+  implies, and the &, |, ^, ~ operators on library constraints) are
+  replaced by these functions, which take library constraints too.
+- New conin.constraints.smoek_to_pyomo(constraint) writes a smoek
+  constraint (or combination) as a pyomo constraint.
 - PyomoConstraint and SmoekConstraint take logic=(op, parts), set by the
   combinations; the toulbar2 translation of smoek constraints names the
   variables they declare by their full Pyomo name.

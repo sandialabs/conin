@@ -21,6 +21,8 @@ from conin.constraints import (
     Or,
     Xor,
     pyomo_constraint_fn,
+    smoek_constraint_fn,
+    smoek_to_pyomo,
 )
 from conin.constraints.logic_ops import reduce
 from conin.constraints.mvr.tests.mvr_builders import make_reach_mvr, mvr_accepts
@@ -132,6 +134,12 @@ def test_combinations_need_one_family():
     pyomo_part = pyomo_constraint_fn(lambda model: None, name="p")
     with pytest.raises(InvalidInputError, match="one family"):
         Or(HAS_A, pyomo_part)
+    smoek_part = smoek_constraint_fn(lambda model: [], name="s")
+    mixed = Or(pyomo_part, smoek_part)
+    assert mixed.family == "pyomo"
+    assert mixed.name == "Or(p, s)"
+    with pytest.raises(InvalidInputError, match="smoek_to_pyomo takes"):
+        smoek_to_pyomo(pyomo_part)
     with pytest.raises(InvalidInputError, match="combines constraints"):
         Or(HAS_A, "has_b")
     with pytest.raises(InvalidInputError, match="at least one"):
