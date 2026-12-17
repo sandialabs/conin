@@ -20,14 +20,12 @@ class LibraryConstraint:
     """A constraint described independently of a constraint family.
 
     A library constraint says *what* must hold (e.g. "between 10 and 12 h0
-    states"); :meth:`to` writes it in a constraint family, so the same
-    description can be solved by every method that accepts one of
-    :attr:`families`.
-
-    A library constraint can also be given to a
-    :class:`~conin.constrained_models.ConstrainedGraphicalModel` as it is: each
-    method then writes it in a family that its representation accepts (see
-    :data:`FAMILY_PREFERENCE`).
+    states"). Give it to a
+    :class:`~conin.constrained_models.ConstrainedGraphicalModel` as it is:
+    each method writes it in a constraint family that its representation
+    accepts (see :data:`FAMILY_PREFERENCE`), so the same model can be solved
+    by every method that accepts one of :attr:`families`. :meth:`to` writes
+    it in a family explicitly, which is rarely needed.
 
     Subclasses override :attr:`families` and implement one ``_to_<family>``
     method per family.

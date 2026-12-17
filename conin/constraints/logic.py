@@ -49,11 +49,13 @@ def check_parts(op: str, parts: list[Any]) -> None:
 def combine(op: str, parts: Iterable[Any], name: str | None = None) -> Any:
     """The constraint ``op`` (``"and"``, ``"or"``, ``"xor"`` or ``"not"``) of ``parts``.
 
-    The parts must be constraints of one family, and the result is of that
-    family; or they are all library constraints, and the result is a
-    :class:`Logic`.  Pyomo and smoek parts can be mixed: the smoek parts are
-    converted with :func:`~conin.constraints.disjunction.smoek_to_pyomo`, and
-    the result is a pyomo constraint.
+    If all parts are library constraints, the result is a :class:`Logic`,
+    another library constraint.  Otherwise the parts must be constraints of
+    one family, and the result is of that family; library parts among them
+    are written in that family.  Pyomo and smoek parts can be mixed: the
+    smoek parts are converted with
+    :func:`~conin.constraints.disjunction.smoek_to_pyomo`, and the result is
+    a pyomo constraint.
 
     Raises
     ------
@@ -66,12 +68,12 @@ def combine(op: str, parts: Iterable[Any], name: str | None = None) -> Any:
     if all(isinstance(p, LibraryConstraint) for p in parts):
         return Logic(op, parts, name=name)
     for i, p in enumerate(parts):
-        if not isinstance(p, Constraint):
+        if not isinstance(p, (Constraint, LibraryConstraint)):
             raise InvalidInputError(
                 f"{NAMES[op]} combines constraints, got {type(p).__name__} "
-                f"(argument {i}); write library constraints in the family "
-                "with .to(family) to combine them with other constraints"
+                f"(argument {i})"
             )
+    parts = _write_library_parts(op, parts)
     families = {type(p).family for p in parts}
     if families == {"pyomo", "smoek"}:
         # The smoek parts are written as pyomo constraints.
@@ -89,6 +91,32 @@ def combine(op: str, parts: Iterable[Any], name: str | None = None) -> Any:
             f"{NAMES[op]} can't combine constraints of the {family!r} family"
         )
     return COMBINERS[family](op, parts, name)
+
+
+def _write_library_parts(op: str, parts: list[Any]) -> list[Any]:
+    """``parts`` with the library constraints written in the other parts' family.
+
+    Library parts mixed with pyomo parts are written as smoek constraints,
+    which the pyomo combination converts.
+    """
+    families = {type(p).family for p in parts if isinstance(p, Constraint)}
+    target = "smoek" if families <= {"pyomo", "smoek"} else None
+    if target is None and len(families) == 1:
+        target = next(iter(families))
+    written = []
+    for p in parts:
+        if isinstance(p, LibraryConstraint):
+            if target is None or target not in p.families:
+                raise InvalidInputError(
+                    f"{NAMES[op]}: the library constraint {p.name} cannot be "
+                    "written in the family of the other constraints ("
+                    + ", ".join(sorted(repr(f) for f in families))
+                    + "); it can be written in "
+                    + ", ".join(repr(f) for f in p.families)
+                )
+            p = p.to(target)
+        written.append(p)
+    return written
 
 
 def _oracle(op: str, parts: list[OracleConstraint], name: str) -> OracleConstraint:
@@ -219,9 +247,9 @@ class Logic(LibraryConstraint):
         for p in parts:
             if not isinstance(p, LibraryConstraint):
                 raise InvalidInputError(
-                    f"{NAMES[op]} combines library constraints, got "
-                    f"{type(p).__name__}; write the library constraints in "
-                    "that family with .to(family) first"
+                    f"Logic combines library constraints, got "
+                    f"{type(p).__name__}; use {NAMES[op]} to combine them "
+                    "with constraints of a family"
                 )
         super().__init__(name if name is not None else combination_name(op, parts))
         self._set(op=op, parts=tuple(parts))

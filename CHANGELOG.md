@@ -68,6 +68,7 @@ Highlights
   occurs_before(s, before_first=), occurs_after(s, after_first=),
   no_repeated_states, states_in_contiguous_blocks. On any nodes:
   count_nodes_in_state, all_different(nodes=, states=), all_equal.
+  Constrained models take them as they are (see below), and
   constraint.to(family) writes one in "oracle", "factor_oracle",
   "recursive", "mvr" or "smoek" (which also serves the pyomo and toulbar2
   methods). conin.constraints.And, Or, Xor, Not and Implies combine them
@@ -93,6 +94,10 @@ Highlights
   factor_oracle, smoek) that it accepts, so one model works with every
   method that can solve its constraints. cmodel.written_constraints(family)
   returns the constraints with the library ones written in a family.
+  And, Or, Xor, Not and Implies also take library constraints mixed with
+  constraints of a family, and write them in that family. The docs and
+  notebooks use library constraints directly; .to(family) is only needed to
+  choose a form explicitly.
 - New conin.constraints.smoek_to_pyomo(constraint) writes a smoek
   constraint (or combination) as a pyomo constraint.
 - PyomoConstraint and SmoekConstraint take logic=(op, parts), set by the

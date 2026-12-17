@@ -1,10 +1,10 @@
 """Ready-made constraints, written once for every constraint family.
 
 Each function returns a :class:`LibraryConstraint`, a description of the
-constraint that is not tied to a family; :meth:`LibraryConstraint.to` writes
-it in one::
+constraint that is not tied to a family. Pass it to a constrained model as
+it is; each method writes it in a form it can use::
 
-    state_count("h0", at_least=10, at_most=12).to("smoek")
+    ConstrainedGraphicalModel(hmm, constraints=[state_count("h0", at_least=10)])
 
 Every option is a keyword argument, so a call says what it constrains.
 
@@ -16,16 +16,15 @@ steps explicitly (for a Bayesian or Markov network whose nodes are
 ``(node, i)``).  Time steps count from the first one, 0.  A window
 ``start=s, end=e`` is the time steps ``s, s + 1, ..., e - 1``: ``end`` is
 *exclusive*, as in ``range(s, e)``, and ``end=None`` is the end of the
-sequence.  They take the
-``"oracle"``, ``"factor_oracle"``, ``"recursive"``, ``"smoek"`` and (when they
-don't depend on the time step) ``"mvr"`` families.  The constraints on
-several nodes (``count_nodes_in_state``, ``all_different``, ``all_equal``) take
-``"factor_oracle"`` and ``"smoek"``; smoek constraints also work with the
-pyomo and toulbar2 methods.
+sequence.  They work with every method (``mvr_viterbi`` needs them not to
+depend on the time step, and ``integer_program`` and ``toulbar2`` can't use
+``states_in_contiguous_blocks``).  The constraints on several nodes
+(``count_nodes_in_state``, ``all_different``, ``all_equal``) work with every
+method but ``mvr_viterbi``.
 
 :func:`conin.constraints.And`, ``Or``, ``Xor``, ``Not`` and ``Implies``
-combine library constraints into another one; see
-:class:`conin.constraints.Logic` for the families a combination takes.
+combine library constraints into another one, and with constraints of a
+family into a constraint of that family.
 """
 
 from .base import LibraryConstraint

@@ -2,9 +2,12 @@ Constraint Declarations
 =======================
 
 The ``conin.constraints`` package contains the constraint classes (subclasses
-of ``Constraint``) used to create constrained graphical models. Most user code
-should create these objects through the decorators below instead of
-instantiating the classes directly.
+of ``Constraint``) used to create constrained graphical models. For common
+knowledge (how often or when a state occurs, orderings, forbidden
+transitions, all-different nodes), use the ready-made constraints of
+:doc:`api_library_constraints` instead: they need no constraint function and
+work with every method. For anything else, create constraints through the
+decorators below instead of instantiating the classes directly.
 
 Constraint classes
 ------------------
@@ -184,7 +187,9 @@ except pyomo and smoek constraints: the smoek parts are converted with
 smoek constraint (or combination), e.g. to see the Pyomo components it
 generates.
 The same functions combine library constraints (:doc:`api_library_constraints`)
-into a ``Logic``, which is written in any family that all its parts take.
+into another library constraint, and library constraints with constraints of
+a family into a constraint of that family: ``Or(my_smoek_constraint,
+final_state_is("h1"))`` is a smoek constraint.
 There are no ``&``, ``|`` and ``~`` operators: write ``Or(a, b)``.
 
 .. automodule:: conin.constraints.logic
@@ -195,7 +200,7 @@ There are no ``&``, ``|`` and ``~`` operators: write ``Or(a, b)``.
 Specialized Modules
 -------------------
 
-Ready-made constraints for every family are in :doc:`api_library_constraints`. The
+Ready-made constraints are in :doc:`api_library_constraints`. The
 Toulbar2 helper module also includes utilities for translating supported linear
 smoek constraints to Toulbar2 expressions.
 
