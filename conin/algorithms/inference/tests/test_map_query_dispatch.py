@@ -50,6 +50,7 @@ from conin.util import try_import
 from conin.algorithms.inference.pyomo import NetworkFlowSolution
 from conin.algorithms.inference.results import MapSolution
 from conin.tests.optional import needs_mip
+from conin.examples.tests.builders import in_family, in_family_of
 
 with try_import() as pytoulbar2_available:
     import pytoulbar2  # noqa: F401
@@ -96,7 +97,7 @@ def test_bare_models_are_wrapped_with_no_constraints(model):
 
 
 def test_constrained_models_are_used_as_they_are():
-    cmodel = hex_.sticky_h0_count_hmm(family="oracle")
+    cmodel = in_family(hex_.sticky_h0_count_hmm(), "oracle")
     assert ConstrainedGraphicalModel.ensure(cmodel) is cmodel
 
 
@@ -141,9 +142,12 @@ def test_method_to_representation_kind(method, options, kind):
 @pytest.mark.parametrize(
     "cmodel,kind",
     [
-        (functools.partial(hex_.sticky_h0_count_hmm, family="oracle"), "oracle"),
+        (functools.partial(in_family_of, hex_.sticky_h0_count_hmm, "oracle"), "oracle"),
         (lambda: ConstrainedGraphicalModel(hex_.sticky_hmm()), "oracle"),
-        (functools.partial(hex_.sticky_h0_count_hmm, family="recursive"), "recursive"),
+        (
+            functools.partial(in_family_of, hex_.sticky_h0_count_hmm, "recursive"),
+            "recursive",
+        ),
     ],
     ids=["oracle", "none", "recursive"],
 )
@@ -338,7 +342,7 @@ def test_matvec_overload_is_viterbi():
 
 
 def test_oracle_overload_is_a_star():
-    cmodel = hex_.sticky_h0_count_hmm(family="oracle")
+    cmodel = in_family(hex_.sticky_h0_count_hmm(), "oracle")
     observed = ["o0"] * 12
     results = mq._solve_map_query(
         cmodel.representation("oracle"),
@@ -349,7 +353,7 @@ def test_oracle_overload_is_a_star():
 
 
 def test_recursive_overload_is_recursive_a_star():
-    cmodel = hex_.sticky_h0_count_hmm(family="recursive")
+    cmodel = in_family(hex_.sticky_h0_count_hmm(), "recursive")
     observed = ["o0"] * 12
     results = mq._solve_map_query(
         cmodel.representation("recursive"), _query(evidence=observed)
@@ -383,18 +387,27 @@ def test_hmm_only_methods_on_other_models_raise_invalid_input(method, model):
 @pytest.mark.parametrize(
     "method,cmodel",
     [
-        ("viterbi", functools.partial(hex_.sticky_h0_count_hmm, family="oracle")),
+        (
+            "viterbi",
+            functools.partial(in_family_of, hex_.sticky_h0_count_hmm, "oracle"),
+        ),
         ("a_star", functools.partial(hex_.sticky_h0_count_hmm, family="pyomo")),
-        ("toulbar2", functools.partial(hex_.sticky_h0_count_hmm, family="oracle")),
+        (
+            "toulbar2",
+            functools.partial(in_family_of, hex_.sticky_h0_count_hmm, "oracle"),
+        ),
         (
             "integer_program",
-            functools.partial(hex_.sticky_h0_count_hmm, family="oracle"),
+            functools.partial(in_family_of, hex_.sticky_h0_count_hmm, "oracle"),
         ),
         (
             "variable_elimination",
             functools.partial(hex_.sticky_h0_count_hmm, family="pyomo"),
         ),
-        ("mvr_viterbi", functools.partial(hex_.sticky_h0_count_hmm, family="oracle")),
+        (
+            "mvr_viterbi",
+            functools.partial(in_family_of, hex_.sticky_h0_count_hmm, "oracle"),
+        ),
     ],
 )
 def test_unsupported_constraint_family_raises_invalid_input(method, cmodel):
@@ -530,7 +543,7 @@ def test_viterbi_on_an_unconstrained_constrained_hmm(evidence):
 @pytest.mark.parametrize("dict_evidence", [False, True])
 def test_a_star_with_recursive_constraints_runs_recursive_a_star(dict_evidence):
     # It raised InvalidInputError (no "oracle" representation).
-    cmodel = hex_.sticky_h0_count_hmm(family="recursive")
+    cmodel = in_family(hex_.sticky_h0_count_hmm(), "recursive")
     observed = ["o0"] * 15
     evidence = dict(enumerate(observed)) if dict_evidence else observed
     results = map_query(cmodel, method="a_star", evidence=evidence, num_solutions=2)
@@ -548,13 +561,15 @@ def test_a_star_with_recursive_constraints_runs_recursive_a_star(dict_evidence):
     )
     # The same answer as A* with the equivalent oracle constraints
     oracle = map_query(
-        hex_.sticky_h0_count_hmm(family="oracle"), method="a_star", evidence=evidence
+        in_family(hex_.sticky_h0_count_hmm(), "oracle"),
+        method="a_star",
+        evidence=evidence,
     )
     assert oracle.solution.states == results.solution.states
 
 
 def test_a_star_with_recursive_constraints_and_no_solution():
-    cmodel = hex_.sticky_h0_count_hmm(family="recursive")
+    cmodel = in_family(hex_.sticky_h0_count_hmm(), "recursive")
     results = map_query(cmodel, method="a_star", evidence=["o0"] * 5)
     assert results.solution is None
     assert results.solutions == ()

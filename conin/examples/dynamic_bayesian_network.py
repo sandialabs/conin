@@ -72,11 +72,12 @@ def simple1_dbn() -> DynamicDiscreteBayesianNetwork:
     return G
 
 
-def simple1_steady_dbn(family: str = "pyomo") -> ConstrainedGraphicalModel:
+def simple1_steady_dbn(family: str = "library") -> ConstrainedGraphicalModel:
     """``simple1_dbn`` where A and B keep their time-0 states at time 1.
 
-    ``family`` is the constraint family: ``"pyomo"``, ``"smoek"``,
-    ``"toulbar2"`` or ``"factor_oracle"``. With ``stop=1`` the MAP solution is
+    ``family`` is ``"library"`` (a ready-made constraint, which every method
+    can use), ``"pyomo"`` or ``"toulbar2"`` (the constraint written for that
+    backend). With ``stop=1`` the MAP solution is
     A[0]=A[1]=0, B[0]=B[1]=1.
     """
 
@@ -216,11 +217,12 @@ def weather_dbn() -> DynamicDiscreteBayesianNetwork:
     return dbn
 
 
-def weather_two_rainy_dbn(family: str = "pyomo") -> ConstrainedGraphicalModel:
+def weather_two_rainy_dbn(family: str = "library") -> ConstrainedGraphicalModel:
     """``weather_dbn`` with exactly two rainy days (W = "Rainy").
 
-    ``family`` is the constraint family: ``"pyomo"``, ``"smoek"``,
-    ``"toulbar2"`` or ``"factor_oracle"``. With ``stop=4`` the rainy days are 3
+    ``family`` is ``"library"`` (a ready-made constraint, which every method
+    can use), ``"pyomo"`` or ``"toulbar2"`` (the constraint written for that
+    backend). With ``stop=4`` the rainy days are 3
     and 4 in the MAP solution.
     """
 
@@ -248,9 +250,7 @@ def weather_two_rainy_dbn(family: str = "pyomo") -> ConstrainedGraphicalModel:
         {
             "pyomo": pyomo,
             "toulbar2": toulbar2,
-            **library_families(
-                state_count("Rainy", exactly=2, node="W"), ["smoek", "factor_oracle"]
-            ),
+            **library_families(state_count("Rainy", exactly=2, node="W")),
         },
     )
     return ConstrainedGraphicalModel(weather_dbn(), constraints=constraints)

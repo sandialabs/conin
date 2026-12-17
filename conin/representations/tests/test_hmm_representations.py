@@ -27,6 +27,7 @@ from conin.representations.mvr import MVRHMMRepresentation
 from conin.representations.oracle import OracleHMMRepresentation
 from conin.representations.recursive import RecursiveHMMRepresentation
 from conin.util import try_import
+from conin.examples.tests.builders import in_family
 
 with try_import() as smoek_available:
     from conin import smoek_constraint_fn
@@ -51,7 +52,7 @@ def _reference_partial_is_feasible(cmodel, T, seq):
 
 
 def test_oracle_representation_class_and_attributes():
-    cmodel = tc.sticky_h0_count_hmm(family="oracle")
+    cmodel = in_family(tc.sticky_h0_count_hmm(), "oracle")
     repn = cmodel.representation("oracle")
     assert isinstance(repn, OracleHMMRepresentation)
     assert repn.kind == "oracle"
@@ -65,7 +66,7 @@ def test_oracle_representation_class_and_attributes():
 
 
 def test_oracle_matches_the_reference_checks():
-    cmodel = tc.sticky_h0_count_hmm(family="oracle")
+    cmodel = in_family(tc.sticky_h0_count_hmm(), "oracle")
     repn = cmodel.representation("oracle")
     for seq in ([0] * 9, [0] * 11, [0] * 15, [0] * 10 + [1] * 5, [1] * 12):
         assert repn.is_feasible(seq) == _reference_is_feasible(cmodel, seq)
@@ -84,12 +85,12 @@ def test_oracle_without_constraints_accepts_everything():
 
 
 def test_oracle_each_call_builds_a_new_representation():
-    cmodel = tc.sticky_h0_count_hmm(family="oracle")
+    cmodel = in_family(tc.sticky_h0_count_hmm(), "oracle")
     assert cmodel.representation("oracle") is not cmodel.representation("oracle")
 
 
 def test_oracle_checks_do_not_change_the_representation():
-    cmodel = tc.sticky_h0_count_hmm(family="oracle")
+    cmodel = in_family(tc.sticky_h0_count_hmm(), "oracle")
     repn = cmodel.representation("oracle")
     before = dict(vars(repn))
     for seq in ([0] * 11, [1] * 12):
@@ -208,15 +209,15 @@ def test_recursive_constraint_rejects_non_callables():
 
 
 def test_recursive_each_call_builds_a_new_representation():
-    cmodel = tc.sticky_h0_count_hmm(family="recursive")
+    cmodel = in_family(tc.sticky_h0_count_hmm(), "recursive")
     assert cmodel.representation("recursive") is not cmodel.representation("recursive")
 
 
 def test_recursive_rejects_other_families():
     with pytest.raises(InvalidInputError):
-        tc.sticky_h0_count_hmm(family="oracle").representation("recursive")
+        in_family(tc.sticky_h0_count_hmm(), "oracle").representation("recursive")
     with pytest.raises(InvalidInputError):
-        tc.sticky_h0_count_hmm(family="recursive").representation("oracle")
+        in_family(tc.sticky_h0_count_hmm(), "recursive").representation("oracle")
 
 
 # ---------------------------------------------------------------------

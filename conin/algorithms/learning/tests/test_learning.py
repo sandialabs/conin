@@ -10,6 +10,7 @@ from conin.algorithms.sampling.unconstrained import generate_observed_from_hidde
 from conin.algorithms.scoring import log_probability
 import math
 import munch
+from conin.examples.tests.builders import in_family
 
 
 def test_add_unknowns():
@@ -294,7 +295,7 @@ def test_mcem_runs_and_returns_log_prob(constrained):
     from conin.algorithms import learning
     import conin.examples.hidden_markov_model as tc
 
-    chmm = tc.sticky_h0_count_hmm(family="oracle")
+    chmm = in_family(tc.sticky_h0_count_hmm(), "oracle")
     rng = np.random.default_rng(0)
     observed = generate_observed_from_hidden(
         chmm.model, rejection_sample_hidden(chmm, 11, rng=rng), rng=rng
@@ -355,7 +356,7 @@ def test_mcem_samples_from_the_reestimated_hmm(monkeypatch):
     import conin.examples.hidden_markov_model as tc
 
     record = _mcem_spy(monkeypatch)
-    chmm = tc.sticky_h0_count_hmm(family="oracle")
+    chmm = in_family(tc.sticky_h0_count_hmm(), "oracle")
     observed = ["o0"] * 11
     learning.mcem(
         app=chmm,
@@ -385,7 +386,7 @@ def test_mcem_trains_on_the_samples_it_scores(monkeypatch):
     import conin.examples.hidden_markov_model as tc
 
     record = _mcem_spy(monkeypatch)
-    chmm = tc.sticky_h0_count_hmm(family="oracle")
+    chmm = in_family(tc.sticky_h0_count_hmm(), "oracle")
     observed = ["o0", "o1"] * 6
     results = learning.mcem(
         app=chmm,

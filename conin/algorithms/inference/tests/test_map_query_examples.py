@@ -77,10 +77,11 @@ METHODS = {
         ("variable_elimination", {}),
     ],
     "toulbar2": [("toulbar2", {})],
-    "factor_oracle": [("variable_elimination", {})],
-    "oracle": [("a_star", {})],
-    "recursive": [("a_star", {})],
-    "mvr": [("mvr_viterbi", {})],
+    "library": [
+        ("integer_program", {}),
+        ("toulbar2", {}),
+        ("variable_elimination", {}),
+    ],
 }
 HMM_METHODS = {
     None: [
@@ -92,6 +93,11 @@ HMM_METHODS = {
     "pyomo": [
         ("integer_program", dict(ip_formulation="markov_network")),
         ("integer_program", dict(ip_formulation="network_flow")),
+    ],
+    "library": [
+        ("integer_program", dict(ip_formulation="network_flow")),
+        ("a_star", {}),
+        ("mvr_viterbi", {}),
     ],
 }
 
@@ -262,7 +268,7 @@ def _file_cases():
         conin.examples.dynamic_bayesian_network.weather_two_rainy_dbn,
         conin.examples.hidden_markov_model.sticky_h0_count_hmm,
     ):
-        for family in ("pyomo", "toulbar2", "factor_oracle"):
+        for family in ("pyomo", "toulbar2", "library"):
             if family in families(builder):
                 cases += _method_cases(builder, family)
     return [
@@ -300,10 +306,7 @@ METHOD = {
     "pyomo": "integer_program",
     "smoek": "integer_program",
     "toulbar2": "toulbar2",
-    "factor_oracle": "variable_elimination",
-    "oracle": "a_star",
-    "recursive": "a_star",
-    "mvr": "mvr_viterbi",
+    "library": "variable_elimination",
 }
 
 

@@ -517,7 +517,6 @@ def test_library_constraints_are_kept_and_written_per_representation():
     assert type(cmodel.representation("recursive").constraints[0]).family == (
         "recursive"
     )
-    assert [type(c).family for c in cmodel.written_constraints("smoek")] == ["smoek"]
 
 
 def test_library_constraint_without_a_family_the_model_accepts_is_rejected():

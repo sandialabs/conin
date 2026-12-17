@@ -52,6 +52,7 @@ from conin.algorithms.inference.unconstrained import viterbi
 from conin.algorithms.scoring import log_potential, log_probability
 from conin.tests.optional import needs_mip, needs_torch
 from conin.util import try_import
+from conin.examples.tests.builders import in_family
 
 with try_import() as pytoulbar2_available:
     import pytoulbar2  # noqa: F401
@@ -179,10 +180,14 @@ def test_constrained_hmm_score_is_not_renormalised():
     # the same unconstrained score log P(hidden, observed).
     observed = ["o0"] * 15
     rec = map_query(
-        hex_.sticky_h0_count_hmm(family="recursive"), method="a_star", evidence=observed
+        in_family(hex_.sticky_h0_count_hmm(), "recursive"),
+        method="a_star",
+        evidence=observed,
     )
     ora = map_query(
-        hex_.sticky_h0_count_hmm(family="oracle"), method="a_star", evidence=observed
+        in_family(hex_.sticky_h0_count_hmm(), "oracle"),
+        method="a_star",
+        evidence=observed,
     )
     _check_shape(rec)
     _check_shape(ora)
@@ -232,7 +237,7 @@ def test_a_star_k_best_scores_are_sorted():
 
 def test_no_solution_has_the_same_shape():
     results = map_query(
-        hex_.sticky_h0_count_hmm(family="recursive"),
+        in_family(hex_.sticky_h0_count_hmm(), "recursive"),
         method="a_star",
         evidence=["o0"] * 5,
     )
@@ -656,7 +661,7 @@ def test_constrained_static_score_is_not_renormalised(method, options):
     # (feasible) MAP assignment, the same as log_potential of the
     # constrained model (which is -inf only for an infeasible assignment).
     if method == "variable_elimination":
-        example = bex.cancer_dyspnoea_xray_differ_bn(family="factor_oracle")
+        example = in_family(bex.cancer_dyspnoea_xray_differ_bn(), "factor_oracle")
     elif method == "toulbar2":
         example = bex.cancer_dyspnoea_xray_differ_bn(family="toulbar2")
     else:

@@ -40,6 +40,7 @@ from conin.algorithms.scoring import (
     log_probability_query,
 )
 from conin.util import try_import
+from conin.examples.tests.builders import in_family, in_family_of
 
 with try_import() as smoek_available:
     import smoek  # noqa: F401
@@ -154,11 +155,11 @@ def _cmn():
 
 
 def _cbn():
-    return bex.cancer_dyspnoea_xray_differ_bn(family="factor_oracle")
+    return in_family(bex.cancer_dyspnoea_xray_differ_bn(), "factor_oracle")
 
 
 def _cdbn():
-    return dex.simple1_steady_dbn(family="factor_oracle")
+    return in_family(dex.simple1_steady_dbn(), "factor_oracle")
 
 
 def _chmm():
@@ -255,19 +256,23 @@ def test_constrained_matches_brute_force(model, assignment, evidence, stop):
     "example,assignment,evidence,stop",
     [
         (
-            functools.partial(bex.cancer_dyspnoea_xray_differ_bn, family="smoek"),
+            functools.partial(
+                in_family_of, bex.cancer_dyspnoea_xray_differ_bn, "smoek"
+            ),
             {"Xray": 1},
             None,
             None,
         ),
         (
-            functools.partial(bex.cancer_dyspnoea_xray_differ_bn, family="smoek"),
+            functools.partial(
+                in_family_of, bex.cancer_dyspnoea_xray_differ_bn, "smoek"
+            ),
             {"Cancer": 1},
             {"Xray": 0},
             None,
         ),
         (
-            functools.partial(dex.simple1_steady_dbn, family="smoek"),
+            functools.partial(in_family_of, dex.simple1_steady_dbn, "smoek"),
             {("A", 1): 1},
             None,
             1,
@@ -347,7 +352,7 @@ def test_conditional_is_joint_minus_marginal(model, assignment, evidence):
 def test_under_constraints_is_joint_minus_constraint_probability():
     """``log P(x | C) = log P(x, C) - log P(C)``, from queries on the unconstrained model.
 
-    The constraint of ``functools.partial(cancer_dyspnoea_xray_differ_bn, family="factor_oracle")`` is ``Dyspnoea != Xray``.
+    The constraint of ``cancer_dyspnoea_xray_differ_bn`` is ``Dyspnoea != Xray``.
     """
     cmodel = _cbn()
     bn = cmodel.model
@@ -447,7 +452,7 @@ def test_zero_probability_evidence_raises():
 
 def test_zero_probability_constraints_raise():
     """P(C) = 0: the example's constraints need ten or more h0 over the time steps."""
-    cmodel = hex_.sticky_h0_count_hmm(family="factor_oracle")
+    cmodel = in_family(hex_.sticky_h0_count_hmm(), "factor_oracle")
     with pytest.raises(
         InvalidInputError, match="the constraints have probability zero"
     ):
@@ -480,9 +485,9 @@ def test_unsupported_model_type_raises_type_error(model):
         lambda: bex.cancer_dyspnoea_xray_differ_bn(family="pyomo"),
         lambda: bex.cancer_dyspnoea_xray_differ_bn(family="toulbar2"),
         lambda: dex.simple1_steady_dbn(family="pyomo"),
-        functools.partial(hex_.sticky_h0_count_hmm, family="oracle"),
+        functools.partial(in_family_of, hex_.sticky_h0_count_hmm, "oracle"),
         functools.partial(hex_.sticky_h0_count_hmm, family="pyomo"),
-        lambda: hex_.sticky_h0_count_hmm(family="recursive"),
+        lambda: in_family(hex_.sticky_h0_count_hmm(), "recursive"),
     ],
     ids=[
         "bn-pyomo",

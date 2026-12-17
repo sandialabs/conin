@@ -42,6 +42,7 @@ from conin.constraints.smoek import (
     create_oracle_constraints_from_smoek,
 )
 from conin.constraints.smoek.add_constraints_oracle import StateSpace
+from conin.constraints.library import LibraryConstraint
 from conin.constraints.mvr import BaseMVR, InhomMVR
 from conin.constraints.oracle import oracle_accepts
 from conin.exceptions import InvalidInputError
@@ -314,7 +315,10 @@ def _check_constraints(
     """
     # Library constraints are checked in their factor_oracle form, which
     # every one of them takes.
-    given = cmodel.written_constraints("factor_oracle")
+    given = [
+        c.to("factor_oracle") if isinstance(c, LibraryConstraint) else c
+        for c in cmodel.constraints
+    ]
     constraints = [c for c in given if type(c).family != "smoek"]
     smoek_constraints = cast(
         list[SmoekConstraint],

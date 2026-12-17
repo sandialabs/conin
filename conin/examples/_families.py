@@ -19,8 +19,11 @@ class _Families(Exception):
 def families(builder: Callable[..., Any]) -> list[str]:
     """The constraint families a constrained example builder takes.
 
-    For example, ``families(abc_all_different_mn)`` is ``["pyomo", "smoek",
-    "toulbar2", "factor_oracle"]``.
+    For example, ``families(abc_all_different_mn)`` is ``["library", "pyomo",
+    "toulbar2"]``: ``"library"`` is a ready-made constraint of
+    :mod:`conin.constraints.library`, which works with every method that can
+    solve it, and ``"pyomo"`` and ``"toulbar2"`` are the same constraint
+    written by hand for those backends.
     """
     try:
         builder(family=_LIST)
@@ -49,21 +52,13 @@ def constraints_for(
 
 
 #: The order in which examples list their families.
-ORDER = ["pyomo", "smoek", "toulbar2", "factor_oracle", "oracle", "recursive", "mvr"]
+ORDER = ["library", "pyomo", "toulbar2"]
 
 
-def library_families(
-    constraint: LibraryConstraint, families: list[str] | None = None
-) -> dict[str, Callable[[], Any]]:
-    """A builder per family of the library ``constraint``, for ``constraints_for``.
+def library_families(constraint: LibraryConstraint) -> dict[str, Callable[[], Any]]:
+    """The ``"library"`` builder of ``constraint``, for ``constraints_for``.
 
-    ``families`` restricts them, e.g. to the families a Bayesian network takes
-    (a constraint on ``times=`` steps also has the HMM-only families).
+    The constrained model gets the library constraint itself, which every
+    method writes in a form it can use.
     """
-
-    def builder(family: str) -> Callable[[], Any]:
-        return lambda: constraint.to(family)
-
-    return {
-        f: builder(f) for f in constraint.families if families is None or f in families
-    }
+    return {"library": lambda: [constraint]}

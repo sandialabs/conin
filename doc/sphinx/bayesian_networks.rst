@@ -164,8 +164,10 @@ interface:
 Oracle constraints with node scoping
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``cancer_dyspnoea_xray_differ_bn(family="factor_oracle")`` creates a binary constraint as an
-auxiliary CPD:
+``cancer_dyspnoea_xray_differ_bn()`` uses the ready-made constraint
+``all_different(nodes=["Dyspnoea", "Xray"], states=[0, 1])`` (see
+:doc:`api_library_constraints`). Written by hand as an oracle constraint with
+a scope, it becomes an auxiliary factor:
 
 .. testcode::
 

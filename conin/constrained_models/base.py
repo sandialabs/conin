@@ -230,8 +230,8 @@ class ConstrainedGraphicalModel:
     def constraints(self) -> tuple[AnyConstraint, ...]:
         """tuple of Constraint: The constraints (possibly empty).
 
-        Library constraints are kept as they were given (see
-        :meth:`written_constraints`).
+        Library constraints are kept as they were given; each representation
+        writes them in a family it accepts (see :meth:`representation`).
         """
         return self._constraints
 
@@ -311,22 +311,6 @@ class ConstrainedGraphicalModel:
             cmodel = type(self)(self._model, constraints, data=self._data)
             return build_representation(cmodel, kind, **structure_params)
         return build_representation(self, kind, **structure_params)
-
-    def written_constraints(self, family: str) -> tuple[Constraint, ...]:
-        """The constraints, with the library constraints written in ``family``.
-
-        For code that needs constraints of a family it knows (e.g. the
-        feasibility checks); other constraints are returned as they are.
-
-        Raises
-        ------
-        InvalidInputError
-            If a library constraint can't be written in ``family``.
-        """
-        return tuple(
-            c.to(family) if isinstance(c, LibraryConstraint) else c
-            for c in self._constraints
-        )
 
     @classmethod
     def ensure(

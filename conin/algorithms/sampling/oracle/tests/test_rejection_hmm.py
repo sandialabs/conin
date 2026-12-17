@@ -25,6 +25,7 @@ from conin.constraints import OracleConstraint, pyomo_constraint_fn
 from conin.examples.markov_network import abc_mn
 from conin.util import try_import
 from conin.constraints.library import state_count
+from conin.examples.tests.builders import in_family
 
 rejection_module = importlib.import_module(
     "conin.algorithms.sampling.oracle.rejection_hmm"
@@ -60,7 +61,7 @@ def test_samples_are_feasible(seed):
 
 
 def test_example_oracle_constraints_are_satisfied():
-    chmm = hex_.sticky_h0_count_hmm(family="oracle")
+    chmm = in_family(hex_.sticky_h0_count_hmm(), "oracle")
     hidden = rejection_sample_hidden(chmm, 15, rng=0)
     assert 9 < hidden.count("h0") < 13
     assert is_feasible(chmm, hidden)
@@ -277,7 +278,7 @@ def _reference_generate_hidden(cmodel, time_steps, rng, max_failures=1000):
 
 @pytest.mark.parametrize("seed", [0, 3, 11])
 def test_rejection_sampling_matches_the_reference(seed):
-    cmodel = tc.sticky_h0_count_hmm(family="oracle")
+    cmodel = in_family(tc.sticky_h0_count_hmm(), "oracle")
     rng = np.random.default_rng(seed)
     expected = [_reference_generate_hidden(cmodel, 20, rng) for _ in range(3)]
     rng = np.random.default_rng(seed)
@@ -305,7 +306,7 @@ def test_rejection_sampling_rejects_other_families():
     with pytest.raises(InvalidInputError):
         rejection_sample_hidden(tc.sticky_h0_count_hmm(family="pyomo"), 5)
     with pytest.raises(InvalidInputError):
-        rejection_sample_hidden(tc.sticky_h0_count_hmm(family="recursive"), 5)
+        rejection_sample_hidden(in_family(tc.sticky_h0_count_hmm(), "recursive"), 5)
     with pytest.raises(TypeError):
         rejection_sample_hidden("not a model", 5)
 
@@ -327,13 +328,13 @@ class Test_Oracle_Sampling:
     T = 25
 
     def test_same_seed_same_sequence(self):
-        chmm = tc.sticky_h0_count_hmm(family="oracle")
+        chmm = in_family(tc.sticky_h0_count_hmm(), "oracle")
         seq1 = generate_hidden(chmm.model, 10, rng=42)
         seq2 = generate_hidden(chmm.model, 10, rng=42)
         assert seq1 == seq2
 
     def test_generate(self):
-        cpgm = tc.sticky_h0_count_hmm(family="oracle")
+        cpgm = in_family(tc.sticky_h0_count_hmm(), "oracle")
         observed = generate_observed_from_hidden(
             cpgm.model,
             [
@@ -359,49 +360,49 @@ class Test_Oracle_Sampling:
             _generate_observed(cpgm, -1)
 
     def test_generate_hidden_length(self):
-        chmm = tc.sticky_h0_count_hmm(family="oracle")
+        chmm = in_family(tc.sticky_h0_count_hmm(), "oracle")
         assert len(rejection_sample_hidden(chmm, self.T)) == self.T
         with pytest.raises(InvalidInputError):
             rejection_sample_hidden(chmm, -1)
 
     def test_generate_hidden_output(self):
-        chmm = tc.sticky_h0_count_hmm(family="oracle")
+        chmm = in_family(tc.sticky_h0_count_hmm(), "oracle")
         for h in rejection_sample_hidden(chmm, self.T):
             assert h in {"h0", "h1"}
 
     def test_generate_hidden_constraint(self):
-        chmm = tc.sticky_h0_count_hmm(family="oracle")
+        chmm = in_family(tc.sticky_h0_count_hmm(), "oracle")
         assert is_feasible(chmm, rejection_sample_hidden(chmm, self.T))
 
     def test_generate_hidden_negative_time_steps(self):
-        chmm = tc.sticky_h0_count_hmm(family="oracle")
+        chmm = in_family(tc.sticky_h0_count_hmm(), "oracle")
         with pytest.raises(InvalidInputError):
             rejection_sample_hidden(chmm, -1)
 
     def test_generate_observed_from_hidden_length(self):
-        chmm = tc.sticky_h0_count_hmm(family="oracle")
+        chmm = in_family(tc.sticky_h0_count_hmm(), "oracle")
         hidden = rejection_sample_hidden(chmm, self.T)
         assert len(generate_observed_from_hidden(chmm.model, hidden)) == self.T
 
     def test_generate_observed_from_hidden_output(self):
-        chmm = tc.sticky_h0_count_hmm(family="oracle")
+        chmm = in_family(tc.sticky_h0_count_hmm(), "oracle")
         hidden = rejection_sample_hidden(chmm, self.T)
         for o in generate_observed_from_hidden(chmm.model, hidden):
             assert o in {"o0", "o1"}
 
     def test_generate_observed_length(self):
-        chmm = tc.sticky_h0_count_hmm(family="oracle")
+        chmm = in_family(tc.sticky_h0_count_hmm(), "oracle")
         assert len(_generate_observed(chmm, self.T)) == self.T
         with pytest.raises(InvalidInputError):
             _generate_observed(chmm, -1)
 
     def test_generate_observed_output(self):
-        chmm = tc.sticky_h0_count_hmm(family="oracle")
+        chmm = in_family(tc.sticky_h0_count_hmm(), "oracle")
         for h in _generate_observed(chmm, self.T):
             assert h in {"o0", "o1"}
 
     def test_generate_observed_negative_time_steps(self):
-        chmm = tc.sticky_h0_count_hmm(family="oracle")
+        chmm = in_family(tc.sticky_h0_count_hmm(), "oracle")
         with pytest.raises(InvalidInputError):
             _generate_observed(chmm, -1)
 

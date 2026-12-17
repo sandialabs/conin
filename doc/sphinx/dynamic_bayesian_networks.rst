@@ -168,8 +168,9 @@ Toulbar2:
 Oracle constraints with node scoping
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``simple1_steady_dbn(family="factor_oracle")`` creates a constraint over a generated
-set of nodes. The ``data`` of a DBN unrolled over ``start..stop`` has
+``simple1_steady_dbn()`` uses ready-made ``all_equal`` constraints (see
+:doc:`api_library_constraints`). Written by hand as an oracle constraint, the
+condition is a constraint over a generated set of nodes. The ``data`` of a DBN unrolled over ``start..stop`` has
 ``data.start``, ``data.stop`` and ``data.T = list(range(start, stop + 1))``
 for every backend (and for ``is_feasible``):
 

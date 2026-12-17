@@ -157,13 +157,12 @@ def ranked_three_state_hmm() -> HiddenMarkovModel:
     return hmm
 
 
-def sticky_h0_count_hmm(family: str = "oracle") -> ConstrainedGraphicalModel:
+def sticky_h0_count_hmm(family: str = "library") -> ConstrainedGraphicalModel:
     """``sticky_hmm`` where the number of h0 states is between 10 and 12.
 
-    ``family`` is the constraint family: ``"pyomo"``, ``"smoek"``,
-    ``"toulbar2"``, ``"factor_oracle"``, ``"oracle"``, ``"recursive"`` or
-    ``"mvr"``; the pyomo and toulbar2 constraints are written out, the others
-    are :func:`conin.constraints.library.state_count` in that family.
+    ``family`` is ``"library"`` (:func:`conin.constraints.library.state_count`,
+    which every method can use), ``"pyomo"`` or ``"toulbar2"`` (the constraint
+    written for that backend).
     """
 
     def pyomo() -> Any:
@@ -206,11 +205,11 @@ def sticky_h0_count_hmm(family: str = "oracle") -> ConstrainedGraphicalModel:
     return ConstrainedGraphicalModel(sticky_hmm(), constraints=constraints)
 
 
-def ranked_h0_cap_hmm(family: str = "pyomo") -> ConstrainedGraphicalModel:
+def ranked_h0_cap_hmm(family: str = "library") -> ConstrainedGraphicalModel:
     """``ranked_hmm`` with at most 12 h0 states.
 
-    ``family`` is ``"pyomo"``, ``"smoek"``, ``"factor_oracle"``,
-    ``"oracle"``, ``"recursive"`` or ``"mvr"``. For observations of length T >
+    ``family`` is ``"library"`` (a ready-made constraint, which every method
+    can use) or ``"pyomo"`` (the constraint written for Pyomo). For observations of length T >
     12, the only solution with nonzero probability is h1 at every step;
     otherwise the best is h0 at every step and the second best h1.
     """
@@ -235,11 +234,11 @@ def ranked_h0_cap_hmm(family: str = "pyomo") -> ConstrainedGraphicalModel:
     return ConstrainedGraphicalModel(ranked_hmm(), constraints=constraints)
 
 
-def ranked_three_state_h1_cap_hmm(family: str = "pyomo") -> ConstrainedGraphicalModel:
+def ranked_three_state_h1_cap_hmm(family: str = "library") -> ConstrainedGraphicalModel:
     """``ranked_three_state_hmm`` with at most 12 h1 states.
 
-    ``family`` is ``"pyomo"``, ``"smoek"``, ``"factor_oracle"``,
-    ``"oracle"``, ``"recursive"`` or ``"mvr"``. For observations of length T >
+    ``family`` is ``"library"`` (a ready-made constraint, which every method
+    can use) or ``"pyomo"`` (the constraint written for Pyomo). For observations of length T >
     12, the all-h1 solution is excluded and the others move up one place.
     """
 

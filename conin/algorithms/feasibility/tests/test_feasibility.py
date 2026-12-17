@@ -28,6 +28,7 @@ import conin.examples.bayesian_network as bn_examples
 import conin.examples.dynamic_bayesian_network as dbn_examples
 import conin.examples.hidden_markov_model as hmm_examples
 import conin.examples.markov_network as mn_examples
+from conin.examples.tests.builders import in_family, in_family_of
 
 with try_import() as smoek_available:
     import smoek  # noqa: F401
@@ -98,12 +99,12 @@ def test_all_constraints_must_hold():
 
 
 def test_bn_example_solution_is_feasible():
-    example = bn_examples.cancer_dyspnoea_xray_differ_bn(family="factor_oracle")
+    example = in_family(bn_examples.cancer_dyspnoea_xray_differ_bn(), "factor_oracle")
     assert is_feasible(example, expected_states("cancer_dyspnoea_xray_differ_bn"))
 
 
 def test_dbn_example_solution_is_feasible():
-    example = dbn_examples.simple1_steady_dbn(family="factor_oracle")
+    example = in_family(dbn_examples.simple1_steady_dbn(), "factor_oracle")
     assert is_feasible(example, expected_states("simple1_steady_dbn"))
     states = dict(expected_states("simple1_steady_dbn"))
     states["B", 1] = 1 - states["B", 1]
@@ -112,7 +113,7 @@ def test_dbn_example_solution_is_feasible():
 
 def test_dbn_callable_scope_sees_data_T():
     """Callable node scopes see data = Munch(T), as for variable elimination."""
-    cmodel = dbn_examples.simple1_steady_dbn(family="factor_oracle")
+    cmodel = in_family(dbn_examples.simple1_steady_dbn(), "factor_oracle")
     a = {(n, t): 0 for n in "AB" for t in range(3)}
     assert is_feasible(cmodel, a)
     a["A", 2] = 1
@@ -152,7 +153,7 @@ def test_bad_assignment():
 
 @require_smoek
 def test_bn_smoek():
-    cmodel = bn_examples.cancer_dyspnoea_xray_differ_bn(family="smoek")
+    cmodel = in_family(bn_examples.cancer_dyspnoea_xray_differ_bn(), "smoek")
     a = {"Cancer": 1, "Dyspnoea": 0, "Pollution": 0, "Smoker": 1, "Xray": 1}
     assert is_feasible(cmodel, a)
     assert not is_feasible(cmodel, {**a, "Xray": 0})
@@ -160,7 +161,7 @@ def test_bn_smoek():
 
 @require_smoek
 def test_dbn_smoek():
-    cmodel = dbn_examples.simple1_steady_dbn(family="smoek")
+    cmodel = in_family(dbn_examples.simple1_steady_dbn(), "smoek")
     a = {("A", 0): 0, ("A", 1): 0, ("B", 0): 1, ("B", 1): 1}
     assert is_feasible(cmodel, a)
     assert not is_feasible(cmodel, {**a, ("A", 1): 1})
@@ -174,8 +175,10 @@ def test_dbn_smoek():
 @pytest.mark.parametrize(
     "factory",
     [
-        functools.partial(hmm_examples.sticky_h0_count_hmm, family="oracle"),
-        functools.partial(hmm_examples.sticky_h0_count_hmm, family="factor_oracle"),
+        functools.partial(in_family_of, hmm_examples.sticky_h0_count_hmm, "oracle"),
+        functools.partial(
+            in_family_of, hmm_examples.sticky_h0_count_hmm, "factor_oracle"
+        ),
     ],
     ids=["oracle", "factor_oracle"],
 )
@@ -190,7 +193,7 @@ def test_hmm_oracle_and_factor_oracle(factory):
 
 
 def test_hmm_dict_sequence():
-    cmodel = hmm_examples.sticky_h0_count_hmm(family="oracle")
+    cmodel = in_family(hmm_examples.sticky_h0_count_hmm(), "oracle")
     assert is_feasible(cmodel, {t: "h0" for t in range(11)})
 
 
@@ -246,7 +249,7 @@ def test_hmm_mvr_time_range():
 
 
 def test_hmm_recursive():
-    cmodel = hmm_examples.sticky_h0_count_hmm(family="recursive")
+    cmodel = in_family(hmm_examples.sticky_h0_count_hmm(), "recursive")
     assert not is_feasible(cmodel, ["h0"] * 9)
     assert is_feasible(cmodel, ["h0"] * 10)
     assert is_feasible(cmodel, ["h0"] * 12 + ["h1"] * 3)
@@ -261,14 +264,14 @@ def test_hmm_pyomo_not_supported():
 
 
 def test_hmm_bad_sequence():
-    cmodel = hmm_examples.sticky_h0_count_hmm(family="oracle")
+    cmodel = in_family(hmm_examples.sticky_h0_count_hmm(), "oracle")
     with pytest.raises(InvalidInputError, match="not a hidden state"):
         is_feasible(cmodel, ["hx"])
 
 
 @require_smoek
 def test_hmm_smoek():
-    cmodel = hmm_examples.sticky_h0_count_hmm(family="smoek")
+    cmodel = in_family(hmm_examples.sticky_h0_count_hmm(), "smoek")
     assert not is_feasible(cmodel, ["h0"] * 9)
     assert is_feasible(cmodel, ["h0"] * 10)
     assert not is_feasible(cmodel, ["h0"] * 13)
@@ -334,14 +337,14 @@ def test_mvr_accepts_unknown_state():
 
 def test_hmm_oracle():
     # The oracle accepts exactly 10..12 hidden "h0" states.
-    cmodel = hmm_examples.sticky_h0_count_hmm(family="oracle")
+    cmodel = in_family(hmm_examples.sticky_h0_count_hmm(), "oracle")
     assert not is_feasible(cmodel, ["h0"] * 9)
     assert is_feasible(cmodel, ["h0"] * 11)
     assert not is_feasible(cmodel, ["h0"] * 15)
 
 
 def test_hmm_partial_is_feasible():
-    cmodel = hmm_examples.sticky_h0_count_hmm(family="oracle")
+    cmodel = in_family(hmm_examples.sticky_h0_count_hmm(), "oracle")
     for seq, T, expected in [
         (["h0"] * 9, 9, False),
         (["h0"] * 9, 100, True),

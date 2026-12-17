@@ -25,6 +25,7 @@ from conin.graphical_models import (
 from conin.algorithms.inference.variable_elimination import (
     solve_variable_elimination_map_query_model,
 )
+from conin.examples.tests.builders import in_family
 
 
 def _ve(pgm, **kwds):
@@ -59,7 +60,7 @@ def test_mn_partial_query_and_evidence_in_the_solution():
 
 
 def test_bn_solution():
-    example = bex.cancer_dyspnoea_xray_differ_bn(family="factor_oracle")
+    example = in_family(bex.cancer_dyspnoea_xray_differ_bn(), "factor_oracle")
     assert _states(_ve(example)) == expected_states("cancer_dyspnoea_xray_differ_bn")
 
 
@@ -71,7 +72,10 @@ def test_unknown_options_raise():
 
 def test_mn_writes_the_factor_model(tmp_path):
     filename = tmp_path / "model.uai"
-    _ve(mex.abc_all_different_mn(family="factor_oracle"), write_uai_file=str(filename))
+    _ve(
+        in_family(mex.abc_all_different_mn(), "factor_oracle"),
+        write_uai_file=str(filename),
+    )
     assert filename.read_text().startswith("MARKOV")
 
 
@@ -81,7 +85,7 @@ def test_mn_writes_the_factor_model(tmp_path):
 
 
 def test_dbn_stop_none_means_one():
-    example = dex.simple1_steady_dbn(family="factor_oracle")
+    example = in_family(dex.simple1_steady_dbn(), "factor_oracle")
     results = _ve(example, stop=None)
     assert _states(results) == expected_states("simple1_steady_dbn")
     assert _states(results) == _states(_ve(example, stop=1))
@@ -234,9 +238,9 @@ def test_queries_do_not_rematerialise_the_constraints():
 
 
 def test_one_repn_serves_several_queries():
-    repn = bex.cancer_dyspnoea_xray_differ_bn(family="factor_oracle").representation(
-        "variable_elimination"
-    )
+    repn = in_family(
+        bex.cancer_dyspnoea_xray_differ_bn(), "factor_oracle"
+    ).representation("variable_elimination")
     n_factors = len(repn.ve_model.factors)
     r1 = solve_variable_elimination_map_query_model(
         repn.ve_model, evidence={"Smoker": 0}
@@ -250,7 +254,7 @@ def test_one_repn_serves_several_queries():
 def test_write_uai_file_writes_the_constrained_model(tmp_path):
     from conin.io import load_model
 
-    cmodel = bex.cancer_dyspnoea_xray_differ_bn(family="factor_oracle")
+    cmodel = in_family(bex.cancer_dyspnoea_xray_differ_bn(), "factor_oracle")
     repn = cmodel.representation("variable_elimination")
     filename = str(tmp_path / "model.uai")
     map_query(cmodel, method="variable_elimination", write_uai_file=filename)
@@ -319,7 +323,7 @@ def test_constrained_mn_does_not_force_a_scope_node_to_one():
 
 def test_constrained_mn_partial_query_has_only_the_query_variables():
     """The result has only the query variables (no forced scope node)."""
-    cmodel = mex.abc_all_different_mn(family="factor_oracle")
+    cmodel = in_family(mex.abc_all_different_mn(), "factor_oracle")
     results = map_query(cmodel, method="variable_elimination", variables=["A", "B"])
     assert set(results.solution.states) == {"A", "B"}
 

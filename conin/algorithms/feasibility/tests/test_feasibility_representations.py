@@ -21,6 +21,7 @@ import conin.examples.hidden_markov_model as hex_
 from conin.constraints import (
     FactorOracleConstraint,
 )
+from conin.examples.tests.builders import in_family
 
 with try_import() as smoek_available:
     from conin import smoek_constraint_fn
@@ -30,7 +31,7 @@ needs_smoek = pytest.mark.skipif(not smoek_available, reason="smoek not installe
 
 
 def test_oracle_agrees_with_is_feasible_on_external_labels():
-    cmodel = tc.sticky_h0_count_hmm(family="oracle")
+    cmodel = in_family(tc.sticky_h0_count_hmm(), "oracle")
     repn = cmodel.representation("oracle")
     h2e = cmodel.model.hidden_states
     for seq in ([0] * 9, [0] * 11, [0] * 10 + [1] * 5, [1] * 12):
@@ -81,7 +82,7 @@ def test_dbn_is_feasible_sees_the_dbn_time_fields():
 
 
 def test_deepcopy_constrained_hmm_keeps_behaviour():
-    chmm = tc.sticky_h0_count_hmm(family="oracle")
+    chmm = in_family(tc.sticky_h0_count_hmm(), "oracle")
     c2 = copy.deepcopy(chmm)
     seq = ["h0"] * 11
     assert is_feasible(c2, seq) and is_feasible(chmm, seq)
