@@ -289,3 +289,39 @@ def test_combinations_of_smoek_and_pyomo_constraints(build, expected, observed):
     assert log_potential(
         HMM, list(states.solution.states), observed=observed
     ) == pytest.approx(best(expected, observed)[0])
+
+
+def _mixed_cases():
+    import conin.constraints.library as L
+
+    final_c = L.final_state_is(C)
+    count_a = _count(A, 2)
+    for family, index, methods in [
+        ("pyomo", 1, ["integer_program"]),
+        ("smoek", 2, ["integer_program", "toulbar2", "variable_elimination", "a_star"]),
+    ]:
+        for method in methods:
+            marks = [needs_smoek]
+            if method == "integer_program":
+                marks.append(needs_mip)
+            if method == "toulbar2":
+                marks.append(needs_toulbar2)
+            yield pytest.param(
+                lambda i=index: Or(count_a[i], final_c),
+                lambda xs: count_a[0](xs) or final_c.holds(xs),
+                method,
+                marks=marks,
+                id=f"{family}-{method}",
+            )
+
+
+@pytest.mark.parametrize("build,expected,method", list(_mixed_cases()))
+def test_combinations_with_library_constraints(build, expected, method):
+    # The library part is written in the family of the other part.
+    assert binds(expected)
+    cmodel = ConstrainedGraphicalModel(HMM, constraints=[build()])
+    states = map_query(cmodel, method=method, evidence=OBSERVED).solution.states
+    assert expected(states)
+    assert log_potential(HMM, list(states), observed=OBSERVED) == pytest.approx(
+        best(expected, OBSERVED)[0]
+    )

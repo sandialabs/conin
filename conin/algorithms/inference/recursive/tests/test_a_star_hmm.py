@@ -14,6 +14,7 @@ from conin.graphical_models import random_hmm
 from conin.algorithms.inference.oracle import a_star
 from conin.algorithms.inference.recursive import recursive_a_star
 from conin.algorithms.scoring import log_probability
+from conin.examples.tests.builders import in_family
 
 
 def _h0_count(lb, ub):
@@ -181,9 +182,9 @@ def test_more_solutions_than_sequences():
 def test_recursive_and_oracle_a_star_agree():
     observed = ["o0"] * 15
     rec = recursive_a_star(
-        hmm=tc.sticky_h0_count_hmm(family="recursive"), observed=observed
+        hmm=in_family(tc.sticky_h0_count_hmm(), "recursive"), observed=observed
     )
-    ora = a_star(observed=observed, hmm=tc.sticky_h0_count_hmm(family="oracle"))
+    ora = a_star(observed=observed, hmm=in_family(tc.sticky_h0_count_hmm(), "oracle"))
     assert rec.solutions[0].states == ora.solution.states
     assert rec.solutions[0].log_potential == pytest.approx(ora.solution.log_potential)
 
@@ -219,7 +220,7 @@ def test_is_feasible_for_recursive_constraints():
 def test_other_families_are_rejected():
     with pytest.raises(InvalidInputError):
         recursive_a_star(
-            hmm=tc.sticky_h0_count_hmm(family="oracle"), observed=["o0"] * 3
+            hmm=in_family(tc.sticky_h0_count_hmm(), "oracle"), observed=["o0"] * 3
         )
 
 

@@ -3,20 +3,21 @@ from conin.graphical_models import HiddenMarkovModel
 import conin.examples.hidden_markov_model as tc
 from conin.constraints.library import no_repeated_states
 from conin.representations.matvec import MatVecHMMRepresentation
+from conin.examples.tests.builders import in_family
 
 
 class Test_Oracle_ConstrainedGraphicalModel:
     T = 25
 
     def test_construct_model(self):
-        cpgm = tc.sticky_h0_count_hmm(family="oracle")
+        cpgm = in_family(tc.sticky_h0_count_hmm(), "oracle")
 
         assert cpgm.representation("oracle").hmm.start_vec.tolist() == [
             cpgm.model.start_probs[h] for h in cpgm.model.hidden_states
         ]
 
     def test_construct_model2(self):
-        cpgm = tc.sticky_h0_count_hmm(family="oracle")
+        cpgm = in_family(tc.sticky_h0_count_hmm(), "oracle")
 
         _hmm = HiddenMarkovModel(
             start_probs=cpgm.model.start_probs,
@@ -41,7 +42,7 @@ class Test_Oracle_ConstrainedGraphicalModel:
         assert len(repn.constraints) == 1
 
     def test_internal_is_feasible(self):
-        cpgm = tc.sticky_h0_count_hmm(family="oracle")
+        cpgm = in_family(tc.sticky_h0_count_hmm(), "oracle")
         assert len(cpgm.constraints) == 1
 
         fail_seq1 = [0, 0, 0, 0, 0, 0, 0, 0, 0]

@@ -205,7 +205,7 @@ evidence (with the constraints) has probability zero.
    from conin import log_probability_query
 
    pgm = cancer_bn()
-   cpgm = cancer_dyspnoea_xray_differ_bn(family="factor_oracle")
+   cpgm = cancer_dyspnoea_xray_differ_bn()
    log_probability_query(pgm, {"Cancer": 1}, evidence={"Xray": 1})
    log_probability_query(cpgm, {"Cancer": 1})  # log P(Cancer=1 | constraints)
 
@@ -222,7 +222,7 @@ evidence (with the constraints) has probability zero.
    True
    >>> round(log_probability(pgm, {"A": 0, "B": 1}), 6)
    -0.328504
-   >>> cpgm = cancer_dyspnoea_xray_differ_bn(family="factor_oracle")
+   >>> cpgm = cancer_dyspnoea_xray_differ_bn()
    >>> x = {"Cancer": 1, "Dyspnoea": 0, "Pollution": 0, "Smoker": 1, "Xray": 1}
    >>> is_feasible(cpgm, x), round(log_potential(cpgm, x), 6)
    (True, -1.890152)

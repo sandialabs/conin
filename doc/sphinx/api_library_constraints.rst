@@ -1,12 +1,11 @@
 Constraint Library
 ==================
 
-``conin.constraints.library`` has ready-made constraints that are written
-once and work in every constraint family that can state them. Each function
-returns a :class:`~conin.constraints.library.LibraryConstraint`, a
-description of the constraint; its ``to(family)`` method writes it as a
-constraint of that family, and its ``families`` attribute lists the families
-it can be written in:
+``conin.constraints.library`` has ready-made constraints for common
+knowledge: how often a state occurs, when, in which order, which transitions
+are forbidden, and how several nodes relate. Pass them to a constrained model
+as they are; every method that can solve them then uses them, so the model
+works with ``map_query`` whatever ``method`` you choose:
 
 .. testcode::
 
@@ -15,41 +14,41 @@ it can be written in:
    from conin.examples.hidden_markov_model import sticky_hmm
 
    ten_to_twelve = state_count("h0", at_least=10, at_most=12)
-   print(ten_to_twelve.families)
+   cmodel = ConstrainedGraphicalModel(sticky_hmm(), constraints=[ten_to_twelve])
 
    observed = ["o0"] * 15
-   for family, method in [("smoek", "variable_elimination"),
-                          ("oracle", "a_star"), ("recursive", "a_star")]:
-       cmodel = ConstrainedGraphicalModel(sticky_hmm(),
-                                          constraints=[ten_to_twelve.to(family)])
+   for method in ["variable_elimination", "a_star"]:
        results = map_query(cmodel, method=method, evidence=observed)
-       print(f"{family:9}", results.solution.states.count("h0"))
+       print(f"{method:20}", results.solution.states.count("h0"))
 
 .. testoutput::
 
-   ('oracle', 'factor_oracle', 'recursive', 'mvr', 'smoek')
-   smoek     12
-   oracle    12
-   recursive 12
+   variable_elimination 12
+   a_star               12
 
-The MVR form is solved by ``mvr_viterbi``, which needs torch:
+The same model works with ``integer_program`` and ``toulbar2`` (with a MIP
+solver or pytoulbar2 installed) and with ``mvr_viterbi`` (with torch):
 
 .. testcode::
-   :skipif: not torch_available
+   :skipif: not (toulbar2_available and torch_available)
 
-   cmodel = ConstrainedGraphicalModel(sticky_hmm(),
-                                      constraints=[ten_to_twelve.to("mvr")])
-   results = map_query(cmodel, method="mvr_viterbi", evidence=observed)
-   print(results.solution.states.count("h0"))
+   for method in ["toulbar2", "mvr_viterbi"]:
+       results = map_query(cmodel, method=method, evidence=observed)
+       print(f"{method:20}", results.solution.states.count("h0"))
 
 .. testoutput::
-   :skipif: not torch_available
+   :skipif: not (toulbar2_available and torch_available)
 
-   12
+   toulbar2             12
+   mvr_viterbi          12
 
-A ``"smoek"`` constraint also works with the methods that take ``"pyomo"``
-and ``"toulbar2"`` constraints (``integer_program`` and ``toulbar2``), so the
-library doesn't write those two families itself.
+Library constraints can be mixed with constraints you write yourself (see
+:doc:`api_constraints`), and combined with ``And``, ``Or``, ``Xor``, ``Not``
+and ``Implies`` (below). A few constraints can't be used by every method:
+``states_in_contiguous_blocks`` has no linear form, so ``integer_program``
+and ``toulbar2`` can't use it, and constraints that depend on the time step
+(``state_at_time`` and the windows) have no automaton for ``mvr_viterbi``.
+A method that can't use a constraint says so, and names the constraint.
 
 Constraints on a sequence
 -------------------------
@@ -95,8 +94,8 @@ families are for hidden Markov models.
 Constraints on several nodes
 ----------------------------
 
-These work on any model and take the ``"factor_oracle"`` and ``"smoek"``
-families:
+These work on any model, with the methods that take ``"factor_oracle"``
+or ``"smoek"`` constraints (all but ``mvr_viterbi``):
 
 ===========================================================  ==============================================
 ``count_nodes_in_state(targets, at_least=m, at_most=n)``     between ``m`` and ``n`` of the nodes ``v`` of
@@ -112,7 +111,7 @@ families:
    from conin.examples.markov_network import abc_mn
 
    differ = all_different(nodes=["A", "B", "C"], states=[0, 1, 2])
-   cmodel = ConstrainedGraphicalModel(abc_mn(), constraints=[differ.to("smoek")])
+   cmodel = ConstrainedGraphicalModel(abc_mn(), constraints=[differ])
    print(map_query(cmodel, method="variable_elimination").solution.states)
 
 .. testoutput::
@@ -124,37 +123,43 @@ Combining constraints
 
 ``And``, ``Or``, ``Xor``, ``Not`` and ``Implies`` (from
 ``conin.constraints``) combine library constraints into another library
-constraint, a :class:`~conin.constraints.Logic`. A combination is written in a family by writing
-each part in it and combining them with the family's own combinations (see
-"Combining constraints" in :doc:`api_constraints`), so it takes every family
-that all its parts take. ``Not`` of a constraint whose negation is again
-a library constraint is written as that negation: ``Not(state_count(s,
-at_least=k))`` is ``state_count(s, at_most=k - 1)``, which in smoek needs no
-binary variable.
+constraint, which works with every method that all its parts work with.
+``Not`` of a constraint whose negation is again a library constraint is
+written as that negation: ``Not(state_count(s, at_least=k))`` is
+``state_count(s, at_most=k - 1)``.
 
 .. testcode::
 
-   from conin.constraints import Implies, Not, Or
+   from conin.constraints import Implies, Or
    from conin.constraints.library import final_state_is, state_occurs
 
-   either = Or(state_count("h0", at_least=13), final_state_is("h1"))
-   print(either.families)
-   print(Not(state_count("h0", at_least=13)).families)
-
    ran_then_ended_running = Implies(state_occurs("h1"), final_state_is("h1"))
-   cmodel = ConstrainedGraphicalModel(
-       sticky_hmm(), constraints=[ran_then_ended_running.to("recursive")])
-   print(*map_query(cmodel, method="a_star", evidence=observed).solution.states)
+   either = Or(state_count("h0", at_least=13), final_state_is("h1"))
+   for constraint in [ran_then_ended_running, either]:
+       cmodel = ConstrainedGraphicalModel(sticky_hmm(), constraints=[constraint])
+       results = map_query(cmodel, method="a_star", evidence=observed)
+       print(*results.solution.states)
 
 .. testoutput::
 
-   ('oracle', 'factor_oracle', 'recursive', 'mvr', 'smoek')
-   ('oracle', 'factor_oracle', 'recursive', 'mvr', 'smoek')
+   h0 h0 h0 h0 h0 h0 h0 h0 h0 h0 h0 h0 h0 h0 h0
    h0 h0 h0 h0 h0 h0 h0 h0 h0 h0 h0 h0 h0 h0 h0
 
-The oracle forms of ``Not`` can't prune partial sequences, so A* checks
-them only on complete ones. The same functions combine constraints written
-for one family (see :doc:`api_constraints`).
+They also combine library constraints with constraints you write yourself:
+``Or(my_smoek_constraint, final_state_is("h1"))`` is a smoek constraint.
+
+Advanced: choosing the form
+---------------------------
+
+Each method writes a library constraint in a constraint family that its
+representation accepts (``"mvr"`` for ``mvr_viterbi``, ``"oracle"`` for
+``a_star``, ``"factor_oracle"`` for variable elimination, ``"smoek"`` for
+``integer_program`` and ``toulbar2``; see
+:data:`~conin.constraints.library.base.FAMILY_PREFERENCE`). Its
+``families`` attribute lists the families it can be written in, and
+``to(family)`` writes it in one, for code that needs a constraint of a
+given family; ``a_star`` with ``to("recursive")``, for example, uses
+recursive A* search instead of oracles.
 
 Reference
 ---------

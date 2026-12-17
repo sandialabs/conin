@@ -12,6 +12,7 @@ from types import SimpleNamespace
 import pytest
 
 from conin.util import try_import
+from conin.examples.tests.builders import in_family
 
 with try_import() as smoek_available:
     import smoek  # noqa: F401
@@ -337,7 +338,7 @@ def test_toulbar2_rejects_continuous_and_unbounded_smoek_variables(case):
 
 @skipif_toulbar2_not_available
 def test_toulbar2_smoek_variables_on_an_hmm():
-    """An integer counter of the time steps in h0, as functools.partial(sticky_h0_count_hmm, family="smoek")."""
+    """An integer counter of the time steps in h0, as the smoek form of sticky_h0_count_hmm."""
 
     @smoek_constraint_fn
     def ten_to_twelve_zeros(M, D):
@@ -348,7 +349,7 @@ def test_toulbar2_smoek_variables_on_an_hmm():
     cmodel = ConstrainedGraphicalModel(sticky_hmm(), constraints=ten_to_twelve_zeros)
     result = map_query(cmodel, method="toulbar2", evidence=observed)
     expected = map_query(
-        sticky_h0_count_hmm(family="smoek"), method="toulbar2", evidence=observed
+        in_family(sticky_h0_count_hmm(), "smoek"), method="toulbar2", evidence=observed
     )
     assert result.solutions == expected.solutions
     assert 10 <= result.solution.states.count("h0") <= 12

@@ -10,6 +10,7 @@ from conin.graphical_models import HiddenMarkovModel
 from conin.algorithms.inference.oracle import a_star
 from conin.algorithms.inference.unconstrained import viterbi
 from conin.algorithms.inference.unconstrained.viterbi_hmm import viterbi_
+from conin.examples.tests.builders import in_family
 
 ARRAYS = (
     "start_vec",
@@ -66,6 +67,6 @@ def test_viterbi_and_a_star_accept_an_unconstrained_constrained_model():
 
 
 def test_viterbi_rejects_constraints():
-    cmodel = tc.sticky_h0_count_hmm(family="oracle")
+    cmodel = in_family(tc.sticky_h0_count_hmm(), "oracle")
     with pytest.raises(InvalidInputError, match="matvec"):
         viterbi(observed=["o0"] * 3, hmm=cmodel)

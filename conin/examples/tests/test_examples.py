@@ -32,16 +32,11 @@ def test_example_has_a_docstring(builder, family):
 
 
 def test_unknown_family_is_rejected():
-    with pytest.raises(InvalidInputError, match="families are 'pyomo'"):
+    with pytest.raises(InvalidInputError, match="families are 'library'"):
         abc_all_different_mn(family="gurobi")
 
 
 def test_families():
-    assert families(abc_all_different_mn) == [
-        "pyomo",
-        "smoek",
-        "toulbar2",
-        "factor_oracle",
-    ]
+    assert families(abc_all_different_mn) == ["library", "pyomo", "toulbar2"]
     with pytest.raises(TypeError):
         families(abc_mn)

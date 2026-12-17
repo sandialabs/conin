@@ -215,10 +215,10 @@ The constrained examples from
 entry point.
 For example, the Pyomo-constrained model ``sticky_h0_count_hmm(family="pyomo")`` works with
 ``method="integer_program"``, the Toulbar2-constrained model
-``sticky_h0_count_hmm(family="toulbar2")`` works with ``method="toulbar2"``, and the oracle and
-recursive models ``sticky_h0_count_hmm(family="oracle")`` and ``sticky_h0_count_hmm(family="recursive")``
-work with ``method="a_star"``. HMMs with MVR constraints work with
-``method="mvr_viterbi"`` (requires torch).
+``sticky_h0_count_hmm(family="toulbar2")`` works with ``method="toulbar2"``,
+and ``sticky_h0_count_hmm()``, whose constraint comes from the constraint
+library, works with every method, including ``a_star`` and ``mvr_viterbi``
+(requires torch).
 
 .. testcode::
    :skipif: not toulbar2_available or not mip_solver_available

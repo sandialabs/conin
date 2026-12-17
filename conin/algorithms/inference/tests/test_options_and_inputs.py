@@ -3,6 +3,8 @@ empty observations, ``start`` and ``stop`` mean the same for every method, and
 every backend reads the ``default_value`` of a sparse factor."""
 
 import functools
+
+from conin.examples.tests.builders import in_family_of
 import pytest
 
 import conin.examples.bayesian_network as bex
@@ -80,13 +82,13 @@ def _dbn():
         pytest.param("a_star", hex_.sticky_hmm, dict(evidence=OBSERVED), id="a-star"),
         pytest.param(
             "a_star",
-            functools.partial(hex_.sticky_h0_count_hmm, family="oracle"),
+            functools.partial(in_family_of, hex_.sticky_h0_count_hmm, "oracle"),
             dict(evidence=["o0"] * 12),
             id="a-star-oracle",
         ),
         pytest.param(
             "a_star",
-            functools.partial(hex_.sticky_h0_count_hmm, family="recursive"),
+            functools.partial(in_family_of, hex_.sticky_h0_count_hmm, "recursive"),
             dict(evidence=["o0"] * 12),
             id="a-star-recursive",
         ),
@@ -124,7 +126,7 @@ def test_unknown_option_raises_type_error(method, make, kwds):
         pytest.param("toulbar2", _mn, {}, "model", marks=needs_toulbar2),
         pytest.param(
             "a_star",
-            functools.partial(hex_.sticky_h0_count_hmm, family="oracle"),
+            functools.partial(in_family_of, hex_.sticky_h0_count_hmm, "oracle"),
             dict(evidence=["o0"] * 12),
             "oracle",
         ),
@@ -200,7 +202,7 @@ def test_solution_with_fixed_is_removed(method, kwds):
         (a_star, hex_.sticky_hmm),
         (
             recursive_a_star,
-            functools.partial(hex_.sticky_h0_count_hmm, family="recursive"),
+            functools.partial(in_family_of, hex_.sticky_h0_count_hmm, "recursive"),
         ),
         (lp_inference, hex_.sticky_hmm),
         (ip_inference, functools.partial(hex_.sticky_h0_count_hmm, family="pyomo")),

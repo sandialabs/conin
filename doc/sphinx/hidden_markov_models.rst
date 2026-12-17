@@ -197,8 +197,12 @@ Viterbi (``mvr_viterbi``) through the common entry point.
 Oracle constraints
 ^^^^^^^^^^^^^^^^^^
 
-``sticky_h0_count_hmm(family="oracle")`` uses two oracle constraints to restrict the number of
-``"h0"`` states in the hidden sequence.
+``sticky_h0_count_hmm()`` restricts the number of ``"h0"`` states in the
+hidden sequence to 10--12 with the ready-made constraint
+``state_count("h0", at_least=10, at_most=12)`` (see
+:doc:`api_library_constraints`), which every method can use. The sections
+below write the same condition by hand in each constraint family. As two
+oracle constraints:
 
 .. testcode::
 
@@ -225,7 +229,7 @@ Oracle constraints
 Pyomo constraints
 ^^^^^^^^^^^^^^^^^
 
-``sticky_h0_count_hmm(family="pyomo")`` expresses the same condition algebraically:
+``sticky_h0_count_hmm(family="pyomo")`` expresses the condition algebraically:
 
 .. testcode::
 
@@ -292,7 +296,7 @@ the Toulbar2 model.
 Oracle constraints with node scoping
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``sticky_h0_count_hmm(family="factor_oracle")`` adds the same logic through generated factors:
+As oracle constraints with a scope, the same logic becomes generated factors:
 
 .. testcode::
 
@@ -329,8 +333,7 @@ Recursive constraints
 A ``RecursiveConstraint`` summarises a prefix of the hidden sequence in a
 hashable state, updated one hidden state at a time. ``recursive_a_star`` merges
 prefixes with the same state, which can make it much faster than A* with an
-oracle constraint. ``sticky_h0_count_hmm(family="recursive")`` expresses the condition of
-``sticky_h0_count_hmm(family="oracle")`` this way:
+oracle constraint. The condition as a recursive constraint:
 
 .. testcode::
 

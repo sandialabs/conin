@@ -29,6 +29,7 @@ import conin.examples.bayesian_network as bn_examples
 import conin.examples.dynamic_bayesian_network as dbn_examples
 import conin.examples.hidden_markov_model as hmm_examples
 import conin.examples.markov_network as mn_examples
+from conin.examples.tests.builders import in_family
 
 with try_import() as smoek_available:
     import smoek  # noqa: F401
@@ -367,7 +368,7 @@ def test_constrained_mn_factor_oracle():
 
 
 def test_constrained_bn_factor_oracle():
-    example = bn_examples.cancer_dyspnoea_xray_differ_bn(family="factor_oracle")
+    example = in_family(bn_examples.cancer_dyspnoea_xray_differ_bn(), "factor_oracle")
     cmodel = example
     a = dict(expected_states("cancer_dyspnoea_xray_differ_bn"))
     assert is_feasible(cmodel, a)
@@ -378,7 +379,7 @@ def test_constrained_bn_factor_oracle():
 
 
 def test_constrained_dbn_factor_oracle():
-    cmodel = dbn_examples.simple1_steady_dbn(family="factor_oracle")
+    cmodel = in_family(dbn_examples.simple1_steady_dbn(), "factor_oracle")
     a = {("A", 0): 0, ("A", 1): 0, ("B", 0): 1, ("B", 1): 1}
     assert log_potential(cmodel, a) == pytest.approx(log_probability(cmodel.model, a))
     a["A", 1] = 1
@@ -401,7 +402,7 @@ def test_constrained_dbn_factor_oracle_sees_data_T():
 
 
 def test_constrained_hmm_oracle():
-    cmodel = hmm_examples.sticky_h0_count_hmm(family="oracle")
+    cmodel = in_family(hmm_examples.sticky_h0_count_hmm(), "oracle")
     hmm = cmodel.model
     observed = ["o0"] * 11
     assert log_potential(cmodel, ["h0"] * 11, observed=observed) == pytest.approx(
@@ -414,7 +415,9 @@ def test_constrained_hmm_oracle():
 
 def test_constrained_hmm_needs_observed():
     with pytest.raises(InvalidInputError, match="needs observed"):
-        log_potential(hmm_examples.sticky_h0_count_hmm(family="oracle"), ["h0"] * 11)
+        log_potential(
+            in_family(hmm_examples.sticky_h0_count_hmm(), "oracle"), ["h0"] * 11
+        )
 
 
 def test_constrained_checks_assignment_before_constraints():
@@ -445,7 +448,7 @@ def test_constrained_pyomo_toulbar2_not_supported(decorator):
 
 @require_smoek
 def test_constrained_bn_smoek():
-    cmodel = bn_examples.cancer_dyspnoea_xray_differ_bn(family="smoek")
+    cmodel = in_family(bn_examples.cancer_dyspnoea_xray_differ_bn(), "smoek")
     a = {"Cancer": 1, "Dyspnoea": 0, "Pollution": 0, "Smoker": 1, "Xray": 1}
     assert log_potential(cmodel, a) == pytest.approx(log_probability(cmodel.model, a))
     assert log_potential(cmodel, {**a, "Xray": 0}) == -math.inf
@@ -453,7 +456,7 @@ def test_constrained_bn_smoek():
 
 @require_smoek
 def test_constrained_hmm_smoek():
-    cmodel = hmm_examples.sticky_h0_count_hmm(family="smoek")
+    cmodel = in_family(hmm_examples.sticky_h0_count_hmm(), "smoek")
     observed = ["o0"] * 13
     assert log_potential(
         cmodel, ["h0"] * 11 + ["h1"] * 2, observed=observed

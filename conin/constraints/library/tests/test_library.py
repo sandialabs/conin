@@ -499,8 +499,10 @@ def test_exactly_excludes_the_other_bounds():
         (lambda: L.all_different(nodes=["X"], states=[0, 1]), "at least two nodes"),
         (lambda: And(), "at least one constraint"),
         (
-            lambda: And(L.state_occurs(A), L.state_never_occurs(A).to("oracle")),
-            "write library constraints in the family",
+            lambda: And(
+                L.states_in_contiguous_blocks(), L.state_never_occurs(A).to("smoek")
+            ),
+            "cannot be written in the family",
         ),
         (
             lambda: L.state_count(A, at_least=1).to("pyomo"),

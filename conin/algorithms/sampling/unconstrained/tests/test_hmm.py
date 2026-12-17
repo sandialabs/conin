@@ -13,6 +13,7 @@ from conin.algorithms.sampling.unconstrained import (
 from conin.util import Util
 
 import conin.examples.hidden_markov_model as tc
+from conin.examples.tests.builders import in_family
 
 
 class Test_HMM1:
@@ -144,7 +145,7 @@ def test_constraints_are_not_ignored(sample):
     # Sampling a constrained model without its constraints would be silently
     # wrong; use rejection_sample_hidden for oracle constraints.
     with pytest.raises(InvalidInputError, match="matvec"):
-        sample(tc.sticky_h0_count_hmm(family="oracle"))
+        sample(in_family(tc.sticky_h0_count_hmm(), "oracle"))
 
 
 def test_until_state_gives_up_after_max_steps():

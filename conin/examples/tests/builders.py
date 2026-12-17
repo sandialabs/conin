@@ -9,6 +9,7 @@ import inspect
 
 import pytest
 
+from conin.constraints.library import LibraryConstraint
 from conin.examples import families
 from conin.util import try_import
 
@@ -60,10 +61,41 @@ def example_cases(modules=MODULES):
     return cases
 
 
+#: The families of the forms of the library constraints, for tests of one
+#: form (the examples themselves take ``"library"``, ``"pyomo"`` and
+#: ``"toulbar2"``).
+FORMS = ("smoek", "factor_oracle", "oracle", "recursive", "mvr")
+
+
+def in_family(model, family):
+    """``model`` with its library constraints written in ``family``.
+
+    For tests of one form of a library constraint, e.g. the oracle form of
+    ``sticky_h0_count_hmm()`` with ``in_family(sticky_h0_count_hmm(),
+    "oracle")``.
+    """
+    constraints = [
+        c.to(family) if isinstance(c, LibraryConstraint) else c
+        for c in model.constraints
+    ]
+    return model.with_constraints(constraints)
+
+
+def in_family_of(builder, family):
+    """``in_family(builder(), family)``, for ``functools.partial``."""
+    return in_family(builder(), family)
+
+
 def build(builder, family):
-    """Build an example, skipping the test if its family's package is missing."""
+    """Build an example, skipping the test if its family's package is missing.
+
+    ``family`` is one of :func:`conin.examples.families` or of :data:`FORMS`
+    (the library constraint written in that family).
+    """
     if family == "smoek" and not smoek_available:
         pytest.skip("smoek not installed")
+    if family in FORMS:
+        return in_family(builder(), family)
     return builder(family=family) if family else builder()
 
 

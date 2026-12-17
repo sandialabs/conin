@@ -145,20 +145,22 @@ def _all_different(family: str) -> Any:
     )
 
 
-def abc_all_different_mn(family: str = "pyomo") -> ConstrainedGraphicalModel:
+def abc_all_different_mn(family: str = "library") -> ConstrainedGraphicalModel:
     """``abc_mn`` with the constraint that A, B and C all differ.
 
-    ``family`` is the constraint family: ``"pyomo"``, ``"smoek"``,
-    ``"toulbar2"`` or ``"factor_oracle"``. The MAP solution is A=0, B=2, C=1.
+    ``family`` is ``"library"`` (a ready-made constraint, which every method
+    can use), ``"pyomo"`` or ``"toulbar2"`` (the constraint written for that
+    backend). The MAP solution is A=0, B=2, C=1.
     """
     return ConstrainedGraphicalModel(abc_mn(), constraints=_all_different(family))
 
 
-def abc_ranked_all_different_mn(family: str = "pyomo") -> ConstrainedGraphicalModel:
+def abc_ranked_all_different_mn(family: str = "library") -> ConstrainedGraphicalModel:
     """``abc_ranked_mn`` with the constraint that A, B and C all differ.
 
-    ``family`` is the constraint family: ``"pyomo"``, ``"smoek"``,
-    ``"toulbar2"`` or ``"factor_oracle"``. The best solution is A=0, B=2, C=1,
+    ``family`` is ``"library"`` (a ready-made constraint, which every method
+    can use), ``"pyomo"`` or ``"toulbar2"`` (the constraint written for that
+    backend). The best solution is A=0, B=2, C=1,
     the second best A=1, B=2, C=0.
     """
     return ConstrainedGraphicalModel(

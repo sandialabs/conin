@@ -71,11 +71,14 @@ def cancer_bn() -> DiscreteBayesianNetwork:
     return cancer_model
 
 
-def cancer_dyspnoea_xray_differ_bn(family: str = "pyomo") -> ConstrainedGraphicalModel:
+def cancer_dyspnoea_xray_differ_bn(
+    family: str = "library",
+) -> ConstrainedGraphicalModel:
     """``cancer_bn`` with the constraint that Dyspnoea and Xray differ.
 
-    ``family`` is the constraint family: ``"pyomo"``, ``"smoek"``,
-    ``"toulbar2"`` or ``"factor_oracle"``. The MAP solution is Pollution=0,
+    ``family`` is ``"library"`` (a ready-made constraint, which every method
+    can use), ``"pyomo"`` or ``"toulbar2"`` (the constraint written for that
+    backend). The MAP solution is Pollution=0,
     Smoker=1, Cancer=1, Xray=1, Dyspnoea=0.
     """
 
@@ -311,11 +314,12 @@ def wide_bn() -> DiscreteBayesianNetwork:
     return G
 
 
-def wide_last_two_not_both_one_bn(family: str = "pyomo") -> ConstrainedGraphicalModel:
+def wide_last_two_not_both_one_bn(family: str = "library") -> ConstrainedGraphicalModel:
     """``wide_bn`` where ``("A", 8)`` and ``("A", 9)`` are not both 1.
 
-    ``family`` is the constraint family: ``"pyomo"``, ``"smoek"``,
-    ``"toulbar2"`` or ``"factor_oracle"``. The MAP solution is B=1 with every
+    ``family`` is ``"library"`` (a ready-made constraint, which every method
+    can use), ``"pyomo"`` or ``"toulbar2"`` (the constraint written for that
+    backend). The MAP solution is B=1 with every
     A node 1 except ``("A", 0)`` and ``("A", 8)``.
     """
 
@@ -350,11 +354,12 @@ def wide_last_two_not_both_one_bn(family: str = "pyomo") -> ConstrainedGraphical
     return ConstrainedGraphicalModel(wide_bn(), constraints=constraints)
 
 
-def wide_no_adjacent_ones_bn(family: str = "pyomo") -> ConstrainedGraphicalModel:
+def wide_no_adjacent_ones_bn(family: str = "library") -> ConstrainedGraphicalModel:
     """``wide_bn`` where no two adjacent A nodes are both 1.
 
-    ``family`` is the constraint family: ``"pyomo"``, ``"smoek"``,
-    ``"toulbar2"`` or ``"factor_oracle"``. The MAP solution is B=0, with
+    ``family`` is ``"library"`` (a ready-made constraint, which every method
+    can use), ``"pyomo"`` or ``"toulbar2"`` (the constraint written for that
+    backend). The MAP solution is B=0, with
     ``("A", i)`` 1 for i = 3, 5, 7, 9 and 0 for the others.
     """
 
@@ -393,8 +398,7 @@ def wide_no_adjacent_ones_bn(family: str = "pyomo") -> ConstrainedGraphicalModel
             **library_families(
                 forbid_transition(
                     from_state=1, to_state=1, node="A", time_steps=range(WIDE_N)
-                ),
-                ["smoek", "factor_oracle"],
+                )
             ),
         },
     )

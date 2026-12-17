@@ -56,8 +56,11 @@ Highlights
 - The conin.examples builders return the model (no Munch, no solutions),
   have the model type in their name, and build each constrained example in
   one builder that takes family= (conin.examples.families(builder) lists
-  them). The "oracle" examples of MNs, BNs and DBNs are family
-  "factor_oracle", as they always were.
+  them): "library" (the default) gives the model a ready-made constraint of
+  conin.constraints.library, which every method uses, and "pyomo" and
+  "toulbar2" write the constraint by hand for those backends. The tests
+  write the library constraint in one form with
+  conin.examples.tests.builders.in_family(model, family).
 - New conin.constraints.library: ready-made constraints written once for
   every constraint family that can state them, with names that say what
   they constrain and keyword-only options. On a sequence: state_count(s,
@@ -68,12 +71,11 @@ Highlights
   occurs_before(s, before_first=), occurs_after(s, after_first=),
   no_repeated_states, states_in_contiguous_blocks. On any nodes:
   count_nodes_in_state, all_different(nodes=, states=), all_equal.
+  Constrained models take them as they are (see below), and
   constraint.to(family) writes one in "oracle", "factor_oracle",
   "recursive", "mvr" or "smoek" (which also serves the pyomo and toulbar2
   methods). conin.constraints.And, Or, Xor, Not and Implies combine them
-  in every family the parts share. The examples' factor_oracle, oracle, recursive and smoek
-  constraints come from it, and the HMM examples gained an "mvr" family.
-  It replaces conin.constraints.oracle.library, which is removed (see the
+  in every family the parts share. It replaces conin.constraints.oracle.library, which is removed (see the
   table).
 - New conin.constraints.And, Or, Xor (exactly one), Not and
   Implies(condition, consequence) combine constraints of one family into
@@ -87,6 +89,15 @@ Highlights
   The library's combinators (all_of, any_of, exactly_one_of, negate,
   implies, and the &, |, ^, ~ operators on library constraints) are
   replaced by these functions, which take library constraints too.
+- ConstrainedGraphicalModel takes library constraints as they are (family
+  "library"): each representation writes them in the first family of
+  conin.constraints.library.base.FAMILY_PREFERENCE (mvr, recursive, oracle,
+  factor_oracle, smoek) that it accepts, so one model works with every
+  method that can solve its constraints.
+  And, Or, Xor, Not and Implies also take library constraints mixed with
+  constraints of a family, and write them in that family. The docs and
+  notebooks use library constraints directly; .to(family) is only needed to
+  choose a form explicitly.
 - New conin.constraints.smoek_to_pyomo(constraint) writes a smoek
   constraint (or combination) as a pyomo constraint.
 - PyomoConstraint and SmoekConstraint take logic=(op, parts), set by the

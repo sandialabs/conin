@@ -156,3 +156,23 @@ def test_toulbar2_constraints_take_only_And():
 def test_operators_on_assignments():
     assert reduce("xor", [True, True]) is False
     assert reduce("not", [False]) is True
+
+
+def test_library_parts_are_written_in_the_family_of_the_others():
+    import conin.constraints.library as L
+
+    ends_in_a = L.final_state_is("a")
+    mixed = Or(HAS_B, ends_in_a)
+    assert mixed.family == "oracle"
+    for seq in SEQS:
+        assert mixed(seq) == ("b" in seq.values() or seq[1] == "a")
+    smoek_part = smoek_constraint_fn(lambda model: [], name="s")
+    assert Or(smoek_part, ends_in_a).family == "smoek"
+    pyomo_part = pyomo_constraint_fn(lambda model: None, name="p")
+    assert Or(pyomo_part, ends_in_a).family == "pyomo"
+    # A library constraint with no form in the others' family is rejected.
+    t = Toulbar2Constraint(func=lambda model: None, name="t")
+    with pytest.raises(InvalidInputError, match="cannot be written in the family"):
+        And(t, ends_in_a)
+    with pytest.raises(InvalidInputError, match="cannot be written in the family"):
+        Or(smoek_part, L.states_in_contiguous_blocks())

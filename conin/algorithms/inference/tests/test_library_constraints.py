@@ -96,6 +96,56 @@ def test_library_constraint_gives_the_brute_force_optimum(
     assert log_potential(HMM, list(states), observed=observed) == pytest.approx(optimum)
 
 
+def _direct_cases():
+    methods = {m for ms in METHODS.values() for m in ms}
+    for constraint in CONSTRAINTS:
+        families = constraint.families
+        for method in sorted(methods):
+            if not any(method in METHODS[f] for f in families):
+                continue
+            marks = []
+            if method == "integer_program":
+                marks.append(needs_mip)
+            if method == "toulbar2" and not pytoulbar2_available:
+                marks.append(pytest.mark.skip(reason="pytoulbar2 not installed"))
+            if method == "mvr_viterbi":
+                marks.append(needs_torch)
+            yield pytest.param(
+                constraint, method, marks=marks, id=f"{constraint.name}-{method}"
+            )
+
+
+@pytest.mark.parametrize("constraint,method", list(_direct_cases()))
+def test_library_constraint_used_directly_gives_the_brute_force_optimum(
+    constraint, method
+):
+    # The model takes the library constraint itself; each method writes it
+    # in a family it accepts.
+    observed = EVIDENCE[0]
+    cmodel = ConstrainedGraphicalModel(HMM, constraints=[constraint])
+    results = map_query(cmodel, method=method, evidence=observed)
+    optimum, _ = best(constraint.holds, observed)
+    if optimum == -math.inf:
+        assert results.solutions == ()
+        return
+    states = results.solution.states
+    assert constraint.holds(states)
+    assert log_potential(HMM, list(states), observed=observed) == pytest.approx(optimum)
+
+
+@pytest.mark.parametrize("method", ["variable_elimination", "a_star"])
+def test_library_constraints_mix_with_constraints_of_a_family(method):
+    # A smoek constraint and a library one: the library constraint is
+    # written in a family that the method accepts together with smoek.
+    observed = EVIDENCE[0]
+    final = L.final_state_is(C)
+    count = L.state_count(B, at_least=1, at_most=2)
+    cmodel = ConstrainedGraphicalModel(HMM, constraints=[count.to("smoek"), final])
+    states = map_query(cmodel, method=method, evidence=observed).solution.states
+    optimum, _ = best(lambda xs: final.holds(xs) and count.holds(xs), observed)
+    assert log_potential(HMM, list(states), observed=observed) == pytest.approx(optimum)
+
+
 @pytest.mark.parametrize("method", ["variable_elimination", "a_star"])
 def test_distinct_in_smoek(method):
     # Three steps of three states: no_repeated_states is feasible.

@@ -18,6 +18,7 @@ from conin.algorithms.inference.pyomo import solve_pyomo_map_query_model
 import conin.examples.hidden_markov_model as tc
 from conin.algorithms.inference.pyomo import ip_inference
 from conin.tests.optional import needs_mip
+from conin.examples.tests.builders import in_family
 
 
 @pytest.mark.parametrize("evidence", [None, "o0o1", {0: "o0", 2: "o1"}])
@@ -45,7 +46,7 @@ def test_network_flow_rejects_unsupported_model():
 def test_network_flow_smoek_constraints():
     pytest.importorskip("smoek")
     results = map_query(
-        hex_.sticky_h0_count_hmm(family="smoek"),
+        in_family(hex_.sticky_h0_count_hmm(), "smoek"),
         method="integer_program",
         evidence=["o0"] * 15,
         ip_formulation="network_flow",

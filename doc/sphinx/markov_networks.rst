@@ -144,7 +144,10 @@ with the Toulbar2 interface:
 Oracle constraints with node scoping
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``abc_all_different_mn(family="factor_oracle")`` creates the constraint as an auxiliary factor:
+``abc_all_different_mn()`` uses the ready-made constraint
+``all_different(nodes=["A", "B", "C"], states=[0, 1, 2])`` (see
+:doc:`api_library_constraints`). Written by hand as an oracle constraint with
+a scope, it becomes an auxiliary factor:
 
 .. testcode::
 
