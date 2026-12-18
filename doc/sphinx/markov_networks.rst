@@ -32,7 +32,7 @@ Markov networks
 ---------------
 
 The smallest complete example in ``conin.examples.markov_network`` is
-``example6``. It builds a two-node Markov network with one unary factor
+``two_nodes_mn``. It builds a two-node Markov network with one unary factor
 for each node and one pairwise factor.
 
 .. testcode::
@@ -57,7 +57,7 @@ for each node and one pairwise factor.
        factors=[f_a, f_b, f_ab],
    )
 
-For a slightly larger example, ``ABC`` defines three variables with
+For a slightly larger example, ``abc_mn`` defines three variables with
 pairwise interactions:
 
 .. testcode::
@@ -83,7 +83,7 @@ Constrained Markov networks
 
 ``ConstrainedGraphicalModel`` wraps a base Markov network together with a
 list of constraints. The examples in
-``conin.examples.markov_network`` use the same three-variable ``ABC`` model and
+``conin.examples.markov_network`` use the same three-variable ``abc_mn`` model and
 add an all-different constraint.
 
 The Pyomo and Toulbar2 examples require their respective solver backends. Oracle
@@ -93,15 +93,15 @@ additional indicator factors by the variable-elimination backend.
 Pyomo constraints
 ^^^^^^^^^^^^^^^^^
 
-``ABC_constrained_pyomo`` uses ``@pyomo_constraint_fn`` to add algebraic
+``abc_all_different_mn(family="pyomo")`` uses ``@pyomo_constraint_fn`` to add algebraic
 constraints to the optimization model:
 
 .. testcode::
 
    from conin import pyomo_constraint_fn, ConstrainedGraphicalModel
-   from conin.examples.markov_network import ABC
+   from conin.examples.markov_network import abc_mn
 
-   base = ABC().pgm
+   base = abc_mn()
 
    @pyomo_constraint_fn()
    def constraint_fn(model):
@@ -117,15 +117,15 @@ constraints to the optimization model:
 Toulbar2 constraints
 ^^^^^^^^^^^^^^^^^^^^
 
-``ABC_constrained_toulbar2`` expresses the same all-different constraint
+``abc_all_different_mn(family="toulbar2")`` expresses the same all-different constraint
 with the Toulbar2 interface:
 
 .. testcode::
 
    from conin import toulbar2_constraint_fn, ConstrainedGraphicalModel
-   from conin.examples.markov_network import ABC
+   from conin.examples.markov_network import abc_mn
 
-   base = ABC().pgm
+   base = abc_mn()
 
    @toulbar2_constraint_fn()
    def constraint_fn(model):
@@ -144,14 +144,17 @@ with the Toulbar2 interface:
 Oracle constraints with node scoping
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``ABC_constrained_oracle`` creates the constraint as an auxiliary factor:
+``abc_all_different_mn()`` uses the ready-made constraint
+``all_different(nodes=["A", "B", "C"], states=[0, 1, 2])`` (see
+:doc:`api_library_constraints`). Written by hand as an oracle constraint with
+a scope, it becomes an auxiliary factor:
 
 .. testcode::
 
    from conin import oracle_constraint_fn, ConstrainedGraphicalModel
-   from conin.examples.markov_network import ABC
+   from conin.examples.markov_network import abc_mn
 
-   base = ABC().pgm
+   base = abc_mn()
 
    @oracle_constraint_fn(nodes=["A", "B", "C"])
    def constraint_fn(states):
@@ -178,5 +181,5 @@ Notes
   raises ``InvalidInputError`` for an inconsistent model.
 - See :doc:`model_conversion_io` for UAI file I/O and Bayesian-network to
   Markov-network conversion.
-- Simpler examples such as ``example6`` and ``ABC`` are usually the
+- Simpler examples such as ``two_nodes_mn`` and ``abc_mn`` are usually the
   best starting point for custom models.

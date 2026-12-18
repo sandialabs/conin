@@ -9,8 +9,9 @@ import pytest
 import pyomo.environ as pyo
 import pyomo.opt
 
+from conin.config import default_mip_solver
 from conin.examples import markov_network as examples
-from conin.examples.markov_network import random_markov_network
+from conin.graphical_models import random_mn
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.algorithms.inference.pyomo import solve_pyomo_map_query_model
 from conin.representations.pyomo import common
@@ -18,9 +19,10 @@ from conin.representations.pyomo.mn import build_pyomo_mn_representation
 from conin.representations.pyomo.common import has_omitted_c5
 from conin.algorithms.inference.pyomo.solve import solve_model
 from conin.algorithms.inference import map_query
+from conin.algorithms.inference.pyomo import CutStats
+from conin.tests.optional import needs_mip
 
-mip_solver = pyomo.opt.check_available_solvers("gurobi", "highs", "glpk")
-mip_solver = mip_solver[0] if mip_solver else None
+mip_solver = default_mip_solver
 other_mip_solver = pyomo.opt.check_available_solvers("highs", "glpk")
 other_mip_solver = other_mip_solver[0] if other_mip_solver else None
 try:
@@ -30,9 +32,6 @@ try:
 except Exception:
     gurobi_available = False
 
-skipif_no_mip_solvers = pytest.mark.skipif(
-    not mip_solver, reason="No mip solver installed"
-)
 skipif_no_other_mip_solvers = pytest.mark.skipif(
     not other_mip_solver, reason="No non-gurobi mip solver installed"
 )
@@ -44,7 +43,7 @@ GUROBI_QUIET = {"OutputFlag": 0}
 
 
 def test_omit_c5_model():
-    pgm = examples.ABC().pgm
+    pgm = examples.abc_mn()
     repn = ConstrainedGraphicalModel(pgm).representation("pyomo")
     full = repn.create_model()
     small = repn.create_model(omit_c5=True)
@@ -59,20 +58,28 @@ def test_omit_c5_model():
 
 @skipif_gurobi_not_available
 @pytest.mark.parametrize("user_cuts", [False, True])
-@pytest.mark.parametrize("name", ["example6", "ABC", "ABC2", "ABC_constrained_pyomo"])
-def test_examples_gurobi_cut_generation(name, user_cuts):
-    example = getattr(examples, name)()
+@pytest.mark.parametrize(
+    "builder",
+    [
+        examples.two_nodes_mn,
+        examples.abc_mn,
+        examples.abc_ranked_mn,
+        examples.abc_all_different_mn,
+    ],
+)
+def test_examples_gurobi_cut_generation(builder, user_cuts):
+    example = builder()
 
     full = map_query(
-        example.pgm,
+        example,
         method="integer_program",
         solver="gurobi",
         solver_options=dict(GUROBI_QUIET),
     )
-    assert "cut_stats" not in full
+    assert full.cut_stats is None
 
     cuts = map_query(
-        example.pgm,
+        example,
         method="integer_program",
         solver="gurobi",
         use_cut_generation=True,
@@ -83,16 +90,17 @@ def test_examples_gurobi_cut_generation(name, user_cuts):
     assert cuts.solution.solver_objective == pytest.approx(
         full.solution.solver_objective
     )
+    assert isinstance(cuts.cut_stats, CutStats)
     assert cuts.cut_stats.num_lazy_cuts > 0
     if not user_cuts:
         assert cuts.cut_stats.num_user_cuts == 0
 
 
 @skipif_gurobi_not_available
-def test_ABC_evidence_gurobi_cut_generation():
-    example = examples.ABC()
+def test_abc_mn_evidence_gurobi_cut_generation():
+    example = examples.abc_mn()
     results = map_query(
-        example.pgm,
+        example,
         method="integer_program",
         solver="gurobi",
         evidence={"B": 0},
@@ -104,40 +112,51 @@ def test_ABC_evidence_gurobi_cut_generation():
 
 
 @skipif_gurobi_not_available
+@needs_mip
 @skipif_no_other_mip_solvers
 @pytest.mark.parametrize("density", [1.0, 0.7])
 @pytest.mark.parametrize("user_cuts", [False, True])
 def test_random_gurobi_cut_generation(density, user_cuts):
     for seed in range(10):
-        pgm = random_markov_network(seed, density=density)
+        pgm = random_mn(
+            num_nodes=10,
+            num_factors=15,
+            num_states=3,
+            max_vars=3,
+            density=density,
+            rng=seed,
+        )
         repn = ConstrainedGraphicalModel(pgm).representation("pyomo")
         ref = solve_pyomo_map_query_model(repn.create_model(), solver=other_mip_solver)
 
         model = repn.create_model(omit_c5=True)
+        # MIPGap=0: with Gurobi's default gap (1e-4) it may stop at a
+        # solution just below the optimum (seed 6, density 1.0, user cuts).
         results = solve_pyomo_map_query_model(
             model,
             solver="gurobi",
             c5_user_cuts=user_cuts,
-            solver_options=dict(GUROBI_QUIET),
+            solver_options=dict(GUROBI_QUIET, MIPGap=0),
         )
         assert results.solution.solver_objective == pytest.approx(
             ref.solution.solver_objective
         )
 
 
+@needs_mip
 @skipif_no_other_mip_solvers
 def test_omit_c5_fallback():
     """
     The c5 constraints are added to the model for solvers that do not
     support cut generation.
     """
-    example = examples.ABC()
+    example = examples.abc_mn()
     with pytest.raises(
         NotImplementedError,
         match=r"The c5 constraints were omitted, but cut generation is not supported for solver=",
     ):
         map_query(
-            example.pgm,
+            example,
             method="integer_program",
             solver=other_mip_solver,
             use_cut_generation=True,
@@ -189,7 +208,7 @@ def fake_gurobipy(monkeypatch):
 
 
 def _abc_model_without_c5():
-    pgm = examples.ABC().pgm
+    pgm = examples.abc_mn()
     return (
         ConstrainedGraphicalModel(pgm)
         .representation("pyomo")
@@ -309,6 +328,7 @@ def test_c5_generator_mipnode_adds_the_most_violated_new_rows():
     assert cb.cuts == [] and cb.lazy == []
 
 
+@needs_mip
 @skipif_no_other_mip_solvers
 @pytest.mark.usefixtures("fake_gurobipy")
 @pytest.mark.parametrize("density", [1.0, 0.7])
@@ -317,7 +337,14 @@ def test_c5_lazy_cut_loop_reaches_the_full_model_optimum(seed, density):
     # Emulate Gurobi's lazy constraints: solve the model without c5, let the
     # MIPSOL callback add the violated rows, and solve again until the
     # solution violates none.
-    full = random_markov_network(seed, N=6, M=8, density=density)
+    full = random_mn(
+        num_nodes=6,
+        num_factors=8,
+        num_states=3,
+        max_vars=3,
+        density=density,
+        rng=seed,
+    )
     repn = build_pyomo_mn_representation(full)
     ref = solve_pyomo_map_query_model(repn.create_model(), solver=other_mip_solver)
 
@@ -325,8 +352,8 @@ def test_c5_lazy_cut_loop_reaches_the_full_model_optimum(seed, density):
     gen = common.C5LazyCutGenerator(model)
     opt = pyo.SolverFactory(other_mip_solver)
     for _ in range(100):
-        _, infeasible = solve_model(opt, model)
-        assert not infeasible
+        _, tc, _ = solve_model(opt, model)
+        assert tc == "optimal"
         cb = FakeCallback()
         gen(None, cb, FAKE_GRB.Callback.MIPSOL)
         if not cb.lazy:

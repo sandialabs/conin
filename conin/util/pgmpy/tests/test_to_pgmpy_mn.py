@@ -46,8 +46,8 @@ def check_values(factor, values):
 
 
 @require_pgmpy
-def test_ABC():
-    conin_pgm = conin.examples.markov_network.ABC().pgm
+def test_abc_mn():
+    conin_pgm = conin.examples.markov_network.abc_mn()
 
     # Convert to pgmpy
     pgmpy_pgm = convert_conin_to_pgmpy_mn(conin_pgm)
@@ -84,8 +84,8 @@ def test_ABC():
 
 
 @require_pgmpy
-def test_ABC2():
-    conin_pgm = conin.examples.markov_network.ABC2().pgm
+def test_abc_ranked_mn():
+    conin_pgm = conin.examples.markov_network.abc_ranked_mn()
 
     # Convert to pgmpy
     pgmpy_pgm = convert_conin_to_pgmpy_mn(conin_pgm)
@@ -130,17 +130,17 @@ def test_integration_with_bayesian_examples():
     """
     from conin.algorithms.scoring import log_potential
     from conin.examples.bayesian_network import (
-        simple1_BN,
-        DBDA_5_1,
-        holmes,
-        tb2_BN,
+        simple1_bn,
+        dbda_5_1_bn,
+        holmes_bn,
+        tb2_bn,
     )
     from conin.util.pgmpy import convert_pgmpy_to_conin
 
-    examples = [simple1_BN(), DBDA_5_1(), holmes(), tb2_BN()]
+    examples = [simple1_bn(), dbda_5_1_bn(), holmes_bn(), tb2_bn()]
 
     for example_data in examples:
-        conin_mn = create_mn_from_bn(example_data.pgm)
+        conin_mn = create_mn_from_bn(example_data)
         pgmpy_pgm = convert_conin_to_pgmpy_mn(conin_mn)
         assert isinstance(pgmpy_pgm, pgmpy_models().DiscreteMarkovNetwork)
         pgmpy_pgm.check_model()

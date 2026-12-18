@@ -1,7 +1,6 @@
 from collections.abc import Sequence
 from typing import Any
 
-import munch
 import numpy as np
 from pyomo.common.timing import TicTocTimer
 
@@ -9,15 +8,17 @@ from conin.constrained_models import ConstrainedGraphicalModel
 from conin.graphical_models import HiddenMarkovModel
 from conin.graphical_models.assignments import TimeSequence, as_sequence
 from conin.algorithms.inference.results import (
-    TerminationCondition,
     MapQueryResults,
-    MAPSolution,
-    score_hmm_solutions,
+    RawMapResults,
+    RawSolution,
+    TerminationCondition,
+    finish,
+    hmm_scorer,
 )
 from conin.representations.matvec import MatVecHMMRepresentation
 
 
-def viterbi_(*, observed: Sequence[int], hmm: MatVecHMMRepresentation) -> munch.Munch:
+def viterbi_(*, observed: Sequence[int], hmm: MatVecHMMRepresentation) -> RawMapResults:
     """
     Performs the Viterbi algorithm to find the most likely sequence of hidden states.
 
@@ -29,10 +30,12 @@ def viterbi_(*, observed: Sequence[int], hmm: MatVecHMMRepresentation) -> munch.
             (``representation("matvec")`` of the HMM).
 
     Returns:
-        munch.Munch: The result (see :mod:`conin.algorithms.inference.results`); the
-        ``states`` of the solution are internal indices and its
-        ``log_potential`` is the Viterbi score.  If every hidden sequence has
-        probability zero with the observations, there is no solution.
+        RawMapResults: The unfinished result
+        (:func:`~conin.algorithms.inference.results.finish` makes the
+        ``MapQueryResults``); the ``states`` of the solution are internal
+        indices and its ``log_potential`` is the Viterbi score.  If every
+        hidden sequence has probability zero with the observations, there is
+        no solution (``zero_probability``).
     """
     timer = TicTocTimer()
     timer.tic(None)
@@ -76,9 +79,10 @@ def viterbi_(*, observed: Sequence[int], hmm: MatVecHMMRepresentation) -> munch.
 
     if max_prob == -np.inf:
         # Every path has probability zero; the backpointers are meaningless.
-        return MapQueryResults(
-            solve_time=timer.toc(None),
-            termination_conditon=TerminationCondition.infinite_loglikelihood,
+        return RawMapResults.none(
+            timer.toc(None),
+            TerminationCondition.zero_probability,
+            "Every hidden sequence has probability zero with the observations.",
         )
 
     # Path backtracking
@@ -87,20 +91,15 @@ def viterbi_(*, observed: Sequence[int], hmm: MatVecHMMRepresentation) -> munch.
     for t in range(time_steps - 2, -1, -1):
         hidden[t] = backpointer[hidden[t + 1], t + 1]
 
-    soln = MAPSolution(states=hidden)
-    soln.log_potential = max_prob
-    return MapQueryResults(
-        solutions=[soln],
-        solve_time=timer.toc(None),
-        termination_condition=TerminationCondition.ok,
-    )
+    soln = RawSolution(states=hidden, log_potential=max_prob)
+    return RawMapResults(solutions=[soln], solve_time=timer.toc(None))
 
 
 def viterbi(
     *,
     observed: TimeSequence,
     hmm: HiddenMarkovModel | ConstrainedGraphicalModel,
-) -> munch.Munch:
+) -> MapQueryResults:
     """
     Performs the Viterbi algorithm to find the most likely sequence of hidden states.
 
@@ -113,36 +112,25 @@ def viterbi(
             (otherwise ``InvalidInputError`` is raised).
 
     Returns:
-        munch.Munch: ``solution``, ``solutions``, ``termination_condition``
-        and ``solve_time``; the solution has ``states`` (the hidden states),
+        MapQueryResults: ``solution``, ``solutions``, ``status``, ``termination_condition``,
+        ``termination_message`` and ``solve_time``; the solution has ``states``
+        (the hidden states),
         ``log_potential`` (``log P(hidden, observed)``) and
         ``solver_objective`` (``None``).  See :mod:`conin.algorithms.inference.results`.
         If the observations have probability zero, ``solution`` is ``None``,
         ``solutions`` is empty and ``termination_condition`` is
-        ``"infeasible"``.
+        ``"zero_probability"``.
     """
     cmodel = ConstrainedGraphicalModel.ensure(hmm, HiddenMarkovModel)
     # Raises InvalidInputError if there are constraints.
-    return _viterbi(
-        cmodel.representation("matvec"),
-        observed=as_sequence(observed, "observed sequence"),
-    )
+    repn = cmodel.representation("matvec")
+    observed = as_sequence(observed, "observed sequence")
+    return finish(_viterbi(repn, observed=observed), hmm_scorer(repn.model, observed))
 
 
-def _viterbi(repn: MatVecHMMRepresentation, *, observed: list[Any]) -> munch.Munch:
-    """:func:`viterbi` on a ``"matvec"`` representation (external labels)."""
-    hmm = repn.model
+def _viterbi(repn: MatVecHMMRepresentation, *, observed: list[Any]) -> RawMapResults:
+    """:func:`viterbi` on a ``"matvec"`` representation (external labels, unscored)."""
     observed_ = [repn.observable_to_internal[o] for o in observed]
-    ans_ = viterbi_(observed=observed_, hmm=repn)
-
+    raw = viterbi_(observed=observed_, hmm=repn)
     # Convert internal indices back to external labels
-    solutions = [
-        MAPSolution(states=[repn.hidden_states[h] for h in sol.states])
-        for sol in ans_.solutions
-    ]
-    results = MapQueryResults(
-        solutions=solutions,
-        solve_time=ans_.solve_time,
-        termination_condition=TerminationCondition.ok,
-    )
-    return score_hmm_solutions(results, hmm, observed)
+    return raw.map_states(lambda sol: [repn.hidden_states[h] for h in sol.states])

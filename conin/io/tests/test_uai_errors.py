@@ -1,10 +1,8 @@
 """Error paths and less common inputs of the UAI reader/writer (conin.io.uai)."""
 
-import itertools
-
 import pytest
 
-from conin.algorithms.scoring import log_probability
+from conin.io.tests.renaming import uai_renamed
 from conin.exceptions import InvalidInputError, ModelFileError
 from conin.io import load_model, load_uai, save_uai
 from conin.io.uai import _uai_text
@@ -138,28 +136,10 @@ def test_time_indexed_dynamic_bayesian_network_cannot_be_written(tmp_path):
     import conin.examples.dynamic_bayesian_network as examples
     from conin.exceptions import InvalidInputError
 
-    dbn = examples.simple1_DDBN().pgm
+    dbn = examples.simple1_dbn()
     with pytest.raises(InvalidInputError, match="unroll it first"):
         save_uai(dbn, str(tmp_path / "dbn.uai"))
     assert not (tmp_path / "dbn.uai").exists()
-
-
-def test_an_unrolled_dynamic_bayesian_network_can_be_written(tmp_path):
-    import conin.examples.dynamic_bayesian_network as examples
-    from conin.graphical_models import create_bn_from_dbn
-
-    bn = create_bn_from_dbn(dbn=examples.simple1_DDBN().pgm, start=0, stop=2)
-    save_uai(bn, str(tmp_path / "bn.uai"))
-    loaded = load_uai(filename=str(tmp_path / "bn.uai"))
-    assert len(loaded.nodes) == len(bn.nodes) == 6
-    # UAI keeps the variable numbers but not the names: var<i> is bn.nodes[i].
-    names = dict(zip(bn.nodes, loaded.nodes))
-    for values in itertools.product(*(bn.states[n] for n in bn.nodes)):
-        assignment = dict(zip(bn.nodes, values))
-        renamed = {names[n]: v for n, v in assignment.items()}
-        assert log_probability(loaded, renamed) == pytest.approx(
-            log_probability(bn, assignment)
-        )
 
 
 @pytest.mark.parametrize(
@@ -198,3 +178,17 @@ def test_invalid_model(text, match):
     # The file is well formed, but the model it describes is not valid.
     with pytest.raises(ModelFileError, match="Invalid UAI model: .*" + match):
         load_uai(string=text)
+
+
+def test_an_unrolled_dynamic_bayesian_network_can_be_written(
+    tmp_path, assert_same_model
+):
+    import conin.examples.dynamic_bayesian_network as examples
+    from conin.graphical_models import create_bn_from_dbn
+
+    bn = create_bn_from_dbn(dbn=examples.simple1_dbn(), start=0, stop=2)
+    save_uai(bn, str(tmp_path / "bn.uai"))
+    loaded = load_uai(filename=str(tmp_path / "bn.uai"))
+    assert len(loaded.nodes) == 6
+    # UAI keeps the tables, not the names: var<i> is bn.nodes[i]
+    assert_same_model(loaded, uai_renamed(bn))

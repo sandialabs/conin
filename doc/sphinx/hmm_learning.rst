@@ -140,8 +140,12 @@ HMM, and refits the HMM from the samples with ``supervised_learning``. The next
 iteration samples from the refitted HMM (``app.with_model(new_hmm)``, with the
 same constraints and data).
 
-``app`` is not changed, and ``mcem`` returns the final average
-log-probability, not the fitted HMM.
+``app`` is not changed. ``mcem`` returns a
+:class:`~conin.algorithms.learning.results.LearningResults` (as the MVR
+learners do): the fitted HMM is ``results.model``, the average
+log-probability of each iteration's samples is ``results.history``, and
+``results.termination_condition`` says whether it converged
+(``"converged"``) or ran out of iterations (``"max_iterations"``).
 
 Because this path is less stable and more application-specific, prefer
 ``supervised_learning`` for labeled data and treat ``mcem`` as an advanced API.

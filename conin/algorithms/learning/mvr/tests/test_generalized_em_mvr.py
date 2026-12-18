@@ -6,7 +6,15 @@ import warnings
 import numpy as np
 import pytest
 
-from conin.exceptions import InvalidInputError
+from conin.constraints.mvr.tests.mvr_builders import (
+    as_obs_map,
+    make_end_state_inhom_mvr,
+    make_forbid_mvr,
+    mvr_accepts,
+    score_path,
+)
+from conin.graphical_models import random_hmm
+from conin.exceptions import InfeasibleQueryError, InvalidInputError
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints.mvr import mvr_count, mvr_current_state, mvr_timerange
 
@@ -27,13 +35,6 @@ from conin.algorithms.learning.mvr.generalized_em import (  # noqa: E402
 from conin.algorithms.util.mvr_kernels import (  # noqa: E402
     _build_sumprod_ctx,
     _hmm_to_torch,
-)
-from conin.algorithms.inference.mvr.tests.test_viterbi_mvr import (  # noqa: E402
-    as_obs_map,
-    make_end_state_inhom_mvr,
-    make_random_hmm,
-    mvr_accepts,
-    score_path,
 )
 
 
@@ -82,8 +83,8 @@ def enumerate_objectives(hmm, constraints, observations, horizons, posterior=Non
 
 
 def make_case(seed):
-    hmm = make_random_hmm(
-        hidden_states=["C", "A", "B"], observable_states=["y", "x"], seed=seed
+    hmm = random_hmm(
+        hidden_states=["C", "A", "B"], observable_states=["y", "x"], rng=seed
     )
     if seed == 4:
         start = np.asarray(hmm.representation("matvec").start_vec.tolist())
@@ -134,7 +135,7 @@ def test_gem_matches_enumeration(seed):
             warnings.filterwarnings(
                 "ignore", message="Initial model has zero-probability"
             )
-            fitted, history = mvr_generalized_em(
+            results = mvr_generalized_em(
                 ConstrainedGraphicalModel(hmm, constraints),
                 observations,
                 time_horizons=horizons,
@@ -144,6 +145,8 @@ def test_gem_matches_enumeration(seed):
                 update=update,
                 inner_max_iter=3,
             )
+            fitted = results.model
+            history = list(results.history)
         score, new_q, _, _ = enumerate_objectives(
             fitted, constraints, observations, horizons, posterior
         )
@@ -221,9 +224,7 @@ def test_chain_gradient_matches_finite_differences(seed):
 
 
 def test_pseudocount_keeps_unobserved_emissions_positive():
-    hmm = make_random_hmm(
-        hidden_states=["A", "B"], observable_states=["x", "y", "z"], seed=3
-    )
+    hmm = random_hmm(hidden_states=["A", "B"], observable_states=["x", "y", "z"], rng=3)
     emission = hmm.representation("matvec").emission_mat.tolist()
     emission[0] = [0.5, 0.5, 0.0]
     hmm = _rebuild_hmm(
@@ -234,7 +235,8 @@ def test_pseudocount_keeps_unobserved_emissions_positive():
     )
     model = ConstrainedGraphicalModel(hmm)
     with pytest.warns(UserWarning, match="emission"):
-        fitted, _ = mvr_generalized_em(model, [["x", "y", "x"]], max_iter=1, tol=0)
+        results = mvr_generalized_em(model, [["x", "y", "x"]], max_iter=1, tol=0)
+        fitted = results.model
     unobserved = np.asarray(fitted.representation("matvec").emission_mat.tolist())[
         :, hmm.representation("matvec").observable_to_internal["z"]
     ]
@@ -243,18 +245,25 @@ def test_pseudocount_keeps_unobserved_emissions_positive():
 
 def test_gem_history():
     # Deliberate executable spec: history follows Baum–Welch.
-    hmm = make_random_hmm(
-        hidden_states=["A", "B"], observable_states=["x", "y"], seed=8
-    )
+    hmm = random_hmm(hidden_states=["A", "B"], observable_states=["x", "y"], rng=8)
     model = ConstrainedGraphicalModel(hmm)
     observations = [["x", "x", "y"]]
-    fitted, history = mvr_generalized_em(model, observations, max_iter=2, tol=0)
+    results = mvr_generalized_em(model, observations, max_iter=2, tol=0)
+    fitted = results.model
+    history = list(results.history)
     assert len(history) == 2
     assert enumerate_objectives(fitted, [], observations, [3])[0] >= history[-1]
-    fitted, history = mvr_generalized_em(model, [{}], time_horizons=3)
+    results = mvr_generalized_em(model, [{}], time_horizons=3)
+    fitted = results.model
+    history = list(results.history)
     assert history == pytest.approx([0, 0], abs=1e-12)
-    fitted, history = mvr_generalized_em(model, observations, max_iter=0)
+    assert results.termination_condition == "converged"
+    results = mvr_generalized_em(model, observations, max_iter=0)
+    fitted = results.model
+    history = list(results.history)
     assert history == []
+    assert results.termination_condition == "fixed_iterations"
+    assert results.iterations == 0
     assert (
         fitted.representation("matvec").emission_mat.tolist()
         == hmm.representation("matvec").emission_mat.tolist()
@@ -262,19 +271,21 @@ def test_gem_history():
 
 
 def test_gem_backtracking_failure_retains_parameters():
-    hmm = make_random_hmm(
-        hidden_states=["A", "B"], observable_states=["x", "y"], seed=8
-    )
+    hmm = random_hmm(hidden_states=["A", "B"], observable_states=["x", "y"], rng=8)
     model = ConstrainedGraphicalModel(hmm)
-    with pytest.warns(RuntimeWarning, match="backtracking"):
-        fitted, history = mvr_generalized_em(
-            model,
-            [["x", "x", "y"]],
-            max_iter=1,
-            update=("start", "transition"),
-            step_size=1e10,
-            max_backtracks=1,
-        )
+    results = mvr_generalized_em(
+        model,
+        [["x", "x", "y"]],
+        max_iter=1,
+        update=("start", "transition"),
+        step_size=1e10,
+        max_backtracks=1,
+    )
+    fitted = results.model
+    history = list(results.history)
+    assert results.termination_condition == "stalled"
+    assert results.status == "warning"
+    assert "line search" in results.termination_message
     assert history == pytest.approx([history[0], history[0]])
     assert fitted.representation("matvec").start_vec.tolist() == pytest.approx(
         hmm.representation("matvec").start_vec.tolist()
@@ -318,9 +329,7 @@ def test_gem_backtracking_failure_retains_parameters():
     ],
 )
 def test_gem_rejects_invalid_arguments(observations, kwargs):
-    hmm = make_random_hmm(
-        hidden_states=["A", "B"], observable_states=["x", "y"], seed=8
-    )
+    hmm = random_hmm(hidden_states=["A", "B"], observable_states=["x", "y"], rng=8)
     model = ConstrainedGraphicalModel(hmm)
     if not observations:
         match = "at least one sequence"
@@ -330,3 +339,15 @@ def test_gem_rejects_invalid_arguments(observations, kwargs):
         match = "must be valid"
     with pytest.raises(InvalidInputError, match=match):
         mvr_generalized_em(model, observations, **kwargs)
+
+
+def test_generalized_em_keeps_the_infeasible_error_of_a_sequence():
+    hmm = random_hmm(hidden_states=["A", "B"], observable_states=["x", "y"], rng=3)
+    mvrs = [
+        make_forbid_mvr(hidden_states=hmm.hidden_states, forbidden_state=h)
+        for h in hmm.hidden_states
+    ]
+    model = ConstrainedGraphicalModel(hmm, mvrs)
+
+    with pytest.raises(InfeasibleQueryError, match="Sequence 0: No feasible"):
+        mvr_generalized_em(model, [["x", "y"], ["y", "x"]], max_iter=1)

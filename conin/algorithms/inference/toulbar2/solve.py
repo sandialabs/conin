@@ -11,9 +11,10 @@ from pyomo.common.timing import TicTocTimer
 
 from conin.algorithms.inference.query_checks import reject_partial_query
 from conin.algorithms.inference.results import (
-    TerminationCondition,
     MapQueryResults,
-    MAPSolution,
+    RawMapResults,
+    RawSolution,
+    finish,
 )
 from conin.util import try_import
 
@@ -27,7 +28,9 @@ with try_import() as pytoulbar2_available:
     import pytoulbar2  # noqa: F401
 
 
-def _solve_toulbar2(repn: Toulbar2FactorRepresentation, q: munch.Munch) -> munch.Munch:
+def _solve_toulbar2(
+    repn: Toulbar2FactorRepresentation, q: munch.Munch
+) -> RawMapResults:
     """Solve a MAP query on a ``"toulbar2"`` representation of an MN, BN or DBN.
 
     ``q`` is the query of :func:`~conin.algorithms.inference.map_query` (``variables``,
@@ -66,11 +69,12 @@ def _solve_toulbar2(repn: Toulbar2FactorRepresentation, q: munch.Munch) -> munch
     except Contradiction:
         # toulbar2 found while the model was built (a constraint that the
         # evidence or the other constraints contradict) that it has no solution.
-        return MapQueryResults(
-            termination_condition=TerminationCondition.infeasible,
-            solve_time=solver_timer.toc(None),
+        return RawMapResults.none(
+            solver_timer.toc(None),
+            termination_message="toulbar2 found a contradiction while building the "
+            "model: the evidence or the constraints exclude every assignment.",
         )
-    return solve_toulbar2_map_query_model(model, timing=q.timing, **options)
+    return _solve_cfn(model, timing=q.timing, **options)
 
 
 def solve_toulbar2_map_query_model(
@@ -78,7 +82,7 @@ def solve_toulbar2_map_query_model(
     *,
     solution_with_evidence: bool = False,
     timing: bool = False,
-) -> munch.Munch:
+) -> MapQueryResults:
     """Solve a toulbar2 MAP query model.
 
     Parameters
@@ -94,15 +98,25 @@ def solve_toulbar2_map_query_model(
 
     Returns
     -------
-    munch.Munch
+    MapQueryResults
         ``solution`` (``states``, ``{node: state}``; ``solver_objective``,
         the CFN's primal bound, an integer cost; ``log_potential`` is
-        ``None``), ``solutions`` (``[solution]``), ``termination_condition``
-        (``"ok"``) and ``solve_time``; see :mod:`conin.algorithms.inference.results`.
+        ``None``), ``solutions`` (``(solution,)``), ``status``,
+        ``termination_condition`` (``"optimal"``), ``termination_message`` and
+        ``solve_time``; see :mod:`conin.algorithms.inference.results`.
         If the CFN has no solution (the constraints or the evidence exclude
         every assignment), ``solution`` is ``None``, ``solutions`` is empty
-        and ``termination_condition`` is ``"infeasible"``, as for A*.
+        and ``termination_condition`` is ``"infeasible_or_zero_probability"``.
     """
+    return finish(
+        _solve_cfn(model, solution_with_evidence=solution_with_evidence, timing=timing)
+    )
+
+
+def _solve_cfn(
+    model: Any, *, solution_with_evidence: bool = False, timing: bool = False
+) -> RawMapResults:
+    """:func:`solve_toulbar2_map_query_model`, unfinished."""
     if timing:  # pragma:nocover
         timer = TicTocTimer()
         timer.tic("CFN_map_query - START")
@@ -116,22 +130,16 @@ def solve_toulbar2_map_query_model(
         # limit, so this is never a search that stopped early.
         if timing:  # pragma:nocover
             timer.toc("Completed optimization")
-        return MapQueryResults(
-            termination_condition=TerminationCondition.infeasible, solve_time=solve_time
-        )
+        return RawMapResults.none(solve_time)
     solution, primal_bound, num_solutions = res
     var = {
         name: model.states[i][solution[i]]
         for name, i in model.V.items()
         if solution_with_evidence or name not in model.V_evidence
     }
-    soln = MAPSolution(states=var, solver_objective=primal_bound)
+    soln = RawSolution(states=var, solver_objective=primal_bound)
 
     if timing:  # pragma:nocover
         timer.toc("Completed optimization")
 
-    return MapQueryResults(
-        solutions=[soln],
-        solve_time=solve_time,
-        termination_condition=TerminationCondition.ok,
-    )
+    return RawMapResults(solutions=[soln], solve_time=solve_time)

@@ -1,6 +1,7 @@
 """Tests of the map_query dispatch: normalisation, method -> representation kind,
 one solver per representation class, and the errors."""
 
+import functools
 import importlib
 
 import munch
@@ -46,15 +47,16 @@ from conin.representations.toulbar2 import (
     Toulbar2MNRepresentation,
 )
 from conin.util import try_import
+from conin.algorithms.inference.pyomo import NetworkFlowSolution
+from conin.algorithms.inference.results import MapSolution
+from conin.tests.optional import needs_mip
+from conin.examples.tests.builders import in_family, in_family_of
 
 with try_import() as pytoulbar2_available:
     import pytoulbar2  # noqa: F401
 
 mq = importlib.import_module("conin.algorithms.inference.query")
 
-skipif_no_mip_solver = pytest.mark.skipif(
-    default_mip_solver is None, reason="No MIP solver installed"
-)
 skipif_toulbar2_not_available = pytest.mark.skipif(
     not pytoulbar2_available, reason="pytoulbar2 not installed"
 )
@@ -64,10 +66,10 @@ OBSERVED = ["o0", "o0", "o1", "o0", "o0"]
 
 def _cmodel(kind):
     return {
-        "mn": lambda: ConstrainedGraphicalModel(mex.ABC().pgm),
-        "bn": lambda: ConstrainedGraphicalModel(bex.cancer1_BN().pgm),
-        "dbn": lambda: ConstrainedGraphicalModel(dex.simple1_DDBN().pgm),
-        "hmm": lambda: ConstrainedGraphicalModel(hex_.create_hmm1()),
+        "mn": lambda: ConstrainedGraphicalModel(mex.abc_mn()),
+        "bn": lambda: ConstrainedGraphicalModel(bex.cancer_bn()),
+        "dbn": lambda: ConstrainedGraphicalModel(dex.simple1_dbn()),
+        "hmm": lambda: ConstrainedGraphicalModel(hex_.sticky_hmm()),
     }[kind]()
 
 
@@ -79,10 +81,10 @@ def _cmodel(kind):
 @pytest.mark.parametrize(
     "model",
     [
-        lambda: mex.ABC().pgm,
-        lambda: bex.cancer1_BN().pgm,
-        lambda: dex.simple1_DDBN().pgm,
-        hex_.create_hmm1,
+        lambda: mex.abc_mn(),
+        lambda: bex.cancer_bn(),
+        lambda: dex.simple1_dbn(),
+        hex_.sticky_hmm,
     ],
     ids=["mn", "bn", "dbn", "hmm"],
 )
@@ -95,7 +97,7 @@ def test_bare_models_are_wrapped_with_no_constraints(model):
 
 
 def test_constrained_models_are_used_as_they_are():
-    cmodel = hex_.create_chmm1_oracle()
+    cmodel = in_family(hex_.sticky_h0_count_hmm(), "oracle")
     assert ConstrainedGraphicalModel.ensure(cmodel) is cmodel
 
 
@@ -108,7 +110,7 @@ def test_unsupported_model_type_raises_type_error(model, method):
 
 def test_unknown_method_raises_value_error():
     with pytest.raises(InvalidInputError, match="Unsupported inference type: bogus"):
-        map_query(hex_.create_hmm1(), method="bogus", evidence=OBSERVED)
+        map_query(hex_.sticky_hmm(), method="bogus", evidence=OBSERVED)
 
 
 # ---------------------------------------------------------------------
@@ -140,9 +142,12 @@ def test_method_to_representation_kind(method, options, kind):
 @pytest.mark.parametrize(
     "cmodel,kind",
     [
-        (hex_.create_chmm1_oracle, "oracle"),
-        (lambda: ConstrainedGraphicalModel(hex_.create_hmm1()), "oracle"),
-        (hex_.create_chmm1_recursive, "recursive"),
+        (functools.partial(in_family_of, hex_.sticky_h0_count_hmm, "oracle"), "oracle"),
+        (lambda: ConstrainedGraphicalModel(hex_.sticky_hmm()), "oracle"),
+        (
+            functools.partial(in_family_of, hex_.sticky_h0_count_hmm, "recursive"),
+            "recursive",
+        ),
     ],
     ids=["oracle", "none", "recursive"],
 )
@@ -155,7 +160,7 @@ def test_unknown_ip_formulation_raises_value_error():
         InvalidInputError, match="Unexpected ip_formulation value: 'bogus'"
     ):
         map_query(
-            hex_.create_hmm1(),
+            hex_.sticky_hmm(),
             method="integer_program",
             evidence=OBSERVED,
             ip_formulation="bogus",
@@ -299,7 +304,7 @@ def _query(**kwds):
     return q
 
 
-@skipif_no_mip_solver
+@needs_mip
 @pytest.mark.parametrize(
     "model,kwds,expected",
     [
@@ -328,7 +333,7 @@ def test_toulbar2_hmm_overload_solves():
 
 
 def test_matvec_overload_is_viterbi():
-    hmm = hex_.create_hmm1()
+    hmm = hex_.sticky_hmm()
     results = mq._solve_map_query(
         ConstrainedGraphicalModel(hmm).representation("matvec"),
         _query(evidence=OBSERVED),
@@ -337,7 +342,7 @@ def test_matvec_overload_is_viterbi():
 
 
 def test_oracle_overload_is_a_star():
-    cmodel = hex_.create_chmm1_oracle()
+    cmodel = in_family(hex_.sticky_h0_count_hmm(), "oracle")
     observed = ["o0"] * 12
     results = mq._solve_map_query(
         cmodel.representation("oracle"),
@@ -348,7 +353,7 @@ def test_oracle_overload_is_a_star():
 
 
 def test_recursive_overload_is_recursive_a_star():
-    cmodel = hex_.create_chmm1_recursive()
+    cmodel = in_family(hex_.sticky_h0_count_hmm(), "recursive")
     observed = ["o0"] * 12
     results = mq._solve_map_query(
         cmodel.representation("recursive"), _query(evidence=observed)
@@ -368,9 +373,9 @@ def test_recursive_overload_is_recursive_a_star():
 @pytest.mark.parametrize(
     "model",
     [
-        lambda: mex.ABC().pgm,
-        lambda: bex.cancer1_BN().pgm,
-        lambda: dex.simple1_DDBN().pgm,
+        lambda: mex.abc_mn(),
+        lambda: bex.cancer_bn(),
+        lambda: dex.simple1_dbn(),
     ],
     ids=["mn", "bn", "dbn"],
 )
@@ -382,12 +387,27 @@ def test_hmm_only_methods_on_other_models_raise_invalid_input(method, model):
 @pytest.mark.parametrize(
     "method,cmodel",
     [
-        ("viterbi", hex_.create_chmm1_oracle),
-        ("a_star", hex_.create_chmm1_pyomo),
-        ("toulbar2", hex_.create_chmm1_oracle),
-        ("integer_program", hex_.create_chmm1_oracle),
-        ("variable_elimination", hex_.create_chmm1_pyomo),
-        ("mvr_viterbi", hex_.create_chmm1_oracle),
+        (
+            "viterbi",
+            functools.partial(in_family_of, hex_.sticky_h0_count_hmm, "oracle"),
+        ),
+        ("a_star", functools.partial(hex_.sticky_h0_count_hmm, family="pyomo")),
+        (
+            "toulbar2",
+            functools.partial(in_family_of, hex_.sticky_h0_count_hmm, "oracle"),
+        ),
+        (
+            "integer_program",
+            functools.partial(in_family_of, hex_.sticky_h0_count_hmm, "oracle"),
+        ),
+        (
+            "variable_elimination",
+            functools.partial(hex_.sticky_h0_count_hmm, family="pyomo"),
+        ),
+        (
+            "mvr_viterbi",
+            functools.partial(in_family_of, hex_.sticky_h0_count_hmm, "oracle"),
+        ),
     ],
 )
 def test_unsupported_constraint_family_raises_invalid_input(method, cmodel):
@@ -398,17 +418,17 @@ def test_unsupported_constraint_family_raises_invalid_input(method, cmodel):
 def test_network_flow_on_a_markov_network_raises_invalid_input():
     with pytest.raises(InvalidInputError, match="'pyomo_network_flow'"):
         map_query(
-            mex.ABC().pgm,
+            mex.abc_mn(),
             method="integer_program",
             ip_formulation="network_flow",
         )
 
 
-@skipif_no_mip_solver
+@needs_mip
 def test_ip_formulation_markov_network_is_accepted_for_every_model():
     # ip_formulation used to reach the solver (TypeError) on MN/BN/DBN.
     results = map_query(
-        mex.ABC().pgm,
+        mex.abc_mn(),
         method="integer_program",
         ip_formulation="markov_network",
         solver=default_mip_solver,
@@ -427,7 +447,7 @@ def test_hmm_evidence_must_be_a_list_tuple_or_dict(method, evidence):
     # Viterbi and A* used to return None, the solvers raised AssertionError
     # or TypeError.
     with pytest.raises(InvalidInputError, match="a list, a tuple or a dict"):
-        map_query(hex_.create_hmm1(), method=method, evidence=evidence)
+        map_query(hex_.sticky_hmm(), method=method, evidence=evidence)
 
 
 @pytest.mark.parametrize(
@@ -444,7 +464,7 @@ def test_hmm_evidence_dict_must_be_keyed_by_every_time(method, evidence, match):
     # A sparse dict raised KeyError, an empty one IndexError or AssertionError.
     # (mvr_viterbi reads a sparse {time: label} dict itself.)
     with pytest.raises(InvalidInputError, match=match):
-        map_query(hex_.create_hmm1(), method=method, evidence=evidence)
+        map_query(hex_.sticky_hmm(), method=method, evidence=evidence)
 
 
 def _hmm_method_params():
@@ -454,7 +474,7 @@ def _hmm_method_params():
         pytest.param(
             "integer_program",
             dict(solver=default_mip_solver),
-            marks=skipif_no_mip_solver,
+            marks=needs_mip,
         ),
         pytest.param("toulbar2", {}, marks=skipif_toulbar2_not_available),
         pytest.param("variable_elimination", {}),
@@ -463,7 +483,7 @@ def _hmm_method_params():
 
 @pytest.mark.parametrize("method,solver", _hmm_method_params())
 def test_hmm_tuple_evidence_is_read_like_a_list(method, solver):
-    hmm = hex_.create_hmm1()
+    hmm = hex_.sticky_hmm()
     as_list = map_query(hmm, method=method, evidence=OBSERVED, **solver)
     as_tuple = map_query(hmm, method=method, evidence=tuple(OBSERVED), **solver)
     assert as_tuple.solution.states == as_list.solution.states
@@ -477,7 +497,7 @@ def test_hmm_tuple_evidence_is_read_like_a_list(method, solver):
 @pytest.mark.parametrize("dict_evidence", [False, True])
 def test_hmm_stop_limits_the_query(method, solver, dict_evidence):
     # variable_elimination ignored stop and always used every observation.
-    hmm = hex_.create_hmm1()
+    hmm = hex_.sticky_hmm()
     observed = ["o0", "o0", "o1", "o1", "o1", "o0"]
     evidence = dict(enumerate(observed)) if dict_evidence else observed
     short = map_query(hmm, method=method, evidence=observed[:3], **solver)
@@ -497,7 +517,7 @@ def test_hmm_stop_past_the_last_observation(method, solver):
     # (variable_elimination).
     with pytest.raises(InvalidInputError, match="past the last observation"):
         map_query(
-            hex_.create_hmm1(),
+            hex_.sticky_hmm(),
             method=method,
             evidence=OBSERVED,
             stop=len(OBSERVED),
@@ -513,7 +533,7 @@ def test_hmm_stop_past_the_last_observation(method, solver):
 @pytest.mark.parametrize("evidence", [OBSERVED, dict(enumerate(OBSERVED))])
 def test_viterbi_on_an_unconstrained_constrained_hmm(evidence):
     # It raised TypeError (there was no overload for constrained HMMs).
-    hmm = hex_.create_hmm1()
+    hmm = hex_.sticky_hmm()
     cmodel = ConstrainedGraphicalModel(hmm)
     results = map_query(cmodel, method="viterbi", evidence=evidence)
     reference = map_query(hmm, method="viterbi", evidence=evidence)
@@ -523,7 +543,7 @@ def test_viterbi_on_an_unconstrained_constrained_hmm(evidence):
 @pytest.mark.parametrize("dict_evidence", [False, True])
 def test_a_star_with_recursive_constraints_runs_recursive_a_star(dict_evidence):
     # It raised InvalidInputError (no "oracle" representation).
-    cmodel = hex_.create_chmm1_recursive()
+    cmodel = in_family(hex_.sticky_h0_count_hmm(), "recursive")
     observed = ["o0"] * 15
     evidence = dict(enumerate(observed)) if dict_evidence else observed
     results = map_query(cmodel, method="a_star", evidence=evidence, num_solutions=2)
@@ -540,22 +560,26 @@ def test_a_star_with_recursive_constraints_runs_recursive_a_star(dict_evidence):
         else ["h1"] * 3 + ["h0"] * 12
     )
     # The same answer as A* with the equivalent oracle constraints
-    oracle = map_query(hex_.create_chmm1_oracle(), method="a_star", evidence=evidence)
+    oracle = map_query(
+        in_family(hex_.sticky_h0_count_hmm(), "oracle"),
+        method="a_star",
+        evidence=evidence,
+    )
     assert oracle.solution.states == results.solution.states
 
 
 def test_a_star_with_recursive_constraints_and_no_solution():
-    cmodel = hex_.create_chmm1_recursive()
+    cmodel = in_family(hex_.sticky_h0_count_hmm(), "recursive")
     results = map_query(cmodel, method="a_star", evidence=["o0"] * 5)
     assert results.solution is None
-    assert results.solutions == []
-    assert results.termination_condition == "infeasible"
+    assert results.solutions == ()
+    assert results.termination_condition == "infeasible_or_zero_probability"
 
 
-@skipif_no_mip_solver
+@needs_mip
 @pytest.mark.parametrize(
     "model",
-    [hex_.create_hmm1, lambda: ConstrainedGraphicalModel(hex_.create_hmm1())],
+    [hex_.sticky_hmm, lambda: ConstrainedGraphicalModel(hex_.sticky_hmm())],
     ids=["bare", "constrained-empty"],
 )
 def test_network_flow_without_constraints_uses_the_lp_path(model):
@@ -569,20 +593,22 @@ def test_network_flow_without_constraints_uses_the_lp_path(model):
         solver=default_mip_solver,
     )
     assert results.solution.states == ["h0"] * 5
-    assert "variables" not in results.solution
+    assert type(results.solution) is MapSolution  # the LP path: no variables
 
 
-@skipif_no_mip_solver
+@needs_mip
 def test_network_flow_with_constraints_uses_the_ip_path():
     results = map_query(
-        hex_.create_chmm1_pyomo(),
+        hex_.sticky_h0_count_hmm(family="pyomo"),
         method="integer_program",
         evidence=["o0"] * 15,
         ip_formulation="network_flow",
         solver=default_mip_solver,
     )
     assert results.solution.states.count("h0") in (10, 11, 12)
-    assert "variables" in results.solution
+    assert (
+        isinstance(results.solution, NetworkFlowSolution) and results.solution.variables
+    )
 
 
 @pytest.mark.parametrize(
@@ -591,7 +617,7 @@ def test_network_flow_with_constraints_uses_the_ip_path():
         pytest.param(
             "integer_program",
             dict(solver=default_mip_solver),
-            marks=skipif_no_mip_solver,
+            marks=needs_mip,
         ),
         pytest.param("toulbar2", {}, marks=skipif_toulbar2_not_available),
         pytest.param("variable_elimination", {}),
@@ -599,7 +625,7 @@ def test_network_flow_with_constraints_uses_the_ip_path():
 )
 def test_dbn_stop_defaults_to_one(method, solver):
     # integer_program and toulbar2 raised TypeError for stop=None.
-    dbn = dex.simple1_DDBN().pgm
+    dbn = dex.simple1_dbn()
     results = map_query(dbn, method=method, **solver)
     explicit = map_query(dbn, method=method, stop=1, **solver)
     assert results.solution.states == explicit.solution.states
@@ -613,7 +639,7 @@ def test_dbn_stop_defaults_to_one(method, solver):
         pytest.param(
             "integer_program",
             dict(solver=default_mip_solver, ip_formulation="network_flow"),
-            marks=skipif_no_mip_solver,
+            marks=needs_mip,
             id="network_flow",
         )
     ],
@@ -625,7 +651,7 @@ def test_hmm_with_one_observation(method, solver, observation, dict_evidence):
     # AssertionError from create_bn_from_dbn (stop == start == 0), and the
     # network-flow IP was infeasible (its flow at t = 0 went to the time-1
     # edges instead of the sink).
-    hmm = hex_.create_hmm1()
+    hmm = hex_.sticky_hmm()
     evidence = {0: observation} if dict_evidence else [observation]
     results = map_query(hmm, method=method, evidence=evidence, **solver)
     expected = viterbi(observed=[observation], hmm=hmm).solution.states
@@ -639,7 +665,7 @@ def test_hmm_with_one_observation(method, solver, observation, dict_evidence):
     [p for p in _hmm_method_params() if p.values[0] not in ("viterbi", "a_star")],
 )
 def test_dbn_with_one_time_step(method, solver):
-    dbn = dex.simple1_DDBN().pgm
+    dbn = dex.simple1_dbn()
     results = map_query(dbn, method=method, stop=0, **solver)
     assert sorted(results.solution.states) == [("A", 0), ("B", 0)]
     # P(A0 = 0) = 0.9, P(B0 = 1 | A0 = 0) = 0.8

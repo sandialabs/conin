@@ -13,9 +13,9 @@ into a factor.
 .. testcode::
 
    from conin.graphical_models import create_mn_from_bn
-   from conin.examples.bayesian_network import simple1_BN
+   from conin.examples.bayesian_network import simple1_bn
 
-   bn = simple1_BN().pgm
+   bn = simple1_bn()
    mn = create_mn_from_bn(bn)
 
    assert mn.nodes == ["A", "B"]
@@ -30,9 +30,9 @@ specified inclusive time horizon. The HMM conversion creates dynamic variables
 
    from conin.graphical_models import create_bn_from_dbn
    from conin.graphical_models import create_dbn_from_hmm
-   from conin.examples.hidden_markov_model import create_hmm1
+   from conin.examples.hidden_markov_model import sticky_hmm
 
-   hmm = create_hmm1()
+   hmm = sticky_hmm()
    dbn = create_dbn_from_hmm(hmm)
    bn = create_bn_from_dbn(dbn=dbn, start=0, stop=2)
 
@@ -63,10 +63,10 @@ and a missing optional dependency raises ``ImportError``.
 
 .. testcode::
 
-   from conin.examples.bayesian_network import simple1_BN
+   from conin.examples.bayesian_network import simple1_bn
    from conin import load_model, save_model
 
-   pgm = simple1_BN().pgm
+   pgm = simple1_bn()
    save_model(pgm, "simple.uai")
    loaded = load_model("simple.uai")
 
@@ -88,10 +88,10 @@ Unlike UAI files, BIF files keep the node and state names, as strings.
 
 .. testcode::
 
-   from conin.examples.bayesian_network import simple1_BN
+   from conin.examples.bayesian_network import simple1_bn
    from conin import load_model, save_model
 
-   pgm = simple1_BN().pgm
+   pgm = simple1_bn()
    save_model(pgm, "simple.bif")
    loaded = load_model("simple.bif")
 
@@ -199,30 +199,30 @@ evidence (with the constraints) has probability zero.
 .. testcode::
 
    from conin.examples.bayesian_network import (
-       cancer1_BN,
-       cancer1_BN_constrained_oracle,
+       cancer_bn,
+       cancer_dyspnoea_xray_differ_bn,
    )
    from conin import log_probability_query
 
-   pgm = cancer1_BN().pgm
-   cpgm = cancer1_BN_constrained_oracle().pgm
+   pgm = cancer_bn()
+   cpgm = cancer_dyspnoea_xray_differ_bn()
    log_probability_query(pgm, {"Cancer": 1}, evidence={"Xray": 1})
    log_probability_query(cpgm, {"Cancer": 1})  # log P(Cancer=1 | constraints)
 
 .. doctest:: model_utilities
 
    >>> from conin.examples.bayesian_network import (
-   ...     cancer1_BN_constrained_oracle,
-   ...     simple1_BN,
+   ...     cancer_dyspnoea_xray_differ_bn,
+   ...     simple1_bn,
    ... )
    >>> from conin.graphical_models import is_polytree
    >>> from conin import is_feasible, log_potential, log_probability
-   >>> pgm = simple1_BN().pgm
+   >>> pgm = simple1_bn()
    >>> is_polytree(pgm)
    True
    >>> round(log_probability(pgm, {"A": 0, "B": 1}), 6)
    -0.328504
-   >>> cpgm = cancer1_BN_constrained_oracle().pgm
+   >>> cpgm = cancer_dyspnoea_xray_differ_bn()
    >>> x = {"Cancer": 1, "Dyspnoea": 0, "Pollution": 0, "Smoker": 1, "Xray": 1}
    >>> is_feasible(cpgm, x), round(log_potential(cpgm, x), 6)
    (True, -1.890152)

@@ -1,0 +1,201 @@
+"""MAP queries with the integer program on the pyomo representations (moved from the representation tests)."""
+
+import munch
+import pyomo.environ as pyo
+import pytest
+
+import conin.examples.hidden_markov_model as hex_
+import conin.examples.markov_network as mex
+from conin.config import default_mip_solver
+from conin.constrained_models import ConstrainedGraphicalModel
+from conin.constraints import pyomo_constraint_fn
+from conin.exceptions import InvalidInputError
+from conin.graphical_models import (
+    HiddenMarkovModel,
+)
+from conin.algorithms.inference import map_query
+from conin.algorithms.inference.pyomo import solve_pyomo_map_query_model
+import conin.examples.hidden_markov_model as tc
+from conin.algorithms.inference.pyomo import ip_inference
+from conin.tests.optional import needs_mip
+from conin.examples.tests.builders import in_family
+
+
+@pytest.mark.parametrize("evidence", [None, "o0o1", {0: "o0", 2: "o1"}])
+def test_network_flow_rejects_unsupported_evidence(evidence):
+    with pytest.raises(InvalidInputError, match="evidence .* on an HMM"):
+        map_query(
+            hex_.sticky_hmm(),
+            method="integer_program",
+            evidence=evidence,
+            ip_formulation="network_flow",
+        )
+
+
+def test_network_flow_rejects_unsupported_model():
+    with pytest.raises(InvalidInputError, match="network_flow"):
+        map_query(
+            mex.abc_mn(),
+            method="integer_program",
+            evidence=["o0", "o1"],
+            ip_formulation="network_flow",
+        )
+
+
+@needs_mip
+def test_network_flow_smoek_constraints():
+    pytest.importorskip("smoek")
+    results = map_query(
+        in_family(hex_.sticky_h0_count_hmm(), "smoek"),
+        method="integer_program",
+        evidence=["o0"] * 15,
+        ip_formulation="network_flow",
+        solver=default_mip_solver,
+    )
+    assert results.solution.states == ["h1"] * 3 + ["h0"] * 12
+
+
+def test_hmm_unknown_ip_formulation_raises():
+    with pytest.raises(
+        InvalidInputError, match="Unexpected ip_formulation value: 'bogus'"
+    ):
+        map_query(
+            hex_.sticky_hmm(),
+            method="integer_program",
+            evidence=["o0", "o1"],
+            ip_formulation="bogus",
+        )
+
+
+@needs_mip
+@pytest.mark.parametrize("ip_formulation", [None, "markov_network", "network_flow"])
+@pytest.mark.parametrize("evidence", [["o0", "o1", "o1"], {0: "o0", 1: "o1", 2: "o1"}])
+def test_hmm_ip_formulations_agree(ip_formulation, evidence):
+    results = map_query(
+        hex_.sticky_hmm(),
+        method="integer_program",
+        evidence=evidence,
+        ip_formulation=ip_formulation,
+        solver=default_mip_solver,
+    )
+    expected = ["h1", "h1", "h1"]
+    if isinstance(evidence, dict):
+        expected = dict(enumerate(expected))
+    assert results.solution.states == expected
+
+
+@needs_mip
+def test_network_flow_warns_about_cut_generation(caplog):
+    with caplog.at_level("WARNING", logger="conin"):
+        map_query(
+            hex_.sticky_hmm(),
+            method="integer_program",
+            evidence=["o0", "o1"],
+            ip_formulation="network_flow",
+            use_cut_generation=True,
+            solver=default_mip_solver,
+        )
+    assert "Cut generation is not supported" in caplog.text
+
+
+def _count_constraint(name, state):
+    def count(model, data):
+        expr = sum(model.V("H", t, state) for t in data.T) >= 1
+        setattr(model, name, pyo.Constraint(expr=expr))
+
+    return pyomo_constraint_fn(name=f"at_least_one_{state}")(count)
+
+
+@needs_mip
+def test_pyomo_constraints_with_distinct_names_all_apply():
+    cmodel = ConstrainedGraphicalModel(
+        hex_.sticky_hmm(),
+        constraints=[_count_constraint("cnt0", "h0"), _count_constraint("cnt1", "h1")],
+    )
+    results = map_query(
+        cmodel, method="integer_program", evidence=["o0"] * 3, solver=default_mip_solver
+    )
+    assert {"h0", "h1"} <= set(results.solution.states)
+
+
+@needs_mip
+def test_ip_inference_uses_the_pyomo_network_flow_representation():
+    results = ip_inference(
+        hmm=tc.sticky_h0_count_hmm(family="pyomo"),
+        observed=["o0"] * 15,
+        solver=default_mip_solver,
+    )
+    assert results.solution.states == ["h1"] * 3 + ["h0"] * 12
+
+
+def _num_zeros_hmm():
+    p_stay, p_err = 0.6, 0.3
+    return HiddenMarkovModel(
+        start_probs={0: 0.5, 1: 0.5},
+        transition_probs={
+            (0, 0): p_stay,
+            (0, 1): 1 - p_stay,
+            (1, 0): 1 - p_stay,
+            (1, 1): p_stay,
+        },
+        emission_probs={
+            (0, 0): 1 - p_err,
+            (0, 1): p_err,
+            (1, 0): p_err,
+            (1, 1): 1 - p_err,
+        },
+    )
+
+
+@needs_mip
+def test_network_flow_constraint_reads_the_application_data():
+    # A Pyomo constraint that reads data.num_zeros gets the data passed to
+    # ConstrainedGraphicalModel(..., data=...).
+    import pyomo.environ as pyo
+
+    from conin.algorithms.inference.pyomo import ip_inference
+
+    @pyomo_constraint_fn()
+    def num_zeros(M, data):
+        T = list(list(M.hmm.x.index_set().subsets())[0])
+        M.num_zeros = pyo.Constraint(
+            expr=sum(M.hmm.x[t, 0] for t in T) == data.num_zeros
+        )
+
+    chmm = ConstrainedGraphicalModel(
+        _num_zeros_hmm(), num_zeros, data=munch.Munch(num_zeros=3)
+    )
+    results = ip_inference(hmm=chmm, observed=[0] * 8, solver=default_mip_solver)
+    assert results.solution.states.count(0) == 3
+
+
+def _two_factors_over_a():
+    from conin.graphical_models import DiscreteFactor, DiscreteMarkovNetwork
+
+    return DiscreteMarkovNetwork(
+        states={"A": [0, 1], "B": [0, 1]},
+        factors=[
+            DiscreteFactor(nodes=["A"], values=[0.9, 0.1]),
+            DiscreteFactor(nodes=["A"], values=[0.4, 0.6]),
+            DiscreteFactor(nodes=["A", "B"], values=[1, 2, 2, 1]),
+        ],
+    )
+
+
+@needs_mip
+def test_factors_over_the_same_nodes_map_query():
+    # The integer program returned {"A": 1, "B": 0} (log-potential -2.12).
+    results = map_query(_two_factors_over_a(), method="integer_program")
+    assert results.solution.states == {"A": 0, "B": 1}
+
+
+@needs_mip
+def test_two_nodes_mn():
+    # Obbens, p.18: two_nodes_mn documents no solution states
+    model = (
+        ConstrainedGraphicalModel(mex.two_nodes_mn())
+        .representation("pyomo")
+        .create_model()
+    )
+    results = solve_pyomo_map_query_model(model, solver=default_mip_solver)
+    assert results.solution.states == {"A": 0, "B": 1}

@@ -11,7 +11,7 @@ check, model files and the exceptions.  The rest is in the subpackages
 __version__ = "2.0.0"
 
 from . import __about__
-from .exceptions import InsufficientSolutionsError, InvalidInputError, ModelFileError
+from .exceptions import InvalidInputError, ModelFileError
 from .graphical_models import (
     DiscreteBayesianNetwork,
     DiscreteCPD,
@@ -63,6 +63,5 @@ __all__ = [
     "save_model",
     # Exceptions
     "InvalidInputError",
-    "InsufficientSolutionsError",
     "ModelFileError",
 ]

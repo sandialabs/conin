@@ -42,6 +42,7 @@ from conin.constraints.smoek import (
     create_oracle_constraints_from_smoek,
 )
 from conin.constraints.smoek.add_constraints_oracle import StateSpace
+from conin.constraints.library import LibraryConstraint
 from conin.constraints.mvr import BaseMVR, InhomMVR
 from conin.constraints.oracle import oracle_accepts
 from conin.exceptions import InvalidInputError
@@ -312,10 +313,16 @@ def _check_constraints(
         The hidden-state sequence (HMMs; used by ``"mvr"`` and
         ``"recursive"`` constraints).
     """
-    constraints = [c for c in cmodel.constraints if type(c).family != "smoek"]
+    # Library constraints are checked in their factor_oracle form, which
+    # every one of them takes.
+    given = [
+        c.to("factor_oracle") if isinstance(c, LibraryConstraint) else c
+        for c in cmodel.constraints
+    ]
+    constraints = [c for c in given if type(c).family != "smoek"]
     smoek_constraints = cast(
         list[SmoekConstraint],
-        [c for c in cmodel.constraints if type(c).family == "smoek"],
+        [c for c in given if type(c).family == "smoek"],
     )
     if smoek_constraints:
         # The smoek constraints are compiled together, into one factor

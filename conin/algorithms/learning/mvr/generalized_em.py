@@ -1,7 +1,7 @@
 """Generalized EM for the conditional likelihood P(observations | constraints)."""
 
 import math
-import warnings
+import time
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
@@ -11,6 +11,7 @@ import torch
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.exceptions import InvalidInputError
 from conin.graphical_models import HiddenMarkovModel
+from conin.algorithms.learning.results import LearningResults, em_termination
 
 from conin.algorithms.util.mvr_kernels import (
     ACCUM_DTYPE,
@@ -120,18 +121,23 @@ def mvr_generalized_em(
     inner_tol: float = 1e-6,
     step_size: float = 1.0,
     max_backtracks: int = 30,
-) -> tuple[HiddenMarkovModel, list[float]]:
+) -> LearningResults:
     """Fit ``sum_i log P(y_i | constraints)`` by generalized EM, starting from ``model``.
 
     ``model`` is a constrained HMM with ``"mvr"`` constraints
     (or a bare ``HiddenMarkovModel``); it is not modified.
 
-    Arguments shared with ``mvr_baum_welch`` mean the same, as does ``history``.
+    Arguments shared with ``mvr_baum_welch`` mean the same, as do the
+    results (a :class:`~conin.algorithms.learning.results.LearningResults`).
     Emissions take the closed-form update; initial vector, transition matrix take gradient steps.
-    Start and transition take up to ``inner_max_iter``; a failed line search warns (``RuntimeWarning``)
-    and returns the last accepted parameters, which ``history[-1]`` then scores.
+    Start and transition take up to ``inner_max_iter``; a failed line search
+    stops the learner with termination condition ``"stalled"`` (status
+    ``"warning"``) and returns the last accepted parameters, which
+    ``history[-1]`` then scores.  ``max_iter=0`` returns the model unchanged
+    (``"fixed_iterations"``, empty ``history``).
     Invalid budgets or tolerances raise ``InvalidInputError``.
     """
+    start_time = time.perf_counter()
     update = tuple(update)
     unknown = set(update) - {"start", "transition", "emission"}
     if unknown:
@@ -195,12 +201,14 @@ def mvr_generalized_em(
                 )
             )
         except InvalidInputError as exc:
-            raise InvalidInputError(f"Sequence {index}: {exc}") from exc
+            # Keep the type: InfeasibleQueryError says no path is feasible.
+            raise type(exc)(f"Sequence {index}: {exc}") from exc
     multiplicities = Counter(ctx["T"] for ctx in contexts)
 
     n = len(observations)
     history: list[float] = []
     converged = failed = False
+    iterations = 0
     for iteration in range(max_iter + 1):
         if iteration == max_iter and not failed:
             break
@@ -210,7 +218,7 @@ def mvr_generalized_em(
             try:
                 counts = _e_step_counts(_parameter_context(ctx, log_params))
             except InvalidInputError as exc:
-                raise InvalidInputError(f"Sequence {index}: {exc}") from exc
+                raise type(exc)(f"Sequence {index}: {exc}") from exc
             for dest, source in zip(data_counts, counts[:3]):
                 dest += source
             joint += counts[3]
@@ -237,6 +245,7 @@ def mvr_generalized_em(
             )
             log_params[2] = torch.as_tensor(emission, dtype=dtype, device=device).log()
         data_counts = [c / n for c in data_counts]
+        iterations += 1
 
         for _ in range(inner_max_iter):
             prior_counts, normalizer = _constraint_statistics(
@@ -271,11 +280,6 @@ def mvr_generalized_em(
                     break
                 step *= 0.5
             else:
-                warnings.warn(
-                    "GEM backtracking failed; retaining last accepted parameters.",
-                    RuntimeWarning,
-                    stacklevel=2,
-                )
                 failed = True
                 break
             log_params = candidate
@@ -284,13 +288,14 @@ def mvr_generalized_em(
             ):
                 break
 
-    if tol > 0 and not converged and not failed and len(history) > 1:
-        warnings.warn(
-            f"GEM stopped at max_iter={max_iter} without reaching tol={tol}; "
-            "the returned model has had one more update than history records.",
-            UserWarning,
-            stacklevel=2,
-        )
+    tc, message = em_termination(
+        name="GEM",
+        converged=converged,
+        stalled=failed,
+        history=history,
+        max_iter=max_iter,
+        tol=tol,
+    )
     if max_iter:
         current = _parameters(hmm)
         hmm = _rebuild_hmm(
@@ -302,4 +307,11 @@ def mvr_generalized_em(
                 )
             ),
         )
-    return hmm, history
+    return LearningResults(
+        model=hmm,
+        history=history,
+        iterations=iterations,
+        termination_condition=tc,
+        termination_message=message,
+        solve_time=time.perf_counter() - start_time,
+    )

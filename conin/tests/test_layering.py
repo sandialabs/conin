@@ -1,7 +1,8 @@
 """The import rules of ``doc/sphinx/architecture.rst`` (section Layering).
 
-The imports are read from the source with ``ast`` (tests are not checked), so
-these tests see every import, including the ones behind ``try_import``.
+The imports are read from the source with ``ast``, so these tests see every
+import, including the ones behind ``try_import``.  Test modules follow the
+same layers (see test_tests_follow_the_layers).
 """
 
 import ast
@@ -24,6 +25,7 @@ LAYERS = [
     {"graphical_models", "constraints"},
     {"constrained_models", "representations", "io"},
     {"algorithms.util"},
+    {"algorithms.results"},
     {"algorithms.feasibility"},
     {"algorithms.scoring"},
     {"algorithms.inference"},
@@ -32,7 +34,7 @@ LAYERS = [
     {"algorithms.learning"},
     # The pgmpy converters: nothing in CONIN uses them (see
     # test_nothing_imports_the_pgmpy_converters).
-    {"examples", "algorithms", "algorithms.mvr", "util.pgmpy"},
+    {"examples", "algorithms", "util.pgmpy"},
     # The top-level package re-exports the public API (conin.__all__).
     {"conin"},
 ]
@@ -65,8 +67,32 @@ def _modules():
 MODULES = _modules()
 
 
+def _test_modules():
+    """Map each test module of conin (``<package>/tests/...``) to its source file."""
+    modules = {}
+    for path in PACKAGE_DIR.rglob("*.py"):
+        parts = path.relative_to(PACKAGE_DIR.parent).with_suffix("").parts
+        if "tests" in parts:
+            if parts[-1] == "__init__":
+                parts = parts[:-1]
+            modules[".".join(parts)] = path
+    return modules
+
+
+TEST_MODULES = _test_modules()
+
+# Besides their own layer and the ones below, tests may import these to
+# build their inputs: the models, the example models and model files.
+TEST_FIXTURE_UNITS = {"examples", "graphical_models", "constrained_models", "io"}
+TEST_ANYWHERE = ("conin.tests.optional",)
+
+
 def _is_package(name):
-    return MODULES[name].name == "__init__.py"
+    return _source(name).name == "__init__.py"
+
+
+def _source(name):
+    return MODULES[name] if name in MODULES else TEST_MODULES[name]
 
 
 def _imports(name):
@@ -74,7 +100,7 @@ def _imports(name):
 
     ``from X import y`` imports ``X.y`` if that is a module, else ``X``.
     """
-    tree = ast.parse(MODULES[name].read_text(), filename=str(MODULES[name]))
+    tree = ast.parse(_source(name).read_text(), filename=str(_source(name)))
     package = name if _is_package(name) else name.rpartition(".")[0]
     in_function = set()
     for node in ast.walk(tree):
@@ -93,6 +119,7 @@ def _imports(name):
                 (
                     f"{module}.{alias.name}"
                     if f"{module}.{alias.name}" in MODULES
+                    or f"{module}.{alias.name}" in TEST_MODULES
                     else module
                 )
                 for alias in node.names
@@ -135,6 +162,55 @@ def test_imports_follow_the_layers():
         for target, lineno, _ in _imports(name):
             imported = _unit(target)
             if imported == importer:
+                continue
+            a, b = _layer(importer), _layer(imported)
+            if b < a or (a == b and a in SHARED_LAYERS):
+                continue
+            violations.append(f"{name}:{lineno} ({importer}) imports {target}")
+    assert violations == []
+
+
+def _tested_unit(name):
+    """The unit a test module belongs to: that of the package its ``tests`` is in."""
+    parts = name.split(".")
+    return _unit(".".join(parts[: parts.index("tests")]))
+
+
+def _top_level_source(target, alias):
+    """``from conin import X`` imports X from the package that defines it."""
+    obj = getattr(conin, alias, None)
+    module = getattr(obj, "__module__", None)
+    return module if module and module.startswith("conin.") else target
+
+
+def _test_imports(name):
+    """Like _imports, with ``from conin import X`` resolved to X's package."""
+    tree = ast.parse(_source(name).read_text())
+    top_level_lines = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module == "conin":
+            top_level_lines.add(node.lineno)
+            for alias in node.names:
+                yield _top_level_source("conin", alias.name), node.lineno
+    for target, lineno, _ in _imports(name):
+        if not (target == "conin" and lineno in top_level_lines):
+            yield target, lineno
+
+
+def test_tests_follow_the_layers():
+    # A test may import what its package may import, the fixture units, and
+    # the tests (helpers) of those.  A test that needs a higher layer (for
+    # example, a representation test that calls map_query) belongs with the
+    # tests of that layer, so that each package's tests check that package.
+    violations = []
+    for name in sorted(TEST_MODULES):
+        importer = _tested_unit(name)
+        for target, lineno in _test_imports(name):
+            if target.startswith(TEST_ANYWHERE):
+                continue
+            parts = target.split(".")
+            imported = _tested_unit(target) if "tests" in parts else _unit(target)
+            if imported == importer or imported in TEST_FIXTURE_UNITS:
                 continue
             a, b = _layer(importer), _layer(imported)
             if b < a or (a == b and a in SHARED_LAYERS):

@@ -13,7 +13,7 @@ requires a non-empty list of CPDs and at least one of ``states`` or
 Dynamic Bayesian networks
 -------------------------
 
-The simplest example is ``simple0_DDBN``, which contains one dynamic node
+The simplest example is ``simple0_dbn``, which contains one dynamic node
 with an initial distribution and one transition CPD.
 
 .. testcode::
@@ -42,7 +42,7 @@ Bayesian network is checked: every dynamic node needs exactly one CPD at every t
 distributions must sum to 1 and the CPDs must have no cycle. It raises
 ``InvalidInputError`` otherwise.
 
-The ``simple1_DDBN`` example introduces two dynamic nodes:
+The ``simple1_dbn`` example introduces two dynamic nodes:
 
 .. testcode::
 
@@ -80,9 +80,9 @@ least ``1``:
 .. testcode::
 
    from conin import map_query
-   from conin.examples.dynamic_bayesian_network import simple1_DDBN
+   from conin.examples.dynamic_bayesian_network import simple1_dbn
 
-   dbn = simple1_DDBN().pgm
+   dbn = simple1_dbn()
    evidence = {("B", t): 0 for t in range(4)}
    results = map_query(dbn, method="variable_elimination", evidence=evidence)
    print([results.solution.states["A", t] for t in range(4)])
@@ -106,7 +106,7 @@ inference workflows.
 Pyomo constraints
 ^^^^^^^^^^^^^^^^^
 
-``simple1_DDBN_constrained_pyomo`` requires the values of ``A`` and ``B``
+``simple1_steady_dbn(family="pyomo")`` requires the values of ``A`` and ``B``
 to stay fixed across the first two time steps:
 
 .. testcode::
@@ -116,9 +116,9 @@ to stay fixed across the first two time steps:
        pyomo_constraint_fn,
        ConstrainedGraphicalModel,
    )
-   from conin.examples.dynamic_bayesian_network import simple1_DDBN
+   from conin.examples.dynamic_bayesian_network import simple1_dbn
 
-   base = simple1_DDBN().pgm
+   base = simple1_dbn()
 
    @pyomo_constraint_fn()
    def constraints(model):
@@ -134,7 +134,7 @@ to stay fixed across the first two time steps:
 Toulbar2 constraints
 ^^^^^^^^^^^^^^^^^^^^
 
-``simple1_DDBN_constrained_toulbar2`` expresses the same condition with
+``simple1_steady_dbn(family="toulbar2")`` expresses the same condition with
 Toulbar2:
 
 .. testcode::
@@ -143,9 +143,9 @@ Toulbar2:
        toulbar2_constraint_fn,
        ConstrainedGraphicalModel,
    )
-   from conin.examples.dynamic_bayesian_network import simple1_DDBN
+   from conin.examples.dynamic_bayesian_network import simple1_dbn
 
-   base = simple1_DDBN().pgm
+   base = simple1_dbn()
 
    @toulbar2_constraint_fn()
    def constraints(model):
@@ -168,8 +168,9 @@ Toulbar2:
 Oracle constraints with node scoping
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``simple1_DDBN_constrained_oracle`` creates a constraint over a generated
-set of nodes. The ``data`` of a DBN unrolled over ``start..stop`` has
+``simple1_steady_dbn()`` uses ready-made ``all_equal`` constraints (see
+:doc:`api_library_constraints`). Written by hand as an oracle constraint, the
+condition is a constraint over a generated set of nodes. The ``data`` of a DBN unrolled over ``start..stop`` has
 ``data.start``, ``data.stop`` and ``data.T = list(range(start, stop + 1))``
 for every backend (and for ``is_feasible``):
 
@@ -179,9 +180,9 @@ for every backend (and for ``is_feasible``):
        oracle_constraint_fn,
        ConstrainedGraphicalModel,
    )
-   from conin.examples.dynamic_bayesian_network import simple1_DDBN
+   from conin.examples.dynamic_bayesian_network import simple1_dbn
 
-   base = simple1_DDBN().pgm
+   base = simple1_dbn()
 
    def nodes(data):
        for t in data.T:
@@ -208,5 +209,5 @@ Notes
   afterwards as ``dbn.t``.
 - See :doc:`model_conversion_io` for unrolling dynamic Bayesian networks into
   static Bayesian networks.
-- Simpler models such as ``simple0_DDBN`` and ``simple1_DDBN`` are
-  better documentation examples than the larger weather model.
+- Simpler models such as ``simple0_dbn`` and ``simple1_dbn`` are
+  better documentation examples than the larger weather_dbn model.

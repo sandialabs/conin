@@ -117,13 +117,18 @@ jobs:
         run: |
             pytest -n auto -r s -vv conin
 
+  # The tests job runs everything with HiGHS (dev_environment.yml installs
+  # it). Here, the tests that need a MIP solver (marked mip, see
+  # conftest.py) run with GLPK, and the whole suite runs with no MIP solver
+  # (and without torch), which also checks that every test that needs one
+  # is marked.
   mip-solver-tests:
     needs: format-check
     strategy:
       fail-fast: false  # If one job fails, the rest will still run
       matrix:
         os: [ubuntu-latest] # Omitting macos-latest because it is expensive
-        solver: ["highs", "glpk", "none"]
+        solver: ["glpk", "none"]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -169,12 +174,6 @@ jobs:
             pip uninstall -y highspy || true
             conda install -y glpk
 
-      - name: Configure solver - highs
-        if: ${{ matrix.solver == 'highs' }}
-        run: |
-            pip install highspy
-            conda uninstall -y glpk || true
-
       - name: Install package
         run: pip install -e .
 
@@ -187,18 +186,19 @@ jobs:
             import conin.config
             solver = conin.config.default_mip_solver
             print('default MIP solver:', solver)
-            expected = {'highs': ('highs', 'appsi_highs'), 'glpk': ('glpk',), 'none': (None,)}
+            expected = {'glpk': ('glpk',), 'none': (None,)}
             sys.exit(solver not in expected['${{ matrix.solver }}'])
             "
 
       - name: Test with pytest
-        run: pytest -n auto -r s -vv conin
+        run: pytest -n auto -r s -vv ${{ matrix.solver == 'glpk' && '-m mip' || '' }} conin
 
   # The Gurobi paths (the persistent solver, the lazy C5 cuts and or_topas's
   # solution pool) need gurobipy, whose pip wheel comes with a size-limited
   # license (2000 variables and constraints). Gurobi is then the default MIP
-  # solver, so only the tests that need it run here, without the wide_BN
-  # examples (2087 variables).
+  # solver, so only the tests that need it run here. The examples over that
+  # size skip their integer programs on Gurobi
+  # (TOO_BIG_FOR_GUROBI_TRIAL in conin/examples/tests/builders.py).
   gurobi-tests:
     needs: format-check
     runs-on: ubuntu-latest
@@ -210,7 +210,7 @@ jobs:
 
       # Cache the conda environment under a key of its own: gurobipy is
       # installed into it, and the other jobs must not restore it (Gurobi
-      # would become their default MIP solver, and the wide_BN examples
+      # would become their default MIP solver, and the wide examples
       # exceed its license). No other job's restore-keys is a prefix of it.
       - name: Cache conda environment
         uses: actions/cache@v4
@@ -243,7 +243,7 @@ jobs:
 
       - name: Test the Gurobi paths with pytest & coverage
         run: |
-            pytest --cov --cov-branch --cov-report=xml -r s -vv -k "not wide_BN" \
+            pytest --cov --cov-branch --cov-report=xml -r s -vv \
               conin/algorithms/inference/tests/mn/test_abc.py \
               conin/algorithms/inference/tests/test_map_query_examples.py \
               conin/algorithms/inference/pyomo/tests/test_cut_generation.py

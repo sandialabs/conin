@@ -1,7 +1,5 @@
 """Tests for the "toulbar2" representations."""
 
-import os
-
 import munch
 import pytest
 
@@ -19,8 +17,6 @@ from conin.graphical_models import (
     HiddenMarkovModel,
     create_bn_from_dbn,
 )
-from conin.algorithms.inference import map_query
-from conin.algorithms.inference.toulbar2 import solve_toulbar2_map_query_model
 from conin.io import save_model
 from conin.representations import supported_representations
 from conin.representations.toulbar2 import (
@@ -32,7 +28,7 @@ from conin.representations.toulbar2 import (
 from conin.util import try_import
 
 with try_import() as pytoulbar2_available:
-    import pytoulbar2
+    pass
 
 skipif_toulbar2_not_available = pytest.mark.skipif(
     not pytoulbar2_available, reason="pytoulbar2 not installed"
@@ -64,7 +60,7 @@ def test_toulbar2_rejects_pyomo_constraints():
     def noop(M, D):
         pass
 
-    cmodel = ConstrainedGraphicalModel(mex.ABC().pgm, noop)
+    cmodel = ConstrainedGraphicalModel(mex.abc_mn(), noop)
     with pytest.raises(InvalidInputError, match="No 'toulbar2' representation"):
         cmodel.representation("toulbar2")
 
@@ -73,22 +69,22 @@ def test_toulbar2_rejects_pyomo_constraints():
     "cmodel,params,cls",
     [
         (
-            ConstrainedGraphicalModel(mex.ABC().pgm),
+            ConstrainedGraphicalModel(mex.abc_mn()),
             {},
             Toulbar2MNRepresentation,
         ),
         (
-            ConstrainedGraphicalModel(bex.cancer1_BN().pgm),
+            ConstrainedGraphicalModel(bex.cancer_bn()),
             {},
             Toulbar2BNRepresentation,
         ),
         (
-            ConstrainedGraphicalModel(dex.weather().pgm),
+            ConstrainedGraphicalModel(dex.weather_dbn()),
             dict(stop=4),
             Toulbar2DBNRepresentation,
         ),
         (
-            ConstrainedGraphicalModel(hex_.create_hmm1()),
+            ConstrainedGraphicalModel(hex_.sticky_hmm()),
             dict(stop=4),
             Toulbar2HMMRepresentation,
         ),
@@ -106,10 +102,10 @@ def test_toulbar2_representation_classes(cmodel, params, cls):
 
 
 def test_uai_text_matches_save_model(tmp_path):
-    dbn = dex.weather().pgm
+    dbn = dex.weather_dbn()
     cases = [
-        (ConstrainedGraphicalModel(mex.ABC().pgm), {}, None),
-        (ConstrainedGraphicalModel(bex.cancer1_BN().pgm), {}, None),
+        (ConstrainedGraphicalModel(mex.abc_mn()), {}, None),
+        (ConstrainedGraphicalModel(bex.cancer_bn()), {}, None),
         (
             ConstrainedGraphicalModel(dbn),
             dict(start=0, stop=3),
@@ -125,7 +121,7 @@ def test_uai_text_matches_save_model(tmp_path):
 
 
 def test_var_wrapper_follows_the_state_order():
-    pgm = bex.cancer1_BN().pgm
+    pgm = bex.cancer_bn()
     repn = ConstrainedGraphicalModel(pgm).representation("toulbar2")
     from conin.representations.toulbar2 import Toulbar2VarWrapper
 
@@ -142,24 +138,8 @@ def test_var_wrapper_follows_the_state_order():
 
 
 @skipif_toulbar2_not_available
-def test_two_create_models_give_independent_cfns():
-    repn = ConstrainedGraphicalModel(mex.ABC().pgm).representation("toulbar2")
-    expected = mex.ABC().solutions[0].states
-
-    M1 = repn.create_model()
-    M1.Assign(M1.V["A"], 0)
-    M1.AddGeneralizedLinearConstraint([M1.V("B", 0)], ">=", 1)
-
-    M2 = repn.create_model()
-    assert M2 is not M1
-    assert M2.V is not M1.V
-    assert M2.V_evidence == set()
-    assert solve_toulbar2_map_query_model(M2).solution.states == expected
-
-
-@skipif_toulbar2_not_available
 def test_evidence_does_not_change_the_representation():
-    repn = ConstrainedGraphicalModel(mex.ABC().pgm).representation("toulbar2")
+    repn = ConstrainedGraphicalModel(mex.abc_mn()).representation("toulbar2")
     text = repn.uai_text
     M1 = repn.create_model(evidence={"B": 0})
     assert M1.V_evidence == {"B"}
@@ -169,7 +149,7 @@ def test_evidence_does_not_change_the_representation():
 
 
 def test_dbn_structure_params_start_and_stop():
-    cmodel = ConstrainedGraphicalModel(dex.weather().pgm)
+    cmodel = ConstrainedGraphicalModel(dex.weather_dbn())
     r4 = cmodel.representation("toulbar2", stop=4)
     r5 = cmodel.representation("toulbar2", stop=5)
     assert (r4.start, r4.stop, r5.stop) == (0, 4, 5)
@@ -177,7 +157,7 @@ def test_dbn_structure_params_start_and_stop():
 
 
 def test_hmm_structure_params_start_and_stop():
-    cmodel = ConstrainedGraphicalModel(hex_.create_hmm1())
+    cmodel = ConstrainedGraphicalModel(hex_.sticky_hmm())
     r4 = cmodel.representation("toulbar2", stop=4)
     r5 = cmodel.representation("toulbar2", stop=5)
     assert (r4.start, r4.stop, r5.stop) == (0, 4, 5)
@@ -186,38 +166,11 @@ def test_hmm_structure_params_start_and_stop():
 
 @skipif_toulbar2_not_available
 def test_write_uai_file_writes_the_uai_text(tmp_path):
-    repn = ConstrainedGraphicalModel(mex.ABC().pgm).representation("toulbar2")
+    repn = ConstrainedGraphicalModel(mex.abc_mn()).representation("toulbar2")
     filename = str(tmp_path / "out.uai")
     repn.create_model(verbose=-1, write_uai_file=filename)
     with open(filename) as f:
         assert f.read() == repn.uai_text
-
-
-@skipif_toulbar2_not_available
-@pytest.mark.parametrize("name", ["small.cfn", "cancer_mn_compressed.cfn.gz"])
-def test_map_query_after_reading_a_cfn_file_with_pytoulbar2(name):
-    # pytoulbar2 keeps the format of the last file it read in global options
-    # (cfn, gz, ...); before they were reset, a toulbar2 query after a user had
-    # read a .cfn file failed with "wrong problem file format".
-    filename = os.path.join(
-        os.path.dirname(__file__), "..", "..", "..", "io", "tests", name
-    )
-    m = pytoulbar2.CFN(verbose=-1)
-    m.Read(filename)
-    results = map_query(mex.ABC().pgm, method="toulbar2")
-    assert results.solution.states == mex.ABC().solutions[0].states
-
-
-@skipif_toulbar2_not_available
-def test_write_uai_file_uses_the_exact_path(tmp_path):
-    # The toulbar2 path writes exactly the given file, also in a dotted
-    # directory.
-    d = tmp_path / "a.b"
-    d.mkdir()
-    filename = str(d / "out.uai")
-    results = map_query(mex.ABC().pgm, method="toulbar2", write_uai_file=filename)
-    assert os.path.exists(filename)
-    assert results.solution.states == mex.ABC().solutions[0].states
 
 
 # ---------------------------------------------------------------------
@@ -236,7 +189,7 @@ def _recording_constraint(seen):
 @skipif_toulbar2_not_available
 def test_constraint_data_mn():
     seen = []
-    cmodel = ConstrainedGraphicalModel(mex.ABC().pgm, _recording_constraint(seen))
+    cmodel = ConstrainedGraphicalModel(mex.abc_mn(), _recording_constraint(seen))
     cmodel.representation("toulbar2").create_model(evidence={"B": 0})
     assert seen == [munch.Munch(variables=None, evidence={"B": 0})]
 
@@ -244,7 +197,7 @@ def test_constraint_data_mn():
 @skipif_toulbar2_not_available
 def test_constraint_data_dbn():
     seen = []
-    cmodel = ConstrainedGraphicalModel(dex.weather().pgm, _recording_constraint(seen))
+    cmodel = ConstrainedGraphicalModel(dex.weather_dbn(), _recording_constraint(seen))
     cmodel.representation("toulbar2", start=0, stop=2).create_model()
     assert seen == [
         munch.Munch(start=0, stop=2, variables=None, evidence=None, T=[0, 1, 2])
@@ -254,7 +207,7 @@ def test_constraint_data_dbn():
 @skipif_toulbar2_not_available
 def test_constraint_data_hmm():
     seen = []
-    hmm = hex_.create_hmm1()
+    hmm = hex_.sticky_hmm()
     cmodel = ConstrainedGraphicalModel(hmm, _recording_constraint(seen))
     evidence = {("E", 0): "o0", ("E", 1): "o1"}
     cmodel.representation("toulbar2", stop=1).create_model(evidence=evidence)
@@ -277,92 +230,44 @@ def test_constraint_data_hmm():
 # ---------------------------------------------------------------------
 
 
-_VERBOSE_CASES = [
-    (mex.ABC, {}),
-    (bex.cancer1_BN, {}),
-    (dex.weather, dict(stop=2)),
-    (hex_.create_hmm1, dict(evidence=["o0", "o1", "o1"])),
-]
-
-
-@skipif_toulbar2_not_available
-@pytest.mark.parametrize("example,kwds", _VERBOSE_CASES)
-def test_verbose_option_is_accepted(example, kwds):
-    pgm = example()
-    pgm = getattr(pgm, "pgm", pgm)
-    expected = map_query(pgm, method="toulbar2", **kwds).solution.states
-    results = map_query(pgm, method="toulbar2", verbose=-1, **kwds)
-    assert results.solution.states == expected
-
-
-@skipif_toulbar2_not_available
-def test_hmm_create_model_takes_the_observations():
-    observed = ["o0", "o0", "o1", "o0", "o0"]
-    repn = hex_.create_hmm1().representation("toulbar2", stop=4)
-    dbn_evidence = {("E", t): o for t, o in enumerate(observed)}
-    expected = solve_toulbar2_map_query_model(repn.create_model(evidence=dbn_evidence))
-    M = repn.create_model(evidence=observed)
-    assert M.V_evidence == set(dbn_evidence)
-    assert solve_toulbar2_map_query_model(M).solutions == expected.solutions
-    with pytest.raises(InvalidInputError, match="unrolled until stop=4"):
-        repn.create_model(evidence=observed[:4])
-
-
-@skipif_toulbar2_not_available
-def test_add_function_with_infinite_cost_is_a_hard_constraint():
-    # As toulbar2_constraint_fn documents: a large finite cost can be cheaper
-    # than the model's (scaled) costs, so only float("inf") is sure to forbid.
-    mn = mex.ABC().pgm
-    assert map_query(mn, method="toulbar2").solution.states["A"] == 2
-
-    @toulbar2_constraint_fn()
-    def a_is_not_2(model, data):
-        a = model.V["A"]
-        forbidden = model.V("A", 2)[1]
-        costs = [
-            float("inf") if i == forbidden else 0 for i in range(len(model.states[a]))
-        ]
-        model.AddFunction([a], costs)
-
-    constrained = ConstrainedGraphicalModel(mn, constraints=[a_is_not_2])
-    states = map_query(constrained, method="toulbar2").solution.states
-    # The best assignment with A = 0 or A = 1.
-    a, best = max(
-        (
-            (a, map_query(mn, method="toulbar2", evidence={"A": a}).solution)
-            for a in (0, 1)
-        ),
-        key=lambda pair: pair[1].log_potential,
-    )
-    assert states == {"A": a, **best.states}
-
-
-@skipif_toulbar2_not_available
-def test_unknown_options_still_raise():
-    with pytest.raises(TypeError):
-        map_query(mex.ABC().pgm, method="toulbar2", no_such_option=1)
-
-
 # ---------------------------------------------------------------------
 # Regression: the DBN/HMM toulbar2 paths didn't check that pytoulbar2 is available
 # ---------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "example,kwds",
-    [
-        (mex.ABC, {}),
-        (bex.cancer1_BN, {}),
-        (dex.weather, dict(stop=2)),
-        (hex_.create_hmm1, dict(evidence=["o0", "o1"])),
-    ],
-    ids=["mn", "bn", "dbn", "hmm"],
-)
-def test_pytoulbar2_not_available(monkeypatch, example, kwds):
-    import conin.algorithms.inference.toulbar2.solve as mod
+def _dump(model, path):
+    """The CFN text of a toulbar2 model."""
+    model.Dump(str(path))
+    return path.read_text()
 
-    monkeypatch.setattr(mod, "pytoulbar2_available", False)
-    pgm = example()
-    pgm = getattr(pgm, "pgm", pgm)
-    with pytest.raises(ImportError, match="needs pytoulbar2"):
-        map_query(pgm, method="toulbar2", **kwds)
+
+@skipif_toulbar2_not_available
+def test_two_create_models_give_independent_cfns(tmp_path):
+    repn = ConstrainedGraphicalModel(mex.abc_mn()).representation("toulbar2")
+    fresh = _dump(repn.create_model(), tmp_path / "fresh.cfn")
+
+    M1 = repn.create_model()
+    M1.Assign(M1.V["A"], 0)
+    M1.AddGeneralizedLinearConstraint([M1.V("B", 0)], ">=", 1)
+
+    # Changing M1 leaves a later model as built
+    M2 = repn.create_model()
+    assert M2 is not M1
+    assert M2.V is not M1.V
+    assert M2.V_evidence == set()
+    assert M2.GetNbConstrs() == 0
+    assert _dump(M2, tmp_path / "m2.cfn") == fresh
+
+
+@skipif_toulbar2_not_available
+def test_hmm_create_model_takes_the_observations(tmp_path):
+    # A list of observations is the evidence on the unrolled E nodes
+    observed = ["o0", "o0", "o1", "o0", "o0"]
+    repn = hex_.sticky_hmm().representation("toulbar2", stop=4)
+    dbn_evidence = {("E", t): o for t, o in enumerate(observed)}
+    expected = _dump(repn.create_model(evidence=dbn_evidence), tmp_path / "dbn.cfn")
+    M = repn.create_model(evidence=observed)
+    assert M.V_evidence == set(dbn_evidence)
+    assert _dump(M, tmp_path / "list.cfn") == expected
+    with pytest.raises(InvalidInputError, match="unrolled until stop=4"):
+        repn.create_model(evidence=observed[:4])

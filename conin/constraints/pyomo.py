@@ -14,8 +14,17 @@ class PyomoConstraint(Constraint):
     func: Callable[..., Any]
     num_args: int
     name: str
+    logic: tuple[str, tuple["PyomoConstraint", ...]] | None
+    """For a logical combination (:mod:`conin.constraints.logic`), the
+    operator and the parts."""
 
-    def __init__(self, func: Callable[..., Any], name: str | None = None) -> None:
+    def __init__(
+        self,
+        func: Callable[..., Any],
+        name: str | None = None,
+        *,
+        logic: tuple[str, tuple["PyomoConstraint", ...]] | None = None,
+    ) -> None:
         num_args = len(inspect.signature(func).parameters)
         if num_args > 2:
             raise InvalidInputError(
@@ -27,6 +36,7 @@ class PyomoConstraint(Constraint):
             func=func,
             num_args=num_args,
             name=name if name is not None else func.__name__,
+            logic=logic,
         )
 
     def __call__(self, model: Any, data: Any) -> Any:

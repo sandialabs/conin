@@ -19,6 +19,52 @@ Results
 .. automodule:: conin.algorithms.inference.results
    :no-members:
 
+.. autoclass:: conin.algorithms.inference.results.MapQueryResults
+   :members: solution, has_no_solution
+
+.. autoclass:: conin.algorithms.inference.results.MapSolution
+
+Methods that report more return subclasses, defined with the method:
+
+.. autoclass:: conin.algorithms.inference.pyomo.IntegerProgramResults
+
+.. autoclass:: conin.algorithms.inference.pyomo.CutStats
+
+.. autoclass:: conin.algorithms.inference.pyomo.NetworkFlowSolution
+
+.. autoclass:: conin.algorithms.inference.mvr.viterbi.MvrViterbiSolution
+
+.. autodata:: conin.algorithms.inference.results.NO_SOLUTION
+   :no-value:
+
+.. autodata:: conin.algorithms.inference.results.MAP_TERMINATION_CONDITIONS
+   :no-value:
+
+.. autofunction:: conin.algorithms.inference.results.has_no_solution
+
+Shared by every algorithm
+^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.. automodule:: conin.algorithms.results
+   :no-members:
+
+.. autoclass:: conin.algorithms.results.AlgorithmResults
+   :members: status, to_dict
+
+.. autoclass:: conin.algorithms.results.SolverStatus
+   :members:
+   :undoc-members:
+
+.. autoclass:: conin.algorithms.results.TerminationCondition
+   :members:
+   :undoc-members:
+
+.. autodata:: conin.algorithms.results.STATUS_OF
+   :no-value:
+
+.. autodata:: conin.algorithms.results.DEFAULT_MESSAGES
+   :no-value:
+
 Available Methods
 -----------------
 

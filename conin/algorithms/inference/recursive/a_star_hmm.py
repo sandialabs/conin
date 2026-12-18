@@ -1,6 +1,5 @@
 from typing import Any
 
-import munch
 
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.graphical_models import HiddenMarkovModel
@@ -8,8 +7,9 @@ from conin.graphical_models.assignments import TimeSequence, as_sequence
 from conin.algorithms.inference.hmm_a_star import hmm_a_star
 from conin.algorithms.inference.results import (
     MapQueryResults,
-    MAPSolution,
-    score_hmm_solutions,
+    RawMapResults,
+    finish,
+    hmm_scorer,
 )
 from conin.representations.matvec import MatVecHMMRepresentation
 from conin.representations.recursive import RecursiveHMMRepresentation
@@ -24,7 +24,7 @@ def recursive_a_star(
     max_iterations: int | None = None,
     max_time: float | None = None,
     max_prefixes: int | None = None,
-) -> munch.Munch:
+) -> MapQueryResults:
     """A* search for the most likely hidden states under recursive constraints.
 
     The same search as :func:`conin.algorithms.inference.oracle.a_star`, but prefixes
@@ -54,23 +54,27 @@ def recursive_a_star(
 
     Returns
     -------
-    munch.Munch
+    MapQueryResults
         ``solution`` (``None`` if no solution was found), ``solutions``,
-        ``termination_condition`` and ``solve_time``; each solution has
+        ``status``, ``termination_condition``, ``termination_message`` and
+        ``solve_time``; each solution has
         ``states`` (the hidden states), ``log_potential``
         (``log P(hidden, observed)``) and ``solver_objective`` (``None``).
         See :mod:`conin.algorithms.inference.results`.
     """
     cmodel = ConstrainedGraphicalModel.ensure(hmm, HiddenMarkovModel)
-    return _recursive_a_star(
-        cmodel.representation("recursive"),
-        observed=as_sequence(observed, "observed sequence"),
+    constraint = cmodel.representation("recursive")
+    observed = as_sequence(observed, "observed sequence")
+    raw = _recursive_a_star(
+        constraint,
+        observed=observed,
         num_solutions=num_solutions,
         debug=debug,
         max_iterations=max_iterations,
         max_time=max_time,
         max_prefixes=max_prefixes,
     )
+    return finish(raw, hmm_scorer(constraint.model, observed))
 
 
 def _recursive_a_star(
@@ -82,13 +86,12 @@ def _recursive_a_star(
     max_iterations: int | None = None,
     max_time: float | None = None,
     max_prefixes: int | None = None,
-) -> munch.Munch:
-    """:func:`recursive_a_star` on a ``"recursive"`` representation."""
-    hmm = constraint.model
-    matvec = MatVecHMMRepresentation(hmm)
+) -> RawMapResults:
+    """:func:`recursive_a_star` on a ``"recursive"`` representation (unscored)."""
+    matvec = MatVecHMMRepresentation(constraint.model)
     h2e = matvec.hidden_states
     observed_ = [matvec.observable_to_internal[o] for o in observed]
-    ans_ = hmm_a_star(
+    raw = hmm_a_star(
         matvec,
         observed_,
         initial=lambda h: constraint.initial(h2e[h]),
@@ -106,12 +109,4 @@ def _recursive_a_star(
     )
 
     # Convert internal indices back to external labels
-    solutions = [
-        MAPSolution(states=[h2e[h] for h in sol.states]) for sol in ans_.solutions
-    ]
-    results = MapQueryResults(
-        solutions=solutions,
-        solve_time=ans_.solve_time,
-        termination_condition=ans_.termination_condition,
-    )
-    return score_hmm_solutions(results, hmm, observed)
+    return raw.map_states(lambda sol: [h2e[h] for h in sol.states])

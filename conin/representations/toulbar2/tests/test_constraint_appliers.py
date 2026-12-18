@@ -263,8 +263,8 @@ def test_apply_rejects_other_constraint_types():
 
 @pytest.mark.skipif(not smoek_available, reason="smoek not installed")
 def test_apply_smoek_constraints_gives_linear_constraints():
-    # A and B are not both 0 (ABC: states 0..2).
-    pgm = mex.ABC().pgm
+    # A and B are not both 0 (abc_mn: states 0..2).
+    pgm = mex.abc_mn()
 
     @smoek_constraint_fn()
     def at_most_one_zero(model):

@@ -5,7 +5,6 @@ import pickle
 
 import pytest
 
-from conin.algorithms.feasibility import is_feasible
 from conin import pyomo_constraint_fn, toulbar2_constraint_fn
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints import OracleConstraint
@@ -24,7 +23,6 @@ from conin.representations import (
     unregister_representation,
     supported_representations,
 )
-from conin.algorithms.sampling.oracle import rejection_sample_hidden
 import conin.examples.bayesian_network
 import conin.examples.dynamic_bayesian_network
 import conin.examples.hidden_markov_model as tc
@@ -114,11 +112,11 @@ def test_non_model_rejected():
 
 
 def _bn():
-    return conin.examples.bayesian_network.simple1_BN().pgm
+    return conin.examples.bayesian_network.simple1_bn()
 
 
 def _dbn():
-    return conin.examples.dynamic_bayesian_network.simple1_DDBN().pgm
+    return conin.examples.dynamic_bayesian_network.simple1_dbn()
 
 
 MODELS = [
@@ -154,7 +152,7 @@ def test_string_constraints_rejected():
 
 
 def test_hmm_matvec_repn_rejected():
-    hmm = tc.create_hmm1()
+    hmm = tc.sticky_hmm()
     repn = ConstrainedGraphicalModel(hmm).representation("matvec")
     with pytest.raises(TypeError):
         ConstrainedGraphicalModel(repn)
@@ -205,7 +203,7 @@ def test_families_with_a_common_representation_can_be_combined():
         (_bn, ["factor_oracle", "pyomo", "smoek", "toulbar2"]),
         (_dbn, ["factor_oracle", "pyomo", "smoek", "toulbar2"]),
         (
-            tc.create_hmm1,
+            tc.sticky_hmm,
             [
                 "factor_oracle",
                 "mvr",
@@ -307,7 +305,7 @@ def test_ensure():
     with pytest.raises(TypeError, match="expects a conin graphical model"):
         ConstrainedGraphicalModel.ensure(object())
     # model_type restricts the wrapped model
-    hmm = tc.create_hmm1()
+    hmm = tc.sticky_hmm()
     assert ConstrainedGraphicalModel.ensure(hmm, HiddenMarkovModel).model is hmm
     assert ConstrainedGraphicalModel.ensure(c, DiscreteMarkovNetwork) is c
     with pytest.raises(TypeError, match="Expected a HiddenMarkovModel .* got Disc"):
@@ -365,7 +363,7 @@ def test_bare_model_representation_wraps_without_constraints(counting_kind):
 
 
 def test_bare_hmm_matvec_matches_the_constrained_one():
-    hmm = tc.create_hmm1()
+    hmm = tc.sticky_hmm()
     bare = hmm.representation("matvec")
     wrapped = ConstrainedGraphicalModel(hmm).representation("matvec")
     assert bare.model is hmm
@@ -383,7 +381,7 @@ class _SubHMM(HiddenMarkovModel):
 
 
 def test_model_subclass_uses_the_builders_of_its_base():
-    hmm = tc.create_hmm1()
+    hmm = tc.sticky_hmm()
     sub = _SubHMM(
         start_probs=hmm.start_probs,
         transition_probs=hmm.transition_probs,
@@ -482,14 +480,6 @@ def test_copy_and_deepcopy(copier, counting_kind):
     assert _Counting.builds == 2
 
 
-def test_deepcopy_constrained_hmm_keeps_behaviour():
-    chmm = tc.create_chmm1_oracle()
-    c2 = copy.deepcopy(chmm)
-    seq = ["h0"] * 11
-    assert is_feasible(c2, seq) and is_feasible(chmm, seq)
-    assert c2.model is not chmm.model
-
-
 def test_pickle_roundtrip():
     c = ConstrainedGraphicalModel(_mn(), data={"x": 1})
     c2 = pickle.loads(pickle.dumps(c))
@@ -500,16 +490,65 @@ def test_pickle_roundtrip():
 # --- HMM rejection sampling uses the "oracle" representation --------------------
 
 
-def test_hmm_rejection_sampling_requires_oracle_family():
-    hmm = tc.create_hmm1()
-    oc = OracleConstraint(func=lambda s: True)
-    assert rejection_sample_hidden(ConstrainedGraphicalModel(hmm, oc), 3)
-    with pytest.raises(InvalidInputError):
-        rejection_sample_hidden(ConstrainedGraphicalModel(hmm, pyomo_c), 3)
-    # The sampling methods moved to conin.algorithms.sampling.
+def test_the_sampling_methods_are_not_on_the_model():
+    # They moved to conin.algorithms.sampling.
     for name in (
         "generate_hidden",
         "generate_observed",
         "generate_observed_from_hidden",
     ):
         assert not hasattr(ConstrainedGraphicalModel, name)
+
+
+# --- library constraints ------------------------------------------------------
+
+
+def test_library_constraints_are_kept_and_written_per_representation():
+    import conin.constraints.library as L
+
+    hmm = tc.sticky_hmm()
+    state = hmm.hidden_states[0]
+    constraint = L.state_occurs(state)
+    cmodel = ConstrainedGraphicalModel(hmm, [constraint])
+    assert cmodel.constraints == (constraint,)
+    assert cmodel.constraint_families == ("library",)
+    # Each representation sees the constraint in a family it accepts.
+    assert type(cmodel.representation("oracle").constraints[0]).family == "oracle"
+    assert type(cmodel.representation("recursive").constraints[0]).family == (
+        "recursive"
+    )
+
+
+def test_library_constraint_without_a_family_the_model_accepts_is_rejected():
+    import conin.constraints.library as L
+
+    mn = DiscreteMarkovNetwork(
+        states={"A": [0, 1], "B": [0, 1]},
+        factors=[DiscreteFactor(nodes=["A", "B"], values=[1, 2, 3, 4])],
+    )
+    # No representation of a Markov network accepts pyomo and toulbar2
+    # constraints together, whatever family the library constraint takes.
+    with pytest.raises(InvalidInputError, match="accepts the library constraints"):
+        ConstrainedGraphicalModel(
+            mn, [pyomo_c, tb2_c, L.all_equal(nodes=["A", "B"], states=[0, 1])]
+        )
+
+
+def test_library_constraint_rejected_by_a_representation_kind():
+    import conin.constraints.library as L
+
+    cmodel = ConstrainedGraphicalModel(
+        tc.sticky_hmm(), [L.state_occurs(tc.sticky_hmm().hidden_states[0])]
+    )
+    with pytest.raises(InvalidInputError, match="No 'matvec' representation"):
+        cmodel.representation("matvec")
+
+
+def test_unsupported_family_is_named_before_library_constraints():
+    import conin.constraints.library as L
+
+    cmodel = ConstrainedGraphicalModel(
+        tc.sticky_hmm(), [tb2_c, L.state_occurs(tc.sticky_hmm().hidden_states[0])]
+    )
+    with pytest.raises(InvalidInputError, match="constraint family 'toulbar2'"):
+        cmodel.representation("pyomo")

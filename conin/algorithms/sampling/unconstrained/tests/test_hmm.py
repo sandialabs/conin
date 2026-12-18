@@ -13,24 +13,25 @@ from conin.algorithms.sampling.unconstrained import (
 from conin.util import Util
 
 import conin.examples.hidden_markov_model as tc
+from conin.examples.tests.builders import in_family
 
 
 class Test_HMM1:
     T = 25
 
     def test_generate_hidden_length(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         assert len(generate_hidden(hmm, self.T)) == self.T
         with pytest.raises(InvalidInputError):
             generate_hidden(hmm, -1)
 
     def test_generate_hidden_output(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         for h in generate_hidden(hmm, self.T):
             assert h in {"h0", "h1"}
 
     def test_generate_hidden_from_state(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         # Make sure that we start in state h0 so we test sequences of length at
         # least 2
         start_probs = hmm.start_probs
@@ -47,24 +48,24 @@ class Test_HMM1:
         assert all(val == "h0" for val in vec[:-1])
 
     def test_generate_observed_from_hidden_length(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         hidden = generate_hidden(hmm, self.T)
         assert len(generate_observed_from_hidden(hmm, hidden)) == self.T
 
     def test_generate_observed_from_hidden_output(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         hidden = generate_hidden(hmm, self.T)
         for o in generate_observed_from_hidden(hmm, hidden):
             assert o in {"o0", "o1"}
 
     def test_generate_observed_length(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         assert len(generate_observed(hmm, self.T)) == self.T
         with pytest.raises(InvalidInputError):
             generate_observed(hmm, -1)
 
     def test_generate_observed_output(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         for h in generate_observed(hmm, self.T):
             assert h in {"o0", "o1"}
 
@@ -83,7 +84,7 @@ def _reference_hidden(hmm, time_steps, rng):
 
 @pytest.mark.parametrize("seed", [0, 1, 2])
 def test_same_draws_as_the_reference_sampler(seed):
-    hmm = tc.create_hmm2()
+    hmm = tc.three_state_hmm()
     rng = np.random.default_rng(seed)
     hidden = [hmm.hidden_states[h] for h in _reference_hidden(hmm, 15, rng)]
     emission = hmm.representation("matvec").emission_mat.tolist()
@@ -102,7 +103,7 @@ def test_same_draws_as_the_reference_sampler(seed):
 
 
 def test_unconstrained_constrained_model_gives_the_same_draws():
-    hmm = tc.create_hmm2()
+    hmm = tc.three_state_hmm()
     expected = generate_observed(hmm, 10, rng=4)
     assert generate_observed(ConstrainedGraphicalModel(hmm), 10, rng=4) == expected
 
@@ -117,7 +118,7 @@ def test_unconstrained_constrained_model_gives_the_same_draws():
     ],
 )
 def test_rng_seed_and_generator(sample):
-    hmm = tc.create_hmm2()
+    hmm = tc.three_state_hmm()
     # The same seed gives the same draws, a generator continues its stream, and
     # the global NumPy random state is neither used nor changed.
     np.random.seed(0)
@@ -144,14 +145,14 @@ def test_constraints_are_not_ignored(sample):
     # Sampling a constrained model without its constraints would be silently
     # wrong; use rejection_sample_hidden for oracle constraints.
     with pytest.raises(InvalidInputError, match="matvec"):
-        sample(tc.create_chmm1_oracle())
+        sample(in_family(tc.sticky_h0_count_hmm(), "oracle"))
 
 
 def test_until_state_gives_up_after_max_steps():
-    # create_hmm2's h2 is absorbing, so h1 can become unreachable: this
+    # three_state_hmm's h2 is absorbing, so h1 can become unreachable: this
     # looped forever.  The start state is h1 for 0.6 of the draws, so try
     # several seeds for one that reaches h2 first.
-    hmm = tc.create_hmm2()
+    hmm = tc.three_state_hmm()
     gave_up = 0
     for seed in range(20):
         try:
@@ -169,7 +170,7 @@ def test_until_state_may_reach_the_target_at_max_steps(max_steps, length):
     # A path that reaches the target at exactly max_steps states is returned:
     # find a seed whose path to h0 has `length` states, then sample it again
     # with max_steps=length.
-    hmm = tc.create_hmm2()
+    hmm = tc.three_state_hmm()
     for seed in range(200):
         try:
             path = generate_hidden_until_state(hmm, "h0", max_steps=1000, rng=seed)
@@ -187,11 +188,11 @@ def test_until_state_may_reach_the_target_at_max_steps(max_steps, length):
 @pytest.mark.parametrize("max_steps", [0, -1])
 def test_until_state_rejects_max_steps_below_one(max_steps):
     with pytest.raises(InvalidInputError, match="max_steps must be at least 1"):
-        generate_hidden_until_state(tc.create_hmm1(), "h1", max_steps=max_steps)
+        generate_hidden_until_state(tc.sticky_hmm(), "h1", max_steps=max_steps)
 
 
 def test_generate_observed_rejects_negative_time_steps_before_sampling():
-    hmm = tc.create_hmm1()
+    hmm = tc.sticky_hmm()
     rng = np.random.default_rng(0)
     with pytest.raises(InvalidInputError):
         generate_observed(hmm, -1, rng=rng)
@@ -201,7 +202,7 @@ def test_generate_observed_rejects_negative_time_steps_before_sampling():
 @pytest.mark.parametrize("generate", [generate_hidden, generate_observed])
 def test_zero_time_steps_gives_an_empty_sequence(generate):
     # It used to sample the start state anyway and return one label.
-    hmm = tc.create_hmm1()
+    hmm = tc.sticky_hmm()
     rng = np.random.default_rng(0)
     assert generate(hmm, 0, rng=rng) == []
     assert rng.random() == np.random.default_rng(0).random()
@@ -210,4 +211,4 @@ def test_zero_time_steps_gives_an_empty_sequence(generate):
 @pytest.mark.parametrize("generate", [generate_hidden, generate_observed])
 def test_negative_time_steps_message(generate):
     with pytest.raises(InvalidInputError, match="non-negative, got -2"):
-        generate(tc.create_hmm1(), -2)
+        generate(tc.sticky_hmm(), -2)

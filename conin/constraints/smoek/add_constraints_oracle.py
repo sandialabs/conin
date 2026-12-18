@@ -4,6 +4,7 @@ from typing import Any, Protocol
 import pyomo.environ as pyo
 from pyomo.core.expr.visitor import identify_variables
 
+from conin.constraints.logic_ops import reduce
 from conin.constraints.oracle import FactorOracleConstraint, oracle_constraint_fn
 from .decorators import SmoekConstraint, build_smoek_model
 from conin.util import try_import, State
@@ -94,7 +95,59 @@ def create_oracle_constraints_from_smoek(
     """
     if len(constraints) == 0:
         return []
+    if all(c.logic is None for c in constraints):
+        return _compile_plain(pgm=pgm, constraints=constraints, data=data, name=name)
+    # The plain constraints compile into one predicate, and each combination
+    # into the combination of its parts' predicates.
+    plain = [c for c in constraints if c.logic is None]
+    oracles = _compile_plain(pgm=pgm, constraints=plain, data=data) if plain else []
+    oracles += [_compile_combination(pgm, c, data) for c in constraints if c.logic]
+    if name is None:
+        name = f"composite_{'_'.join(c.name for c in constraints)}"
+    return [_combine_oracles("and", oracles, name, data)]
 
+
+def _compile_combination(
+    pgm: "_NodesAndStates", constraint: SmoekConstraint, data: Any
+) -> FactorOracleConstraint:
+    assert constraint.logic is not None
+    op, parts = constraint.logic
+    oracles = [
+        create_oracle_constraints_from_smoek(pgm=pgm, constraints=[p], data=data)[0]
+        for p in parts
+    ]
+    return _combine_oracles(op, oracles, constraint.name, data)
+
+
+def _combine_oracles(
+    op: str, oracles: list[FactorOracleConstraint], name: str, data: Any
+) -> FactorOracleConstraint:
+    """The factor oracle ``op`` of ``oracles`` (their scopes are lists)."""
+    scopes = [
+        list(o.nodes(data)) if callable(o.nodes) else list(o.nodes) for o in oracles
+    ]
+    nodes = sorted({n for scope in scopes for n in scope}, key=repr)
+
+    def func(states: dict[Any, Any], data: Any = None) -> bool:
+        return reduce(
+            op,
+            (
+                o({n: states[n] for n in scope}, data)
+                for o, scope in zip(oracles, scopes)
+            ),
+        )
+
+    return FactorOracleConstraint(func=func, nodes=nodes, name=name)
+
+
+def _compile_plain(
+    *,
+    pgm: "_NodesAndStates",
+    constraints: Sequence[SmoekConstraint],
+    data: Any,
+    name: str | None = None,
+) -> list[FactorOracleConstraint]:
+    """The single factor oracle of plain (not combined) smoek ``constraints``."""
     smoek_model = build_smoek_model(constraints, data)
 
     # The generated function takes data if the first constraint does.

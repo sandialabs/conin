@@ -163,7 +163,12 @@ conventions, immutability and the design decisions behind them.
 entry in its ``LAYERS`` table.
 
 - Public examples live in ``conin/examples/``; tests live next to the code
-  they test (``<package>/tests/``).
+  they test (``<package>/tests/``), test one thing, and follow the layers
+  (see "Layering" in ``doc/sphinx/architecture.rst``;
+  ``conin/tests/test_layering.py`` checks it). For example,
+  ``conin/examples/tests`` checks only that the examples build valid models;
+  that they solve to their documented solutions is a MAP query test
+  (``conin/algorithms/inference/tests/test_map_query_examples.py``).
 - ``conin.__all__`` is the top-level public API, and
   ``conin/tests/test_public_api.py`` pins it. Adding or removing a name there
   also means updating ``doc/sphinx/api_conin.rst``.
@@ -173,6 +178,10 @@ entry in its ``LAYERS`` table.
   change.
 - No module shares its name with a function its package re-exports (the
   function would shadow the module).
+- ``__init__.py`` files hold only the package docstring, imports and
+  ``__all__``: functions and classes live in modules of the package, which
+  ``__init__.py`` re-exports. (The MVR packages' ``__getattr__``, which loads
+  the torch modules lazily, is the exception.)
 - File formats are read and written by CONIN itself (``conin/io``: UAI,
   BIF, CFN, JSON); don't add a third-party graphical-model library as a
   dependency.
@@ -260,14 +269,23 @@ its results and/or effects.
   (``needs_pgmpy``, ``needs_torch``), which do not import the package, and
   imports pgmpy where a test uses it: pytest-xdist imports every test module
   in every worker, and pgmpy takes seconds to import.
-- CI runs the suite with only HiGHS, only GLPK, and no MIP solver (the
-  ``mip-solver-tests`` job). Tests must not hardcode a MIP solver:
-  parametrize over the installed ones, or skip when
-  ``conin.config.default_mip_solver is None``. The ``gurobi-tests`` job runs
+- A test that needs a MIP solver (it solves with ``integer_program`` or a
+  Pyomo solver) is marked ``needs_mip`` (``conin/tests/optional.py``; also
+  as ``pytest.param(..., marks=needs_mip)``). ``conftest.py`` skips it when
+  no MIP solver is installed, and fails a test that skips for want of a MIP
+  solver without the marker. CI runs the whole suite with HiGHS (the
+  ``tests`` job), the marked tests with only GLPK (``pytest -m mip``), and the
+  whole suite with no MIP solver (the ``mip-solver-tests`` job), so tests
+  must not hardcode a MIP solver: use ``conin.config.default_mip_solver``, or
+  parametrize over the installed solvers. A test that runs several methods
+  puts the integer programs in a test of their own, so that ``-m mip``
+  selects them. The ``gurobi-tests`` job runs
   the tests that need Gurobi (listed in ``.github/workflows/pytest.yml``)
   with the size-limited license of the ``gurobipy`` wheel, so their models
   must stay under 2000 variables and constraints; add a new Gurobi test file
-  to that job.
+  to that job. An example whose integer program is over that size goes in
+  ``TOO_BIG_FOR_GUROBI_TRIAL`` (``conin/examples/tests/builders.py``), so
+  that its integer program tests skip on Gurobi.
 - Random tests pass a seeded generator as ``rng=``; ``np.random.seed`` has no
   effect on conin's samplers.
 - MAP results include a solve time, so compare ``results.solutions``, not

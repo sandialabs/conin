@@ -6,7 +6,7 @@ import conin.examples.hidden_markov_model as tc
 class Test_IndexSets1:
 
     def test_data(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         assert hmm.num_hidden_states == 2
         assert hmm.representation("matvec").start_vec.tolist() == [0.4, 0.6]
         assert hmm.representation("matvec").emission_mat.tolist() == [
@@ -19,7 +19,7 @@ class Test_IndexSets1:
         ]
 
     def test_index_sets(self):
-        hmm = tc.create_hmm1()
+        hmm = tc.sticky_hmm()
         data = _create_index_sets(hmm=hmm, observed=["o0", "o1", "o0", "o1", "o0"])
         assert data.E == [
             (0, -1, 0),
@@ -82,7 +82,7 @@ class Test_IndexSets1:
 class Test_IndexSets2:
 
     def test_data(self):
-        hmm = tc.create_hmm2()
+        hmm = tc.three_state_hmm()
         assert hmm.num_hidden_states == 3
         assert hmm.representation("matvec").start_vec.tolist() == [0.4, 0.6, 0.0]
         assert hmm.representation("matvec").emission_mat.tolist() == [
@@ -97,7 +97,7 @@ class Test_IndexSets2:
         ]
 
     def test_index_sets(self):
-        hmm = tc.create_hmm2()
+        hmm = tc.three_state_hmm()
         data = _create_index_sets(
             hmm=hmm, observed=["o0", "o1", "o0", "o1", "o0", "o2"]
         )

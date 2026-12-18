@@ -1,13 +1,17 @@
 from collections.abc import Sequence
 from typing import Any
 
-import munch
 import math
+import time
+
+import munch
 
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.graphical_models import HiddenMarkovModel
 from conin.exceptions import InvalidInputError
+from conin.algorithms.learning.results import LearningResults
 from conin.algorithms.learning.unconstrained.supervised import supervised_learning
+from conin.algorithms.results import TerminationCondition
 from conin.algorithms.sampling.oracle.rejection_hmm import _rejection_sample_posterior
 from conin.util import as_rng
 from conin.util.misc import RngLike
@@ -33,7 +37,7 @@ def mcem(
     transition_tolerance: float | None = None,
     emission_tolerance: float | None = None,
     rng: RngLike = None,
-) -> float:
+) -> LearningResults:
     """Monte Carlo EM for an HMM with oracle constraints.
 
     Each iteration samples ``samples_per_iteration`` feasible hidden sequences
@@ -67,9 +71,18 @@ def mcem(
 
     Returns
     -------
-    float
-        The average ``log P(observed, hidden)`` of the last iteration's
-        samples, under the HMM they were sampled from.
+    LearningResults
+        ``model``: the last re-estimated HMM (an ``HiddenMarkovModel``; the
+        constraints of ``app`` are not attached).  ``history``: for each
+        iteration, the average ``log P(observed, hidden)`` of its samples
+        under the HMM they were sampled from (the model before that
+        iteration's update), so ``history[-1]`` does not score ``model``.
+        ``iterations``: the number of re-estimations.  The termination
+        condition is ``"converged"`` (``history`` changed by less than
+        ``convergence_tolerance``), ``"fixed_iterations"`` (a tolerance of
+        zero or less asked for ``max_iterations`` iterations) or
+        ``"max_iterations"`` (status ``"aborted"``).  See
+        :mod:`conin.algorithms.learning.results`.
 
     Raises
     ------
@@ -104,6 +117,9 @@ def mcem(
     cmodel = ConstrainedGraphicalModel.ensure(app, HiddenMarkovModel)
     rng = as_rng(rng)
 
+    start_time = time.perf_counter()
+    history: list[float] = []
+    converged = False
     prev_log_prob = nan
     iteration = 0
     while iteration < max_iterations:
@@ -119,6 +135,7 @@ def mcem(
             simulations.append(munch.Munch(observed=observed, hidden=feasible_hidden))
 
         log_prob /= samples_per_iteration
+        history.append(log_prob)
 
         # Maximization step
         hmm = supervised_learning(
@@ -130,6 +147,7 @@ def mcem(
             emission_tolerance=emission_tolerance,
         )
         cmodel = cmodel.with_model(hmm)
+        iteration += 1
 
         # Stop when the average log-probability of the samples changes by less
         # than convergence_tolerance.  It is a Monte Carlo estimate, so it need
@@ -138,9 +156,31 @@ def mcem(
             not math.isnan(prev_log_prob)
             and abs(log_prob - prev_log_prob) < convergence_tolerance
         ):
+            converged = True
             break
         prev_log_prob = log_prob
 
-        iteration += 1
-
-    return log_prob
+    if converged:
+        tc = TerminationCondition.converged
+        message = (
+            f"MCEM converged after {iteration} iterations: the samples' average "
+            f"log-probability changed by {abs(history[-1] - history[-2]):.3e} < "
+            f"convergence_tolerance={convergence_tolerance}."
+        )
+    elif convergence_tolerance <= 0 or max_iterations == 0:
+        tc = TerminationCondition.fixed_iterations
+        message = f"MCEM ran the max_iterations={max_iterations} iterations."
+    else:
+        tc = TerminationCondition.max_iterations
+        message = (
+            f"MCEM stopped at max_iterations={max_iterations} without reaching "
+            f"convergence_tolerance={convergence_tolerance}."
+        )
+    return LearningResults(
+        model=cmodel.model,
+        history=history,
+        iterations=iteration,
+        termination_condition=tc,
+        termination_message=message,
+        solve_time=time.perf_counter() - start_time,
+    )

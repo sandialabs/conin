@@ -33,7 +33,12 @@ class ConstrainedModel(Protocol):
     def model_type(self) -> type: ...
 
     @property
-    def constraints(self) -> tuple[Constraint, ...]: ...
+    def constraints(self) -> tuple[Any, ...]:
+        """The constraints; builders get only constraints of a family.
+
+        (A constrained model also holds library constraints, which it writes
+        in a family before it calls a builder.)
+        """
 
     @property
     def constraint_families(self) -> tuple[str, ...]: ...

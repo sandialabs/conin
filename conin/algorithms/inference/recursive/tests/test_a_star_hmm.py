@@ -14,6 +14,19 @@ from conin.graphical_models import random_hmm
 from conin.algorithms.inference.oracle import a_star
 from conin.algorithms.inference.recursive import recursive_a_star
 from conin.algorithms.scoring import log_probability
+from conin.examples.tests.builders import in_family
+
+
+def _h0_count(lb, ub):
+    """``sticky_hmm`` with between ``lb`` and ``ub`` h0 states (recursive)."""
+    num_zeros = RecursiveConstraint(
+        initial=lambda h: 1 if h == "h0" else 0,
+        update=lambda n, h: n + 1 if h == "h0" else n,
+        feasible=lambda n: lb <= n <= ub,
+        feasible_partial=lambda n, t, T: n + (T - t) >= lb and n <= ub,
+        name="num_zeros",
+    )
+    return ConstrainedGraphicalModel(tc.sticky_hmm(), num_zeros)
 
 
 def _num_h0(lb, ub, calls=None):
@@ -61,7 +74,7 @@ def test_partial_feasibility_uses_the_new_state():
     # the parent's constraint state (and the parent's length t), so a prefix
     # that already broke the bound was kept.
     calls = []
-    cmodel = ConstrainedGraphicalModel(tc.create_hmm1(), _num_h0(0, 2, calls))
+    cmodel = ConstrainedGraphicalModel(tc.sticky_hmm(), _num_h0(0, 2, calls))
     observed = ["o0"] * 5
     results = recursive_a_star(hmm=cmodel, observed=observed)
     assert results.solutions[0].states.count("h0") <= 2
@@ -74,7 +87,7 @@ def test_partial_feasibility_uses_the_new_state():
 def test_tight_bound_prunes_at_once():
     # With ub=0 no h0 may appear: only the all-h1 path is ever extended.
     calls = []
-    cmodel = ConstrainedGraphicalModel(tc.create_hmm1(), _num_h0(0, 0, calls))
+    cmodel = ConstrainedGraphicalModel(tc.sticky_hmm(), _num_h0(0, 0, calls))
     results = recursive_a_star(hmm=cmodel, observed=["o0"] * 4)
     assert results.solutions[0].states == ["h1"] * 4
     # 2 initial checks + 2 extensions at each of the 3 later steps.
@@ -90,10 +103,10 @@ def test_infeasible_leaves_are_skipped():
         update=lambda n, h: n + int(h == "h0"),
         feasible=lambda n: n == 2,
     )
-    cmodel = ConstrainedGraphicalModel(tc.create_hmm1(), no_partial)
+    cmodel = ConstrainedGraphicalModel(tc.sticky_hmm(), no_partial)
     observed = ["o0"] * 4
     results = recursive_a_star(hmm=cmodel, observed=observed, num_solutions=3)
-    assert results.termination_condition == "ok"
+    assert results.termination_condition == "optimal"
     assert len(results.solutions) == 3
     assert all(s.states.count("h0") == 2 for s in results.solutions)
     _check_solutions(cmodel, observed, results, 3)
@@ -102,7 +115,7 @@ def test_infeasible_leaves_are_skipped():
 @pytest.mark.parametrize("lb, ub", [(3, 5), (0, 2), (6, 8), (0, 8)])
 @pytest.mark.parametrize("num_solutions", [1, 4])
 def test_recursive_a_star_matches_brute_force(lb, ub, num_solutions):
-    cmodel = tc.create_chmm1_recursive(lb, ub)
+    cmodel = _h0_count(lb, ub)
     observed = ["o1", "o0", "o0", "o1", "o1", "o0", "o0", "o1"]
     results = recursive_a_star(
         hmm=cmodel, observed=observed, num_solutions=num_solutions
@@ -124,10 +137,10 @@ def test_merged_prefixes_still_give_the_k_best():
     # so with num_solutions > 1 a sequence through a merged node was lost:
     # here the 4th solution was h1 h0 h0 h0 h0 (-6.474) instead of
     # h1 h1 h1 h1 h0 (-6.001).
-    cmodel = ConstrainedGraphicalModel(tc.create_hmm1(), _accept_all())
+    cmodel = ConstrainedGraphicalModel(tc.sticky_hmm(), _accept_all())
     observed = ["o0", "o1", "o0", "o1", "o0"]
     results = recursive_a_star(hmm=cmodel, observed=observed, num_solutions=4)
-    oracle = a_star(hmm=tc.create_hmm1(), observed=observed, num_solutions=4)
+    oracle = a_star(hmm=tc.sticky_hmm(), observed=observed, num_solutions=4)
     assert [s.states for s in results.solutions] == [s.states for s in oracle.solutions]
     assert results.solutions[3].states == ["h1", "h1", "h1", "h1", "h0"]
     _check_solutions(cmodel, observed, results, 4)
@@ -158,17 +171,20 @@ def test_random_hmms_match_brute_force(seed, num_solutions):
 
 
 def test_more_solutions_than_sequences():
-    cmodel = ConstrainedGraphicalModel(tc.create_hmm1(), _accept_all())
+    cmodel = ConstrainedGraphicalModel(tc.sticky_hmm(), _accept_all())
     results = recursive_a_star(hmm=cmodel, observed=["o0"] * 3, num_solutions=10)
     assert len(results.solutions) == 8
-    assert results.termination_condition == "ok"
+    assert results.termination_condition == "insufficient_solutions"
+    assert "Asked for 10 solutions, but only 8 exist" in results.termination_message
     _check_solutions(cmodel, observed=["o0"] * 3, results=results, num_solutions=10)
 
 
 def test_recursive_and_oracle_a_star_agree():
     observed = ["o0"] * 15
-    rec = recursive_a_star(hmm=tc.create_chmm1_recursive(), observed=observed)
-    ora = a_star(observed=observed, hmm=tc.create_chmm1_oracle())
+    rec = recursive_a_star(
+        hmm=in_family(tc.sticky_h0_count_hmm(), "recursive"), observed=observed
+    )
+    ora = a_star(observed=observed, hmm=in_family(tc.sticky_h0_count_hmm(), "oracle"))
     assert rec.solutions[0].states == ora.solution.states
     assert rec.solutions[0].log_potential == pytest.approx(ora.solution.log_potential)
 
@@ -179,7 +195,7 @@ def test_multiple_recursive_constraints_combine():
         update=lambda last, h: h,
         feasible=lambda last: last != "h0",
     )
-    cmodel = ConstrainedGraphicalModel(tc.create_hmm1(), [_num_h0(2, 3), no_h0_at_end])
+    cmodel = ConstrainedGraphicalModel(tc.sticky_hmm(), [_num_h0(2, 3), no_h0_at_end])
     observed = ["o0"] * 6
     results = recursive_a_star(hmm=cmodel, observed=observed, num_solutions=2)
     _check_solutions(cmodel, observed, results, 2)
@@ -189,13 +205,13 @@ def test_multiple_recursive_constraints_combine():
 
 def test_bare_hmm_is_unconstrained_a_star():
     observed = ["o0", "o1", "o0"]
-    rec = recursive_a_star(hmm=tc.create_hmm1(), observed=observed, num_solutions=3)
-    ora = a_star(observed=observed, hmm=tc.create_hmm1(), num_solutions=3)
+    rec = recursive_a_star(hmm=tc.sticky_hmm(), observed=observed, num_solutions=3)
+    ora = a_star(observed=observed, hmm=tc.sticky_hmm(), num_solutions=3)
     assert [s.states for s in rec.solutions] == [s.states for s in ora.solutions]
 
 
 def test_is_feasible_for_recursive_constraints():
-    cmodel = tc.create_chmm1_recursive(2, 3)
+    cmodel = _h0_count(2, 3)
     assert is_feasible(cmodel, ["h0", "h0", "h1"])
     assert not is_feasible(cmodel, ["h0", "h1", "h1"])
     assert not is_feasible(cmodel, ["h0"] * 4)
@@ -203,7 +219,9 @@ def test_is_feasible_for_recursive_constraints():
 
 def test_other_families_are_rejected():
     with pytest.raises(InvalidInputError):
-        recursive_a_star(hmm=tc.create_chmm1_oracle(), observed=["o0"] * 3)
+        recursive_a_star(
+            hmm=in_family(tc.sticky_h0_count_hmm(), "oracle"), observed=["o0"] * 3
+        )
 
 
 # ---------------------------------------------------------------------
@@ -212,31 +230,31 @@ def test_other_families_are_rejected():
 
 
 def test_max_iterations_stops_the_search():
-    cmodel = ConstrainedGraphicalModel(tc.create_hmm1(), _num_h0(10, 12))
+    cmodel = ConstrainedGraphicalModel(tc.sticky_hmm(), _num_h0(10, 12))
     results = recursive_a_star(hmm=cmodel, observed=["o1"] * 20, max_iterations=3)
-    assert results.solutions == []
-    assert results.termination_condition == "max_iterations: 3"
+    assert results.solutions == ()
+    assert results.termination_condition == "max_iterations"
 
 
 def test_max_time_stops_the_search():
-    cmodel = ConstrainedGraphicalModel(tc.create_hmm1(), _num_h0(10, 12))
+    cmodel = ConstrainedGraphicalModel(tc.sticky_hmm(), _num_h0(10, 12))
     results = recursive_a_star(hmm=cmodel, observed=["o1"] * 20, max_time=0)
-    assert results.solutions == []
-    assert results.termination_condition.startswith("max_time: ")
+    assert results.solutions == ()
+    assert results.termination_condition == "max_time"
 
 
 def test_limits_that_are_not_reached_do_not_change_the_result():
-    cmodel = ConstrainedGraphicalModel(tc.create_hmm1(), _num_h0(2, 3))
+    cmodel = ConstrainedGraphicalModel(tc.sticky_hmm(), _num_h0(2, 3))
     observed = ["o0", "o1", "o1", "o0", "o1"]
     expected = recursive_a_star(hmm=cmodel, observed=observed)
     results = recursive_a_star(
         hmm=cmodel, observed=observed, max_iterations=10**6, max_time=10**6
     )
     assert results.solutions == expected.solutions
-    assert results.termination_condition == "ok"
+    assert results.termination_condition == "optimal"
 
 
 def test_debug_prints_progress(capsys):
-    cmodel = ConstrainedGraphicalModel(tc.create_hmm1(), _num_h0(10, 12))
+    cmodel = ConstrainedGraphicalModel(tc.sticky_hmm(), _num_h0(10, 12))
     recursive_a_star(hmm=cmodel, observed=["o1"] * 20, max_iterations=150, debug=True)
     assert "Iteration: 100" in capsys.readouterr().out

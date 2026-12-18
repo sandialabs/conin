@@ -9,7 +9,9 @@ options it gets and then stops the solve.  Both or_topas paths go through
 stub replaces or_topas in its module.
 """
 
+import functools
 import importlib
+import re
 import types
 
 import pyomo.environ as pyo
@@ -19,7 +21,7 @@ import pytest
 import conin.examples.hidden_markov_model as hex_
 import conin.examples.markov_network as mex
 from conin.constrained_models import ConstrainedGraphicalModel
-from conin.exceptions import InsufficientSolutionsError
+
 from conin.algorithms.inference.pyomo import (
     ip_inference,
     lp_inference,
@@ -52,15 +54,15 @@ def _stub_aos(calls):
 
 def _solve_mn(solver_options, tee=False):
     model = (
-        ConstrainedGraphicalModel(mex.ABC().pgm).representation("pyomo").create_model()
+        ConstrainedGraphicalModel(mex.abc_mn()).representation("pyomo").create_model()
     )
-    solve_pyomo_map_query_model(
+    return solve_pyomo_map_query_model(
         model, solver="or_topas", solver_options=solver_options, tee=tee
     )
 
 
 def _solve_network_flow(solver_options, tee=False):
-    chmm = hex_.create_chmm1_pyomo()
+    chmm = hex_.sticky_h0_count_hmm(family="pyomo")
     ip_inference(
         hmm=chmm,
         observed=["o0"] * 5,
@@ -129,7 +131,10 @@ def test_or_topas_gets_tee(monkeypatch, solve, topas_method, tee):
 )
 @pytest.mark.parametrize(
     "infer,make",
-    [(lp_inference, hex_.create_hmm1), (ip_inference, hex_.create_chmm1_pyomo)],
+    [
+        (lp_inference, hex_.sticky_hmm),
+        (ip_inference, functools.partial(hex_.sticky_h0_count_hmm, family="pyomo")),
+    ],
     ids=["lp_inference", "ip_inference"],
 )
 def test_network_flow_solver_options_reach_the_solver(monkeypatch, infer, make):
@@ -169,15 +174,15 @@ def _raising_aos(error):
                 "No-good cut analysis cannot be applied, SolverStatus = error, "
                 "TerminationCondition = infeasible"
             ),
-            InsufficientSolutionsError,
-            "the model is infeasible",
+            "infeasible_or_zero_probability",
+            None,
         ),
         (
             Exception(
                 "No-good cut analysis cannot be applied, SolverStatus = aborted, "
                 "TerminationCondition = maxTimeLimit"
             ),
-            RuntimeError,
+            "solver_error",
             "The 'or_topas' solver failed: .* maxTimeLimit",
         ),
         # Other errors are not translated.
@@ -188,9 +193,14 @@ def _raising_aos(error):
 def test_or_topas_errors(monkeypatch, error, expected, match):
     monkeypatch.setattr(solve_module, "or_topas_available", True)
     monkeypatch.setattr(solve_module, "aos", _raising_aos(error), raising=False)
+    if isinstance(expected, str):
+        # A failed first solve is a result, not an exception.
+        results = _solve_mn(None)
+        assert results.solutions == ()
+        assert results.termination_condition == expected
+        if match is not None:
+            assert re.search(match, results.termination_message)
+        return
     with pytest.raises(expected, match=match) as excinfo:
         _solve_mn(None)
-    if expected is type(error):
-        assert excinfo.value is error
-    else:
-        assert excinfo.value.__cause__ is error
+    assert excinfo.value is error

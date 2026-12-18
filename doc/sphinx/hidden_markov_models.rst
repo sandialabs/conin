@@ -7,7 +7,7 @@ create constrained hidden Markov models.
 Hidden Markov models
 --------------------
 
-The ``create_hmm1`` example is a compact starting point. It defines start,
+The ``sticky_hmm`` example is a compact starting point. It defines start,
 transition, and emission probabilities and then passes them to the
 ``HiddenMarkovModel`` constructor.
 
@@ -132,10 +132,10 @@ or ``None``. ``load_model`` also reads the files written by the
 
 .. testcode::
 
-   from conin.examples.hidden_markov_model import create_hmm1
+   from conin.examples.hidden_markov_model import sticky_hmm
    from conin import load_model, save_model
 
-   hmm = create_hmm1()
+   hmm = sticky_hmm()
    save_model(hmm, "hmm.json")
 
    loaded = load_model("hmm.json")
@@ -189,7 +189,6 @@ the unrolled model; no constraints, Toulbar2 or smoek constraints) and
 HMM, are ``chmm.representation("mvr").mvrs``). The torch MVR algorithms in
 ``conin.algorithms.inference.mvr``, ``conin.algorithms.other_queries.mvr``,
 ``conin.algorithms.learning.mvr`` and ``conin.algorithms.sampling.mvr``
-(all of them can also be imported from ``conin.algorithms.mvr``)
 take a ``ConstrainedGraphicalModel`` with MVR
 constraints; see the notebooks in ``doc/notebooks/MVR``.
 ``map_query(chmm, method="mvr_viterbi", evidence=observed)`` runs the MVR
@@ -198,16 +197,20 @@ Viterbi (``mvr_viterbi``) through the common entry point.
 Oracle constraints
 ^^^^^^^^^^^^^^^^^^
 
-``create_chmm1_oracle`` uses two oracle constraints to restrict the number of
-``"h0"`` states in the hidden sequence.
+``sticky_h0_count_hmm()`` restricts the number of ``"h0"`` states in the
+hidden sequence to 10--12 with the ready-made constraint
+``state_count("h0", at_least=10, at_most=12)`` (see
+:doc:`api_library_constraints`), which every method can use. The sections
+below write the same condition by hand in each constraint family. As two
+oracle constraints:
 
 .. testcode::
 
    from conin import HiddenMarkovModel, ConstrainedGraphicalModel
    from conin.constraints import OracleConstraint
-   from conin.examples.hidden_markov_model import create_hmm1
+   from conin.examples.hidden_markov_model import sticky_hmm
 
-   hmm = create_hmm1()
+   hmm = sticky_hmm()
 
    num_zeros_greater_than_nine = OracleConstraint(
        func=lambda states: sum(1 for v in states.values() if v == "h0") > 9,
@@ -226,16 +229,16 @@ Oracle constraints
 Pyomo constraints
 ^^^^^^^^^^^^^^^^^
 
-``create_chmm1_pyomo`` expresses the same condition algebraically:
+``sticky_h0_count_hmm(family="pyomo")`` expresses the condition algebraically:
 
 .. testcode::
 
    import pyomo.environ as pe
    import conin
    from conin import ConstrainedGraphicalModel
-   from conin.examples.hidden_markov_model import create_hmm1
+   from conin.examples.hidden_markov_model import sticky_hmm
 
-   hmm = create_hmm1()
+   hmm = sticky_hmm()
 
    @conin.pyomo_constraint_fn()
    def num_zeros_greater_than_nine(model, data):
@@ -257,14 +260,14 @@ Pyomo constraints
 Toulbar2 constraints
 ^^^^^^^^^^^^^^^^^^^^
 
-``create_chmm1_toulbar2`` uses the Toulbar2 linear-constraint interface:
+``sticky_h0_count_hmm(family="toulbar2")`` uses the Toulbar2 linear-constraint interface:
 
 .. testcode::
 
    from conin import toulbar2_constraint_fn, ConstrainedGraphicalModel
-   from conin.examples.hidden_markov_model import create_hmm1
+   from conin.examples.hidden_markov_model import sticky_hmm
 
-   hmm = create_hmm1()
+   hmm = sticky_hmm()
 
    @toulbar2_constraint_fn()
    def num_zeros_greater_than_nine(model, data):
@@ -293,14 +296,14 @@ the Toulbar2 model.
 Oracle constraints with node scoping
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``create_chmm1_oracle_ve`` adds the same logic through generated factors:
+As oracle constraints with a scope, the same logic becomes generated factors:
 
 .. testcode::
 
    from conin import oracle_constraint_fn, ConstrainedGraphicalModel
-   from conin.examples.hidden_markov_model import create_hmm1
+   from conin.examples.hidden_markov_model import sticky_hmm
 
-   hmm = create_hmm1()
+   hmm = sticky_hmm()
 
    def nodes(data):
        for t in data.T:
@@ -330,14 +333,13 @@ Recursive constraints
 A ``RecursiveConstraint`` summarises a prefix of the hidden sequence in a
 hashable state, updated one hidden state at a time. ``recursive_a_star`` merges
 prefixes with the same state, which can make it much faster than A* with an
-oracle constraint. ``create_chmm1_recursive`` expresses the condition of
-``create_chmm1_oracle`` this way:
+oracle constraint. The condition as a recursive constraint:
 
 .. testcode::
 
    from conin import ConstrainedGraphicalModel
    from conin.constraints import RecursiveConstraint
-   from conin.examples.hidden_markov_model import create_hmm1
+   from conin.examples.hidden_markov_model import sticky_hmm
    from conin.algorithms.inference.recursive import recursive_a_star
 
    lb, ub = 10, 12
@@ -347,7 +349,7 @@ oracle constraint. ``create_chmm1_recursive`` expresses the condition of
        feasible=lambda n: lb <= n <= ub,
        feasible_partial=lambda n, t, T: n + (T - t) >= lb and n <= ub,
    )
-   chmm = ConstrainedGraphicalModel(create_hmm1(), num_zeros)
+   chmm = ConstrainedGraphicalModel(sticky_hmm(), num_zeros)
 
    results = recursive_a_star(hmm=chmm, observed=["o0"] * 15)
    print(results.solution.states.count("h0"))
@@ -384,5 +386,5 @@ Notes
   the same constraint family.
 - See :doc:`disjunctive_constraints` for a larger example: a disjunction
   stated as smoek, oracle and recursive constraints.
-- ``create_hmm1`` and ``create_chmm1_*`` are the simplest tested examples for
+- ``sticky_hmm`` and ``create_chmm1_*`` are the simplest tested examples for
   documentation and experimentation.

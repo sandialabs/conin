@@ -43,18 +43,18 @@ Model files
 
 Exceptions
    :exc:`~conin.exceptions.InvalidInputError`,
-   :exc:`~conin.exceptions.InsufficientSolutionsError`,
    :exc:`~conin.exceptions.ModelFileError`
 
 Everything else is in the subpackages, which ``import conin`` also loads:
-:mod:`conin.graphical_models` (e.g. ``random_hmm``, the model conversions),
+:mod:`conin.graphical_models` (e.g. the model conversions and the random
+models ``random_mn``, ``random_bn``, ``random_dbn`` and ``random_hmm``),
 :mod:`conin.constrained_models`, :mod:`conin.constraints` (the constraint
 classes and constraint libraries), :mod:`conin.algorithms` (the HMM-specific
 inference functions, ``partial_is_feasible``, sampling and learning),
 :mod:`conin.io` (the format-specific readers and writers),
 :mod:`conin.representations` and :mod:`conin.config`.  The example models in
 :mod:`conin.examples` are imported by module, e.g.
-``from conin.examples.hidden_markov_model import create_hmm1``.
+``from conin.examples.hidden_markov_model import sticky_hmm``.
 
 Solver Configuration
 --------------------

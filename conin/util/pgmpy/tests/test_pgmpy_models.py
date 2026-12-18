@@ -25,14 +25,30 @@ from conin.graphical_models import (
 from conin.util.pgmpy import convert_pgmpy_to_conin
 from conin.tests.optional import needs_pgmpy
 
+from conin.examples.tests.expected import expected_states
+
 from . import pgmpy_models
 
 pytestmark = needs_pgmpy
 
 
+_MODULES = {
+    "mn": "markov_network",
+    "bn": "bayesian_network",
+    "dbn": "dynamic_bayesian_network",
+}
+
+
+def _twin_name(name):
+    """The conin example a pgmpy model describes (``<example>_pgmpy``)."""
+    return name.removesuffix("_pgmpy")
+
+
 def _twin(name):
-    module, function = pgmpy_models.CONIN_TWINS[name].split(".")
-    return getattr(importlib.import_module(f"conin.examples.{module}"), function)()
+    example = _twin_name(name)
+    kind = example.rsplit("_", 1)[1]
+    module = importlib.import_module(f"conin.examples.{_MODULES[kind]}")
+    return getattr(module, example)()
 
 
 def _assignments(pgm, rng, limit=500):
@@ -46,11 +62,10 @@ def _assignments(pgm, rng, limit=500):
             yield {n: rng.choice(pgm.states[n]) for n in nodes}
 
 
-@pytest.mark.parametrize("name", sorted(pgmpy_models.CONIN_TWINS))
+@pytest.mark.parametrize("name", sorted(pgmpy_models.TWINS))
 def test_converted_model_matches_its_conin_twin(name):
-    example = getattr(pgmpy_models, name)()
-    converted = convert_pgmpy_to_conin(example.pgm)
-    expected = _twin(name).pgm
+    converted = convert_pgmpy_to_conin(getattr(pgmpy_models, name)())
+    expected = _twin(name)
     assert type(converted) is type(expected)
     if isinstance(expected, DynamicDiscreteBayesianNetwork):
         converted = create_bn_from_dbn(dbn=converted, start=0, stop=2)
@@ -69,18 +84,16 @@ def test_converted_model_matches_its_conin_twin(name):
     "name",
     [
         name
-        for name in sorted(pgmpy_models.CONIN_TWINS)
-        if "DDBN" not in name and "weather" not in name
+        for name in sorted(pgmpy_models.TWINS)
+        if not _twin_name(name).endswith("_dbn")
     ],
 )
 def test_converted_model_has_the_map_solution(name):
-    example = getattr(pgmpy_models, name)()
-    if example.solutions[0].states is None:
-        pytest.skip(f"{name} has no recorded MAP solution")
     results = map_query(
-        convert_pgmpy_to_conin(example.pgm), method="variable_elimination"
+        convert_pgmpy_to_conin(getattr(pgmpy_models, name)()),
+        method="variable_elimination",
     )
-    assert results.solution.states == example.solutions[0].states
+    assert results.solution.states == expected_states(_twin_name(name))
 
 
 @pytest.mark.parametrize(
@@ -94,6 +107,6 @@ def test_converted_model_has_the_map_solution(name):
     ids=["map_query", "log_probability_query", "log_potential", "log_probability"],
 )
 def test_pgmpy_models_are_rejected(query):
-    pgm = pgmpy_models.cancer1_BN_pgmpy().pgm
+    pgm = pgmpy_models.cancer_bn_pgmpy()
     with pytest.raises(TypeError, match="convert them with conin.util.pgmpy"):
         query(pgm)

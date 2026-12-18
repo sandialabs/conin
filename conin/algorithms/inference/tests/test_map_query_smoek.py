@@ -10,7 +10,9 @@ import itertools
 from types import SimpleNamespace
 
 import pytest
+
 from conin.util import try_import
+from conin.examples.tests.builders import in_family
 
 with try_import() as smoek_available:
     import smoek  # noqa: F401
@@ -21,16 +23,15 @@ if not smoek_available:
 
 import pyomo.environ as pyo
 
-from conin.config import default_mip_solver
-from conin.examples.bayesian_network import cancer1_BN
-from conin.examples.hidden_markov_model import create_chmm1_smoek, create_hmm1
+from conin.examples.bayesian_network import cancer_bn
+from conin.examples.hidden_markov_model import sticky_h0_count_hmm, sticky_hmm
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.algorithms.inference import map_query
 from conin.algorithms.feasibility import is_feasible
 from conin.algorithms.scoring import log_potential
 from conin.exceptions import InvalidInputError
 from conin import pyomo_constraint_fn, smoek_constraint_fn
-from conin.util import try_import
+from conin.tests.optional import needs_mip
 
 with try_import() as pytoulbar2_available:
     import pytoulbar2  # noqa: F401
@@ -38,7 +39,6 @@ with try_import() as pytoulbar2_available:
 skipif_toulbar2_not_available = pytest.mark.skipif(
     not pytoulbar2_available, reason="pytoulbar2 not installed"
 )
-needs_mip = pytest.mark.skipif(default_mip_solver is None, reason="no MIP solver")
 
 
 EVIDENCE = {"Pollution": 0, "Smoker": 1}
@@ -132,7 +132,7 @@ def brute_force_map(pgm, accepts, data):
 @pytest.mark.parametrize("case", list(CASES))
 def test_smoek_constraints_match_brute_force(case, method):
     expression, accepts, data = CASES[case]
-    pgm = cancer1_BN().pgm
+    pgm = cancer_bn()
 
     @smoek_constraint_fn()
     def constraint(model, data):
@@ -157,7 +157,7 @@ class TestBasicSmoekConstraints:
     @needs_mip
     def test_comparison_with_traditional_syntax(self):
         """Test that algebraic and traditional syntax produce same results."""
-        pgm = cancer1_BN().pgm
+        pgm = cancer_bn()
 
         # Traditional syntax
         @pyomo_constraint_fn()
@@ -199,7 +199,7 @@ class TestBasicSmoekConstraints:
         The integer program accepts both families; toulbar2 accepts neither
         Pyomo constraints nor the mix.
         """
-        pgm = cancer1_BN().pgm
+        pgm = cancer_bn()
 
         @pyomo_constraint_fn()
         def traditional_constraint(model):
@@ -296,7 +296,7 @@ NOT_TOULBAR2_CASES = {
 
 def _aux_variable_model(expression):
     constraint = smoek_constraint_fn(name="no_both")(expression)
-    return ConstrainedGraphicalModel(cancer1_BN().pgm, constraints=constraint)
+    return ConstrainedGraphicalModel(cancer_bn(), constraints=constraint)
 
 
 @pytest.mark.parametrize(
@@ -312,7 +312,7 @@ def test_smoek_variables_match_brute_force(case, method):
     result = map_query(
         _aux_variable_model(expression), method=method, evidence=EVIDENCE
     )
-    score, expected = brute_force_map(cancer1_BN().pgm, accepts, None)
+    score, expected = brute_force_map(cancer_bn(), accepts, None)
     assert dict(result.solution.states, **EVIDENCE) == expected
     assert result.solution.log_potential == pytest.approx(score)
 
@@ -324,7 +324,7 @@ def test_integer_program_supports_other_smoek_variables(case):
     result = map_query(
         _aux_variable_model(expression), method="integer_program", evidence=EVIDENCE
     )
-    _, expected = brute_force_map(cancer1_BN().pgm, accepts, None)
+    _, expected = brute_force_map(cancer_bn(), accepts, None)
     assert dict(result.solution.states, **EVIDENCE) == expected
 
 
@@ -338,7 +338,7 @@ def test_toulbar2_rejects_continuous_and_unbounded_smoek_variables(case):
 
 @skipif_toulbar2_not_available
 def test_toulbar2_smoek_variables_on_an_hmm():
-    """An integer counter of the time steps in h0, as create_chmm1_smoek."""
+    """An integer counter of the time steps in h0, as the smoek form of sticky_h0_count_hmm."""
 
     @smoek_constraint_fn
     def ten_to_twelve_zeros(M, D):
@@ -346,9 +346,11 @@ def test_toulbar2_smoek_variables_on_an_hmm():
         return M.zeros == sum(M.V("H", t, "h0") for t in D.T)
 
     observed = ["o0"] * 15
-    cmodel = ConstrainedGraphicalModel(create_hmm1(), constraints=ten_to_twelve_zeros)
+    cmodel = ConstrainedGraphicalModel(sticky_hmm(), constraints=ten_to_twelve_zeros)
     result = map_query(cmodel, method="toulbar2", evidence=observed)
-    expected = map_query(create_chmm1_smoek(), method="toulbar2", evidence=observed)
+    expected = map_query(
+        in_family(sticky_h0_count_hmm(), "smoek"), method="toulbar2", evidence=observed
+    )
     assert result.solutions == expected.solutions
     assert 10 <= result.solution.states.count("h0") <= 12
 
@@ -367,11 +369,11 @@ def test_smoek_names_do_not_replace_integer_program_components(name, caplog):
             m.add_components(**{"both": both, name: con, "aux": aux})
 
     cpgm = ConstrainedGraphicalModel(
-        cancer1_BN().pgm, constraints=smoek_constraint_fn(name="no_both")(no_both)
+        cancer_bn(), constraints=smoek_constraint_fn(name="no_both")(no_both)
     )
     result = map_query(cpgm, method="integer_program", evidence=EVIDENCE)
     score, expected = brute_force_map(
-        cancer1_BN().pgm,
+        cancer_bn(),
         lambda s, d: V(s, "Dyspnoea", 1) + V(s, "Xray", 1) <= 1,
         None,
     )
@@ -389,11 +391,11 @@ def test_smoek_names_do_not_replace_toulbar2_translation_attributes(name, caplog
         m.add_components(**{name: con})
 
     cpgm = ConstrainedGraphicalModel(
-        cancer1_BN().pgm, constraints=smoek_constraint_fn(name="no_both")(no_both)
+        cancer_bn(), constraints=smoek_constraint_fn(name="no_both")(no_both)
     )
     result = map_query(cpgm, method="toulbar2", evidence=EVIDENCE)
     _, expected = brute_force_map(
-        cancer1_BN().pgm,
+        cancer_bn(),
         lambda s, d: V(s, "Dyspnoea", 1) + V(s, "Xray", 1) <= 1,
         None,
     )
@@ -422,7 +424,7 @@ def test_a_star_rejects_smoek_variables():
         M.any_h0 = smoek.binary_variable()
         return M.any_h0 <= sum(M.V("H", t, "h0") for t in D.T)
 
-    cmodel = ConstrainedGraphicalModel(create_hmm1(), constraints=some_h0)
+    cmodel = ConstrainedGraphicalModel(sticky_hmm(), constraints=some_h0)
     with pytest.raises(NotImplementedError, match="variable any_h0, which.*A\\*"):
         map_query(cmodel, method="a_star", evidence=["o0"] * 3)
 

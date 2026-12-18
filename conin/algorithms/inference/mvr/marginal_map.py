@@ -1,15 +1,25 @@
 import math
+import time
 import warnings
 from collections.abc import Iterable
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, ClassVar
 
 import numpy as np
 import torch
 
 from conin.constrained_models import ConstrainedGraphicalModel
-from conin.exceptions import InvalidInputError
+from conin.exceptions import InfeasibleQueryError, InvalidInputError
 from conin.graphical_models import HiddenMarkovModel
 
+from conin.algorithms.results import TerminationCondition
+from conin.algorithms.inference.results import (
+    MapQueryResults,
+    MapSolution,
+    RawMapResults,
+    RawSolution,
+    finish,
+)
 from conin.algorithms.util.mvr_kernels import (
     ACCUM_DTYPE,
     NEG_INF,
@@ -18,6 +28,7 @@ from conin.algorithms.util.mvr_kernels import (
     _initial_sumprod_message,
     _maxplus_step,
     _model_parts,
+    _resolve_horizon,
     _sum_step,
     _sum_step_backward,
 )
@@ -154,6 +165,23 @@ def _resolve_query_times(query_times: Iterable[int] | None, T: int) -> list[int]
 # ======================================================================
 
 
+@dataclass(frozen=True, kw_only=True)
+class MvrMarginalMapSolution(MapSolution):
+    """The solution of :func:`mvr_marginal_map`.
+
+    A :class:`~conin.algorithms.inference.results.MapSolution` whose
+    ``states`` is ``{query time: hidden state}`` and whose ``log_potential``
+    is the log of the maximized marginal, ``log P(h_Q, observed)`` (the
+    other times summed out).  ``augmented`` is the decoded augmented path at
+    the query times (a read-only list; each entry carries its ``time``), or
+    ``None`` if it was not asked for.
+    """
+
+    FROZEN_FIELDS: ClassVar[tuple[str, ...]] = ("states", "augmented")
+
+    augmented: list[Any] | None = None
+
+
 def mvr_marginal_map(
     model: HiddenMarkovModel | ConstrainedGraphicalModel,
     observed: list[Any] | dict[int, Any],
@@ -163,8 +191,7 @@ def mvr_marginal_map(
     dtype: Any = torch.float32,
     device: Any = "cpu",
     return_augmented: bool = True,
-    return_score: bool = False,
-) -> list[Any] | tuple[Any, ...]:
+) -> MapQueryResults:
     """Marginal-MAP decoding of an MVR-augmented constrained HMM at chosen times.
 
     Marginal-MAP inference over the augmented chain for a subset of times. The
@@ -197,19 +224,78 @@ def mvr_marginal_map(
     device : str or torch.device, optional
         Torch device.
     return_augmented : bool, optional
-        If ``True``, also return the decoded augmented path.
-    return_score : bool, optional
-        If ``True``, also return the log of the maximized marginal.
+        If ``True``, decode the augmented path into the solution's
+        ``augmented``; otherwise it is ``None``.
 
     Returns
     -------
-    hidden_path : list
-        Hidden states at the query times, in external labels, in time order.
-    augmented_path : list[dict], optional
-        Returned when ``return_augmented`` is ``True``. Each entry carries the
-        global ``time`` it refers to.
-    best_logprob : float, optional
-        Returned when ``return_score`` is ``True``.
+    MapQueryResults
+        One :class:`MvrMarginalMapSolution`: ``states`` maps each query time
+        (in time order) to its hidden state in external labels, and
+        ``log_potential`` is the log of the maximized marginal.  If no path
+        satisfies the MVRs with positive probability, there is no solution
+        and ``termination_condition`` is ``"infeasible_or_zero_probability"``;
+        ``termination_message`` says where the search found it.
+    """
+    T, _ = _resolve_horizon(observed, time_horizon)
+    times = _resolve_query_times(query_times, T)
+    if len(times) == T:
+        warnings.warn(
+            "query_times covers the whole horizon, so this reduces to Viterbi. "
+            "mvr_viterbi computes the same result more cheaply.",
+            UserWarning,
+            stacklevel=2,
+        )
+    start = time.perf_counter()
+    try:
+        states, augmented, log_score = _marginal_map_search(
+            model,
+            observed,
+            time_horizon=time_horizon,
+            times=times,
+            dtype=dtype,
+            device=device,
+            return_augmented=return_augmented,
+        )
+    except InfeasibleQueryError as e:
+        return finish(
+            RawMapResults.none(
+                time.perf_counter() - start,
+                TerminationCondition.infeasible_or_zero_probability,
+                f"{e} (the constraints exclude every path, or the allowed ones "
+                "have probability zero)",
+                solution_class=MvrMarginalMapSolution,
+            )
+        )
+    return finish(
+        RawMapResults(
+            solutions=[
+                RawSolution(
+                    states=states,
+                    log_potential=log_score,
+                    fields=dict(augmented=augmented),
+                )
+            ],
+            solve_time=time.perf_counter() - start,
+            solution_class=MvrMarginalMapSolution,
+        )
+    )
+
+
+def _marginal_map_search(
+    model: HiddenMarkovModel | ConstrainedGraphicalModel,
+    observed: list[Any] | dict[int, Any],
+    *,
+    time_horizon: int | None,
+    times: list[int],
+    dtype: Any,
+    device: Any,
+    return_augmented: bool,
+) -> tuple[dict[int, Any], list[dict[str, Any]] | None, float]:
+    """The marginal-MAP search of :func:`mvr_marginal_map` over ``times``.
+
+    Returns ``({time: hidden state}, augmented path or None, log score)``;
+    raises ``InfeasibleQueryError`` if no feasible path exists.
     """
     hmm, constraints = _model_parts(model)
     ctx = _build_sumprod_ctx(
@@ -222,7 +308,7 @@ def mvr_marginal_map(
     )
 
     matvec = ctx["matvec"]
-    K, T = ctx["K"], ctx["T"]
+    K = ctx["K"]
     mvr_infos = ctx["mvr_infos"]
     active_by_time = ctx["active_by_time"]
     dims_by_time = ctx["dims_by_time"]
@@ -230,19 +316,9 @@ def mvr_marginal_map(
     log_emit_weights = ctx["log_emit_weights"]
     log_transition_t = ctx["log_transition_t"]
 
-    times = _resolve_query_times(query_times, T)
-
-    if len(times) == T:
-        warnings.warn(
-            "query_times covers the whole horizon, so this reduces to Viterbi. "
-            "mvr_viterbi computes the same result more cheaply.",
-            UserWarning,
-            stacklevel=2,
-        )
-
     def check_feasible(V: Any, where: str) -> None:
         if not torch.isfinite(V.max()):
-            raise InvalidInputError(f"No feasible augmented path {where}.")
+            raise InfeasibleQueryError(f"No feasible augmented path {where}.")
 
     # Sum out everything before the first query time.
     V = _forward_prefix(ctx, times[0]).reshape(shapes[times[0]])
@@ -312,8 +388,11 @@ def mvr_marginal_map(
 
     augmented_index_path.reverse()
 
-    hidden_path = [matvec.hidden_states[aug_idx[0]] for aug_idx in augmented_index_path]
-
+    states = {
+        t: matvec.hidden_states[aug_idx[0]]
+        for t, aug_idx in zip(times, augmented_index_path)
+    }
+    augmented_path = None
     if return_augmented:
         augmented_path = _decode_dynamic_augmented_path(
             augmented_index_path,
@@ -321,13 +400,4 @@ def mvr_marginal_map(
             mvr_infos,
             times=times,
         )
-
-        if return_score:
-            return hidden_path, augmented_path, log_score
-
-        return hidden_path, augmented_path
-
-    if return_score:
-        return hidden_path, log_score
-
-    return hidden_path
+    return states, augmented_path, log_score

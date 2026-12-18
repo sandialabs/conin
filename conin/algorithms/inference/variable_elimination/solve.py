@@ -9,9 +9,11 @@ import munch
 from pyomo.common.timing import TicTocTimer
 
 from conin.algorithms.inference.results import (
-    TerminationCondition,
     MapQueryResults,
-    MAPSolution,
+    RawMapResults,
+    RawSolution,
+    TerminationCondition,
+    finish,
 )
 from conin.algorithms.util.variable_elimination import max_product
 from conin.io import save_model
@@ -29,7 +31,7 @@ def solve_variable_elimination_map_query_model(
     *,
     variables: Collection[Any] | None = None,
     evidence: Mapping[Any, Any] | None = None,
-) -> munch.Munch:
+) -> MapQueryResults:
     """MAP query on a Markov network with variable elimination.
 
     Parameters
@@ -45,12 +47,14 @@ def solve_variable_elimination_map_query_model(
 
     Returns
     -------
-    munch.Munch
+    MapQueryResults
         ``solution`` (``states``, a dict; ``log_potential`` and
-        ``solver_objective`` are ``None``), ``solutions`` (``[solution]``),
-        ``termination_condition`` (``"ok"``) and ``solve_time``; see
+        ``solver_objective`` are ``None``), ``solutions`` (``(solution,)``),
+        ``status``, ``termination_condition``, ``termination_message`` and
+        ``solve_time``; see
         :mod:`conin.algorithms.inference.results`.  If the evidence (with the
-        constraint factors) has probability zero, there is no solution.
+        constraint factors) has probability zero, there is no solution
+        (``infeasible_or_zero_probability``: constraint factors are zeros too).
 
     Raises
     ------
@@ -58,6 +62,16 @@ def solve_variable_elimination_map_query_model(
         For an unknown variable or state, or a variable that is also
         evidence.
     """
+    return finish(_max_product(model, variables=variables, evidence=evidence))
+
+
+def _max_product(
+    model: DiscreteMarkovNetwork,
+    *,
+    variables: Collection[Any] | None,
+    evidence: Mapping[Any, Any] | None,
+) -> RawMapResults:
+    """:func:`solve_variable_elimination_map_query_model`, unfinished."""
     solver_timer = TicTocTimer()
     solver_timer.tic(None)
     value, states = max_product(
@@ -65,15 +79,13 @@ def solve_variable_elimination_map_query_model(
     )
     solve_time = solver_timer.toc(None)
     if value == -math.inf:
-        return MapQueryResults(
-            solve_time=solve_time,
-            termination_condition=TerminationCondition.infinite_loglikelihood,
+        return RawMapResults.none(
+            solve_time,
+            TerminationCondition.infeasible_or_zero_probability,
+            "Every assignment consistent with the evidence has probability zero "
+            "(a zero of a factor, or a constraint factor that excludes it).",
         )
-    return MapQueryResults(
-        solutions=[MAPSolution(states=states)],
-        solve_time=solve_time,
-        termination_condition=TerminationCondition.ok,
-    )
+    return RawMapResults(solutions=[RawSolution(states=states)], solve_time=solve_time)
 
 
 def _with_timing(timing: bool, func: Callable[[], R]) -> R:
@@ -92,7 +104,7 @@ def _with_timing(timing: bool, func: Callable[[], R]) -> R:
 
 def _solve_variable_elimination(
     repn: VariableEliminationRepresentation, q: munch.Munch
-) -> munch.Munch:
+) -> RawMapResults:
     """Solve a MAP query on a ``"variable_elimination"`` representation of an MN, BN or DBN.
 
     ``q`` is the query of :func:`~conin.algorithms.inference.map_query` (``variables``,
@@ -108,15 +120,12 @@ def _solve_variable_elimination(
     solution_with_evidence = options.pop("solution_with_evidence", False)
     reject_unexpected_options(options, "map_query(method='variable_elimination')")
 
-    def _execute() -> munch.Munch:
+    def _execute() -> RawMapResults:
         if write_uai_file:
             save_model(repn.ve_model, write_uai_file)
-        results = solve_variable_elimination_map_query_model(
-            repn.ve_model, variables=q.variables, evidence=q.evidence
-        )
+        raw = _max_product(repn.ve_model, variables=q.variables, evidence=q.evidence)
         if solution_with_evidence and q.evidence:
-            for soln in results.solutions:
-                soln.states.update(q.evidence)
-        return results
+            raw.map_states(lambda s: {**s.states, **q.evidence})
+        return raw
 
     return _with_timing(q.timing, _execute)

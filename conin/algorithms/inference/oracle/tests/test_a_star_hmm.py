@@ -8,14 +8,12 @@ import conin.examples.hidden_markov_model as tc
 from conin.algorithms.feasibility import is_feasible
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints import OracleConstraint
-from conin.constraints.oracle.library import (
-    occurs_at_least_once_in_time_frame_constraint,
-    occurs_only_in_time_frame_constraint,
-)
+from conin.constraints.library import occurs_in_window, occurs_only_in_window
 from conin.exceptions import InvalidInputError
 from conin.algorithms.inference.oracle import a_star
 from conin.algorithms.inference.oracle.a_star_hmm import a_star_
 from conin.algorithms.scoring import log_probability
+from conin.examples.tests.builders import in_family
 
 
 def _brute_force(cmodel, observed, num_solutions=1):
@@ -76,10 +74,10 @@ def test_pruning_rejects_the_extended_prefix_not_its_parent():
         func=lambda states: "h0" not in states.values(),
         partial_func=lambda T, states: "h0" not in states.values(),
     )
-    cmodel = ConstrainedGraphicalModel(tc.create_hmm1(), counter.constraint)
+    cmodel = ConstrainedGraphicalModel(tc.sticky_hmm(), counter.constraint)
     observed = ["o0"] * 6
     results = a_star(observed=observed, hmm=cmodel)
-    assert results.termination_condition == "ok"
+    assert results.termination_condition == "optimal"
     assert results.solution.states == ["h1"] * 6
 
     # The extensions are checked (prefixes of length 1..T), not the parents.
@@ -89,7 +87,7 @@ def test_pruning_rejects_the_extended_prefix_not_its_parent():
 
 
 def test_pruning_reduces_the_search_without_changing_the_optimum():
-    cmodel = tc.create_chmm1_oracle()
+    cmodel = in_family(tc.sticky_h0_count_hmm(), "oracle")
     observed = ["o0"] * 20
     expected = ["h1"] * 8 + ["h0"] * 12
     # Without the pruning (it used to never fire) this search needs 983
@@ -100,7 +98,7 @@ def test_pruning_reduces_the_search_without_changing_the_optimum():
     )
     # One iteration fewer finds no solution.
     results = a_star(observed=observed, hmm=cmodel, max_iterations=505)
-    assert results.solution is None and results.solutions == []
+    assert results.solution is None and results.solutions == ()
 
 
 # ---------------------------------------------------------------------
@@ -112,40 +110,44 @@ def test_pruning_reduces_the_search_without_changing_the_optimum():
 def test_no_solution_within_max_iterations_is_reported():
     # termination_condition says why the search stopped (it was overwritten
     # with "infeasible").
-    cmodel = tc.create_chmm1_oracle()
+    cmodel = in_family(tc.sticky_h0_count_hmm(), "oracle")
     results = a_star(observed=["o0"] * 20, hmm=cmodel, max_iterations=505)
     assert results.solution is None
-    assert results.solutions == []
-    assert results.termination_condition == "max_iterations: 505"
+    assert results.solutions == ()
+    assert results.termination_condition == "max_iterations"
+    assert results.status == "aborted"
+    assert "Found 0 of the 1 solutions" in results.termination_message
+    assert "max_iterations=505" in results.termination_message
     assert results.solve_time >= 0
 
 
 def test_max_time_stops_the_search():
-    cmodel = tc.create_chmm1_oracle()
+    cmodel = in_family(tc.sticky_h0_count_hmm(), "oracle")
     results = a_star(observed=["o0"] * 20, hmm=cmodel, max_time=0)
     assert results.solution is None
-    assert results.termination_condition.startswith("max_time: ")
+    assert results.termination_condition == "max_time"
+    assert results.status == "aborted"
 
 
 def test_max_prefixes_stops_the_search():
-    cmodel = tc.create_chmm1_oracle()
+    cmodel = in_family(tc.sticky_h0_count_hmm(), "oracle")
     results = a_star(observed=["o0"] * 20, hmm=cmodel, max_prefixes=50)
     assert results.solution is None
-    assert results.termination_condition == "max_prefixes: 51"
+    assert results.termination_condition == "max_prefixes"
 
 
 def test_max_prefixes_through_map_query():
     from conin.algorithms.inference import map_query
 
-    cmodel = tc.create_chmm1_oracle()
+    cmodel = in_family(tc.sticky_h0_count_hmm(), "oracle")
     results = map_query(cmodel, method="a_star", evidence=["o0"] * 20, max_prefixes=50)
-    assert results.termination_condition == "max_prefixes: 51"
+    assert results.termination_condition == "max_prefixes"
 
 
 def test_a_partial_check_prunes_without_changing_the_result():
     from conin import oracle_constraint_fn
 
-    hmm = tc.create_chmm1_oracle().model
+    hmm = in_family(tc.sticky_h0_count_hmm(), "oracle").model
     calls = []
 
     def at_most_two_h1(states):
@@ -166,7 +168,7 @@ def test_a_partial_check_prunes_without_changing_the_result():
 
 
 def test_limits_that_are_not_reached_do_not_change_the_result():
-    cmodel = tc.create_chmm1_oracle()
+    cmodel = in_family(tc.sticky_h0_count_hmm(), "oracle")
     observed = ["o0"] * 12
     expected = a_star(observed=observed, hmm=cmodel)
     results = a_star(
@@ -177,11 +179,11 @@ def test_limits_that_are_not_reached_do_not_change_the_result():
         max_prefixes=10**6,
     )
     assert results.solutions == expected.solutions
-    assert results.termination_condition == "ok"
+    assert results.termination_condition == "optimal"
 
 
 def test_debug_prints_progress(capsys):
-    cmodel = tc.create_chmm1_oracle()
+    cmodel = in_family(tc.sticky_h0_count_hmm(), "oracle")
     a_star(observed=["o0"] * 20, hmm=cmodel, max_iterations=250, debug=True)
     out = capsys.readouterr().out
     assert "Iteration: 100" in out and "Iteration: 200" in out
@@ -189,45 +191,53 @@ def test_debug_prints_progress(capsys):
 
 def test_infeasible_model_is_reported():
     # At least 10 "h0" states cannot fit in 5 time steps: the heap empties.
-    cmodel = tc.create_chmm1_oracle()
+    cmodel = in_family(tc.sticky_h0_count_hmm(), "oracle")
     results = a_star(observed=["o0"] * 5, hmm=cmodel)
     assert results.solution is None
-    assert results.solutions == []
-    assert results.termination_condition == "infeasible"
+    assert results.solutions == ()
+    assert results.termination_condition == "infeasible_or_zero_probability"
 
 
 @pytest.mark.parametrize("num_solutions", [1, 3])
 def test_no_solution_is_an_error_for_any_num_solutions(num_solutions):
     # It was "ok" for num_solutions > 1 (recursive A* said "error" when its
     # first step was already infeasible, and "ok" otherwise).
-    cmodel = tc.create_chmm1_oracle()
+    cmodel = in_family(tc.sticky_h0_count_hmm(), "oracle")
     results = a_star(observed=["o0"] * 5, hmm=cmodel, num_solutions=num_solutions)
-    assert results.solutions == []
-    assert results.termination_condition == "infeasible"
+    assert results.solutions == ()
+    assert results.termination_condition == "infeasible_or_zero_probability"
 
 
 def test_fewer_solutions_than_asked_for_are_returned():
-    hmm = tc.create_hmm1()
+    hmm = tc.sticky_hmm()
     never_h1 = OracleConstraint(func=lambda states: "h1" not in states.values())
     cmodel = ConstrainedGraphicalModel(hmm, never_h1)
     results = a_star(observed=["o0"] * 3, hmm=cmodel, num_solutions=3)
     assert [s.states for s in results.solutions] == [["h0"] * 3]
     assert results.solution == results.solutions[0]
-    assert results.termination_condition == "ok"
+    assert results.termination_condition == "insufficient_solutions"
+    assert results.status == "warning"
+    assert results.termination_message.startswith(
+        "Asked for 3 solutions, but only 1 exist"
+    )
 
 
 def test_map_query_a_star_without_a_solution():
     from conin.algorithms.inference import map_query
 
-    results = map_query(tc.create_chmm1_oracle(), method="a_star", evidence=["o0"] * 5)
-    assert results.solution is None and results.solutions == []
-    assert results.termination_condition == "infeasible"
+    results = map_query(
+        in_family(tc.sticky_h0_count_hmm(), "oracle"),
+        method="a_star",
+        evidence=["o0"] * 5,
+    )
+    assert results.solution is None and results.solutions == ()
+    assert results.termination_condition == "infeasible_or_zero_probability"
 
 
 @pytest.mark.parametrize("T", [11, 12, 13, 14])
 @pytest.mark.parametrize("num_solutions", [1, 3])
-def test_chmm1_oracle_matches_brute_force(T, num_solutions):
-    cmodel = tc.create_chmm1_oracle()
+def test_sticky_h0_count_hmm_oracle_matches_brute_force(T, num_solutions):
+    cmodel = in_family(tc.sticky_h0_count_hmm(), "oracle")
     observed = (["o1", "o0", "o1"] * 5)[:T]
     results = a_star(observed=observed, hmm=cmodel, num_solutions=num_solutions)
     expected = _brute_force(cmodel, observed, num_solutions)
@@ -239,10 +249,10 @@ def test_chmm1_oracle_matches_brute_force(T, num_solutions):
 @pytest.mark.parametrize(
     "constraint",
     [
-        occurs_only_in_time_frame_constraint("h0", lower_t=2),
-        occurs_only_in_time_frame_constraint("h0", lower_t=1, upper_t=4),
-        occurs_at_least_once_in_time_frame_constraint("h1", lower_t=3),
-        occurs_at_least_once_in_time_frame_constraint("h0", lower_t=1, upper_t=3),
+        occurs_only_in_window("h0", start=2).to("oracle"),
+        occurs_only_in_window("h0", start=1, end=3).to("oracle"),
+        occurs_in_window("h1", start=3).to("oracle"),
+        occurs_in_window("h0", start=1, end=3).to("oracle"),
     ],
     ids=[
         "only_lower",
@@ -252,11 +262,11 @@ def test_chmm1_oracle_matches_brute_force(T, num_solutions):
     ],
 )
 def test_time_frame_constraints_match_brute_force(constraint):
-    # Regression: with upper_t=None, the partial functions of
+    # Regression: with no upper bound, the partial functions of
     # these two library constraints rejected completable prefixes (a prefix
     # ending in val, resp. a prefix without val yet), so the fixed pruning
     # would cut the optimum.
-    cmodel = ConstrainedGraphicalModel(tc.create_hmm1(), constraint)
+    cmodel = ConstrainedGraphicalModel(tc.sticky_hmm(), constraint)
     observed = ["o0", "o1", "o0", "o0", "o1", "o0"]
     results = a_star(observed=observed, hmm=cmodel, num_solutions=2)
     expected = _brute_force(cmodel, observed, 2)
@@ -264,14 +274,19 @@ def test_time_frame_constraints_match_brute_force(constraint):
 
 
 def test_time_frame_partial_functions_accept_completable_prefixes():
-    only = occurs_only_in_time_frame_constraint("a", lower_t=2)
-    # "a" at the last index of a prefix of a longer sequence is allowed.
+    only = occurs_only_in_window("a", start=2).to("oracle")
+    # The window [2, T) has no upper bound, so "a" may be at any step >= 2.
     assert only.partial_func(4, {0: "b", 1: "b", 2: "a"})
     assert not only.partial_func(4, {0: "a"})
-    # ... but not at the last index of the full sequence.
-    assert not only.partial_func(4, {0: "b", 1: "b", 2: "b", 3: "a"})
+    assert only.partial_func(4, {0: "b", 1: "b", 2: "b", 3: "a"})
+    # ... but not after the window's upper bound.
+    assert (
+        not occurs_only_in_window("a", start=1, end=3)
+        .to("oracle")
+        .partial_func(4, {0: "b", 1: "b", 2: "b", 3: "a"})
+    )
 
-    at_least = occurs_at_least_once_in_time_frame_constraint("a", lower_t=1)
+    at_least = occurs_in_window("a", start=1).to("oracle")
     assert at_least.partial_func(3, {0: "b", 1: "b"})
     assert not at_least.partial_func(3, {0: "b", 1: "b", 2: "b"})
     assert at_least.partial_func(3, {0: "b", 1: "b", 2: "a"})
@@ -279,10 +294,10 @@ def test_time_frame_partial_functions_accept_completable_prefixes():
 
 def test_a_star_bare_and_empty_constrained_models_agree():
     observed = ["o0", "o1", "o0", "o0"]
-    bare = a_star(observed=observed, hmm=tc.create_hmm1(), num_solutions=3)
+    bare = a_star(observed=observed, hmm=tc.sticky_hmm(), num_solutions=3)
     empty = a_star(
         observed=observed,
-        hmm=ConstrainedGraphicalModel(tc.create_hmm1()),
+        hmm=ConstrainedGraphicalModel(tc.sticky_hmm()),
         num_solutions=3,
     )
     assert [s.states for s in bare.solutions] == [s.states for s in empty.solutions]
@@ -290,9 +305,11 @@ def test_a_star_bare_and_empty_constrained_models_agree():
 
 def test_a_star_rejects_families_without_an_oracle_representation():
     with pytest.raises(InvalidInputError):
-        a_star(observed=["o0"] * 3, hmm=tc.create_chmm1_pyomo())
+        a_star(observed=["o0"] * 3, hmm=tc.sticky_h0_count_hmm(family="pyomo"))
     with pytest.raises(InvalidInputError):
-        a_star(observed=["o0"] * 3, hmm=tc.create_chmm1_recursive())
+        a_star(
+            observed=["o0"] * 3, hmm=in_family(tc.sticky_h0_count_hmm(), "recursive")
+        )
 
 
 def test_a_star_internal_needs_oracle_or_hmm():

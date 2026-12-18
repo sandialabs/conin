@@ -1,6 +1,6 @@
 import pytest
-import pyomo.opt
 
+from conin.config import default_mip_solver
 from conin.util import try_import
 
 with try_import() as or_topas_available:
@@ -9,19 +9,16 @@ with try_import() as or_topas_available:
 from conin import HiddenMarkovModel, map_query
 from conin.algorithms.inference.oracle import a_star
 from conin.constrained_models import ConstrainedGraphicalModel
-from conin.exceptions import InsufficientSolutionsError
-from conin.constraints.oracle.library import (
-    has_maximum_number_of_occurrences_constraint,
-    has_minimum_number_of_occurrences_constraint,
-)
+from conin.algorithms.inference.results import NO_SOLUTION
+from conin.constraints.library import state_count
 
 from conin.algorithms.inference.results import TerminationCondition
 from conin.algorithms.inference.pyomo import ip_inference
 
 import conin.examples.hidden_markov_model as tc
+from conin.tests.optional import needs_mip
 
-mip_solver = pyomo.opt.check_available_solvers("gurobi", "highs", "glpk")
-mip_solver = mip_solver[0] if mip_solver else None
+mip_solver = default_mip_solver
 
 # TODO IP Testing
 # TODO Viterbi/LP Testing
@@ -29,22 +26,22 @@ mip_solver = mip_solver[0] if mip_solver else None
 
 @pytest.fixture
 def hmm():
-    return tc.create_hmm1()
+    return tc.sticky_hmm()
 
 
 @pytest.fixture
 def chmm1_pyomo():
-    return tc.create_chmm1_pyomo()
+    return tc.sticky_h0_count_hmm(family="pyomo")
 
 
 @pytest.fixture
 def chmm1_pyomo_aos():
-    return tc.create_chmm1_pyomo_aos()
+    return tc.ranked_h0_cap_hmm(family="pyomo")
 
 
 @pytest.fixture
 def chmm2_pyomo_aos():
-    return tc.create_chmm2_pyomo_aos()
+    return tc.ranked_three_state_h1_cap_hmm(family="pyomo")
 
 
 @pytest.fixture
@@ -59,8 +56,8 @@ def ub():
 
 @pytest.fixture
 def constraints(lb, ub):
-    num_zeros_lb = has_minimum_number_of_occurrences_constraint(val="h0", count=lb)
-    num_zeros_ub = has_maximum_number_of_occurrences_constraint(val="h0", count=ub)
+    num_zeros_lb = state_count("h0", at_least=lb).to("oracle")
+    num_zeros_ub = state_count("h0", at_most=ub).to("oracle")
     return [num_zeros_lb, num_zeros_ub]
 
 
@@ -72,7 +69,7 @@ def chmm(hmm, constraints):
 
 class Test_Inference_ip:
 
-    @pytest.mark.skipif(not mip_solver, reason="No mip solver installed")
+    @needs_mip
     def test_ip(self, chmm, chmm1_pyomo):
         observed = ["o1", "o0", "o0", "o0", "o0", "o0", "o0", "o0", "o0", "o0"]
 
@@ -103,7 +100,7 @@ class Test_Inference_ip:
         ]
 
     @pytest.mark.skipif(not or_topas_available, reason="or_topas is not installed")
-    @pytest.mark.skipif(not mip_solver, reason="No mip solver installed")
+    @needs_mip
     def test_ip_aos_trivial(self, chmm1_pyomo):
         observed = ["o1", "o0", "o0", "o0", "o0", "o0", "o0", "o0", "o0", "o0"]
         solver_options = dict(
@@ -142,7 +139,7 @@ class Test_Inference_ip:
         ]
 
     @pytest.mark.skipif(not or_topas_available, reason="or_topas is not installed")
-    @pytest.mark.skipif(not mip_solver, reason="No mip solver installed")
+    @needs_mip
     def test_ip_aos_1(self, chmm1_pyomo_aos):
         # this test does not run into the constraints that limit inference
         observed = ["o1", "o0", "o0", "o0", "o0", "o0", "o0", "o0", "o0", "o0"]
@@ -192,7 +189,7 @@ class Test_Inference_ip:
         ]
 
     @pytest.mark.skipif(not or_topas_available, reason="or_topas is not installed")
-    @pytest.mark.skipif(not mip_solver, reason="No mip solver installed")
+    @needs_mip
     def test_ip_aos_2(self, chmm1_pyomo_aos):
         # this test does run into the constraints that limit inference
         observed = [
@@ -247,7 +244,7 @@ class Test_Inference_ip:
         ]
 
     @pytest.mark.skipif(not or_topas_available, reason="or_topas is not installed")
-    @pytest.mark.skipif(not mip_solver, reason="No mip solver installed")
+    @needs_mip
     def test_ip_aos_3(self, chmm2_pyomo_aos):
         # this test does not run into the constraints that limit inference
 
@@ -330,7 +327,7 @@ class Test_Inference_ip:
         ]
 
     @pytest.mark.skipif(not or_topas_available, reason="or_topas is not installed")
-    @pytest.mark.skipif(not mip_solver, reason="No mip solver installed")
+    @needs_mip
     def test_ip_aos_4(self, chmm2_pyomo_aos):
         # this test does run into the constraints that limit inference
         # length = 14
@@ -427,7 +424,7 @@ class Test_Inference_ip:
             "h0",
         ]
 
-    @pytest.mark.skipif(not mip_solver, reason="No mip solver installed")
+    @needs_mip
     def test_ip2(self, chmm, chmm1_pyomo):
         observed = ["o1", "o1", "o1", "o1", "o1", "o1", "o1", "o1", "o1", "o1"]
 
@@ -458,9 +455,9 @@ class Test_Inference_ip:
             "h0",
         ]
 
-    @pytest.mark.skipif(not mip_solver, reason="No mip solver installed")
+    @needs_mip
     def test_ip_deterministic_hmm(self):
-        hmm = tc.create_chmm1_pyomo()
+        hmm = tc.sticky_h0_count_hmm(family="pyomo")
 
         observed = ["o0"] + ["o1"] * 14
         hidden = (
@@ -497,7 +494,7 @@ def _deterministic_emission_hmm():
 
 
 @pytest.mark.skipif(not or_topas_available, reason="or_topas is not installed")
-@pytest.mark.skipif(not mip_solver, reason="No mip solver installed")
+@needs_mip
 @pytest.mark.parametrize("ip_formulation", ["default", "network_flow"])
 class Test_or_topas_map_query:
     def options(self, ip_formulation, num_solutions):
@@ -522,17 +519,18 @@ class Test_or_topas_map_query:
 
     @pytest.mark.parametrize("observed", [["a", "b"], ["b", "a", "a"]])
     def test_observations_of_probability_zero(self, ip_formulation, observed):
-        # The network-flow formulation returned no solution instead.
         results = map_query(
             _deterministic_emission_hmm(),
             evidence=observed,
             **self.options(ip_formulation, 2),
         )
-        assert results.termination_condition == TerminationCondition.infeasible
+        assert results.solutions == ()
+        assert results.termination_condition in NO_SOLUTION
 
     def test_infeasible_constraint(self, chmm1_pyomo, ip_formulation):
         # At least 10 "h0" in 5 time steps.  or_topas raised a bare Exception.
-        with pytest.raises(InsufficientSolutionsError, match="infeasible"):
-            map_query(
-                chmm1_pyomo, evidence=["o0"] * 5, **self.options(ip_formulation, 2)
-            )
+        results = map_query(
+            chmm1_pyomo, evidence=["o0"] * 5, **self.options(ip_formulation, 2)
+        )
+        assert results.solutions == ()
+        assert results.termination_condition == "infeasible_or_zero_probability"

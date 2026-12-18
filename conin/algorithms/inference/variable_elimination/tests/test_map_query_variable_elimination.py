@@ -1,16 +1,31 @@
 """map_query(method="variable_elimination") on every model type: the options
 that only variable elimination has, and the HMM time range."""
 
-import munch
+from conin.algorithms.inference.results import MapQueryResults
 import pytest
 
+from conin.examples.tests.expected import expected_states
 import conin.examples.bayesian_network as bex
 import conin.examples.dynamic_bayesian_network as dex
 import conin.examples.hidden_markov_model as hex_
 import conin.examples.markov_network as mex
 from conin.algorithms.feasibility import is_feasible
+from conin.constrained_models import ConstrainedGraphicalModel
 from conin.exceptions import InvalidInputError
 from conin.algorithms.inference import map_query
+from conin.constraints import (
+    FactorOracleConstraint,
+    oracle_constraint_fn,
+)
+from conin.graphical_models import (
+    DiscreteFactor,
+    DiscreteMarkovNetwork,
+    HiddenMarkovModel,
+)
+from conin.algorithms.inference.variable_elimination import (
+    solve_variable_elimination_map_query_model,
+)
+from conin.examples.tests.builders import in_family
 
 
 def _ve(pgm, **kwds):
@@ -27,16 +42,16 @@ def _states(results):
 
 
 def test_mn_solution():
-    example = mex.ABC()
-    results = _ve(example.pgm)
-    assert _states(results) == example.solutions[0].states
-    assert "solve_time" in results
-    assert isinstance(results, munch.Munch)
+    example = mex.abc_mn()
+    results = _ve(example)
+    assert _states(results) == expected_states("abc_mn")
+    assert results.solve_time >= 0
+    assert isinstance(results, MapQueryResults)
 
 
 def test_mn_partial_query_and_evidence_in_the_solution():
     results = _ve(
-        mex.ABC().pgm,
+        mex.abc_mn(),
         variables=["A"],
         evidence={"B": 0},
         solution_with_evidence=True,
@@ -45,19 +60,22 @@ def test_mn_partial_query_and_evidence_in_the_solution():
 
 
 def test_bn_solution():
-    example = bex.cancer1_BN_constrained_oracle()
-    assert _states(_ve(example.pgm)) == example.solutions[0].states
+    example = in_family(bex.cancer_dyspnoea_xray_differ_bn(), "factor_oracle")
+    assert _states(_ve(example)) == expected_states("cancer_dyspnoea_xray_differ_bn")
 
 
 def test_unknown_options_raise():
     # They used to be ignored, so a misspelt option had no effect.
     with pytest.raises(TypeError, match="Unexpected options .*: solver"):
-        _ve(mex.ABC().pgm, solver="glpk")
+        _ve(mex.abc_mn(), solver="glpk")
 
 
 def test_mn_writes_the_factor_model(tmp_path):
     filename = tmp_path / "model.uai"
-    _ve(mex.ABC_constrained_oracle().pgm, write_uai_file=str(filename))
+    _ve(
+        in_family(mex.abc_all_different_mn(), "factor_oracle"),
+        write_uai_file=str(filename),
+    )
     assert filename.read_text().startswith("MARKOV")
 
 
@@ -67,10 +85,10 @@ def test_mn_writes_the_factor_model(tmp_path):
 
 
 def test_dbn_stop_none_means_one():
-    example = dex.simple1_DDBN_constrained_oracle()
-    results = _ve(example.pgm, stop=None)
-    assert _states(results) == example.solutions[0].states
-    assert _states(results) == _states(_ve(example.pgm, stop=1))
+    example = in_family(dex.simple1_steady_dbn(), "factor_oracle")
+    results = _ve(example, stop=None)
+    assert _states(results) == expected_states("simple1_steady_dbn")
+    assert _states(results) == _states(_ve(example, stop=1))
 
 
 # ---------------------------------------------------------------------
@@ -81,7 +99,7 @@ OBSERVED = ["o0", "o1", "o1", "o0", "o1"]
 
 
 def test_hmm_shapes_the_hidden_states():
-    hmm = hex_.create_hmm1()
+    hmm = hex_.sticky_hmm()
     as_list = _ve(hmm, evidence=OBSERVED)
     as_dict = _ve(hmm, evidence=dict(enumerate(OBSERVED)))
     assert isinstance(_states(as_list), list) and len(_states(as_list)) == 5
@@ -89,7 +107,7 @@ def test_hmm_shapes_the_hidden_states():
 
 
 def test_hmm_start_and_stop():
-    results = _ve(hex_.create_hmm1(), evidence=OBSERVED, start=0, stop=2)
+    results = _ve(hex_.sticky_hmm(), evidence=OBSERVED, start=0, stop=2)
     assert len(_states(results)) == 3
 
 
@@ -100,11 +118,11 @@ def test_hmm_start_and_stop():
 def test_hmm_bad_observations(evidence, match):
     kwargs = dict(stop=10) if evidence is not None else {}
     with pytest.raises(InvalidInputError, match=match):
-        _ve(hex_.create_hmm1(), evidence=evidence, **kwargs)
+        _ve(hex_.sticky_hmm(), evidence=evidence, **kwargs)
 
 
 def test_hmm_timing(capsys):
-    _ve(hex_.create_hmm1(), evidence=OBSERVED, timing=True)
+    _ve(hex_.sticky_hmm(), evidence=OBSERVED, timing=True)
     out = capsys.readouterr().out
     assert "map_query - START" in out and "map_query - STOP" in out
 
@@ -137,17 +155,16 @@ def test_mn_constraint_over_one_node(index):
     from conin.constrained_models import ConstrainedGraphicalModel
 
     constraint = _one_node_constraints()[index]
-    cmodel = ConstrainedGraphicalModel(mex.ABC().pgm, constraint)
+    cmodel = ConstrainedGraphicalModel(mex.abc_mn(), constraint)
     states = map_query(cmodel, method="variable_elimination").solution.states
     assert is_feasible(cmodel, {k: states[k] for k in ("A", "B", "C")})
     # The unconstrained MAP state of A is 2
-    assert mex.ABC().solutions[0].states["A"] == 2 and states["A"] != 2
+    assert expected_states("abc_mn")["A"] == 2 and states["A"] != 2
 
 
 def _hmm_never_x_at_time_1():
     from conin.constrained_models import ConstrainedGraphicalModel
     from conin.constraints import smoek_constraint_fn
-    from conin.graphical_models import HiddenMarkovModel
 
     hmm = HiddenMarkovModel(
         start_probs={"x": 0.6, "y": 0.4},
@@ -180,3 +197,155 @@ def test_hmm_constraint_over_one_node():
     unconstrained = map_query(cmodel.model, method="viterbi", evidence=["a"] * 3)
     assert unconstrained.solution.states == ["x", "x", "x"]
     assert results.solution.states == ["x", "y", "x"]
+
+
+def _abc_all_different():
+    @oracle_constraint_fn(nodes=["A", "B", "C"])
+    def all_different(states):
+        return len(set(states.values())) == 3
+
+    return all_different
+
+
+def test_variable_elimination_rejects_pyomo_constraints():
+    """Regression: this used to raise a TypeError."""
+    example = bex.cancer_dyspnoea_xray_differ_bn(family="pyomo")
+    with pytest.raises(
+        InvalidInputError, match="No 'variable_elimination' representation"
+    ):
+        map_query(example, method="variable_elimination")
+
+
+def _recording_constraint(seen, nodes):
+    def scope(data):
+        seen.append(data)
+        return nodes
+
+    return FactorOracleConstraint(func=lambda s: True, nodes=scope, name="rec")
+
+
+def test_queries_do_not_rematerialise_the_constraints():
+    seen = []
+    cmodel = ConstrainedGraphicalModel(
+        bex.cancer_bn(), _recording_constraint(seen, ["Smoker"])
+    )
+    repn = cmodel.representation("variable_elimination")
+    assert len(seen) == 1
+    # Queries on the representation use the materialised factors
+    solve_variable_elimination_map_query_model(repn.ve_model, evidence={"Smoker": 0})
+    solve_variable_elimination_map_query_model(repn.ve_model)
+    assert len(seen) == 1
+
+
+def test_one_repn_serves_several_queries():
+    repn = in_family(
+        bex.cancer_dyspnoea_xray_differ_bn(), "factor_oracle"
+    ).representation("variable_elimination")
+    n_factors = len(repn.ve_model.factors)
+    r1 = solve_variable_elimination_map_query_model(
+        repn.ve_model, evidence={"Smoker": 0}
+    )
+    r2 = solve_variable_elimination_map_query_model(repn.ve_model)
+    assert "Smoker" not in r1.solution.states
+    assert r2.solution.states["Smoker"] == 1
+    assert len(repn.ve_model.factors) == n_factors
+
+
+def test_write_uai_file_writes_the_constrained_model(tmp_path):
+    from conin.io import load_model
+
+    cmodel = in_family(bex.cancer_dyspnoea_xray_differ_bn(), "factor_oracle")
+    repn = cmodel.representation("variable_elimination")
+    filename = str(tmp_path / "model.uai")
+    map_query(cmodel, method="variable_elimination", write_uai_file=filename)
+    loaded = load_model(filename)
+    assert isinstance(loaded, DiscreteMarkovNetwork)
+    assert len(loaded.nodes) == len(repn.ve_model.nodes)
+    assert len(loaded.factors) == len(repn.ve_model.factors)
+
+
+def _brute_force(pgm, constraint, evidence=None):
+    """The constrained MAP assignment of a small MN, by enumeration."""
+    import itertools
+
+    from conin.algorithms.scoring import log_potential
+
+    evidence = evidence or {}
+    nodes = list(pgm.nodes)
+    best, best_score = None, None
+    for values in itertools.product(*(pgm.states[n] for n in nodes)):
+        a = dict(zip(nodes, values))
+        if any(a[k] != v for k, v in evidence.items()) or not constraint.func(a):
+            continue
+        score = log_potential(pgm, a)
+        if best is None or score > best_score:
+            best, best_score = a, score
+    return best
+
+
+def test_constrained_mn_keeps_user_evidence():
+    """Regression: the ConstrainedMN overload replaced the user evidence with {}."""
+    pgm = mex.abc_mn()
+    con = _abc_all_different()
+    cmodel = ConstrainedGraphicalModel(pgm, con)
+    # The constrained optimum without evidence is A=0, B=2, C=1, so B=0 is
+    # a real restriction (the old code ignored it and returned B=2).
+    expected = _brute_force(pgm, con, {"B": 0})
+    assert expected["B"] == 0
+    results = map_query(cmodel, method="variable_elimination", evidence={"B": 0})
+    # The evidence is not in the solution (as without constraints) ...
+    assert results.solution.states == {k: v for k, v in expected.items() if k != "B"}
+    # ... unless solution_with_evidence is set.
+    results = map_query(
+        cmodel,
+        method="variable_elimination",
+        evidence={"B": 0},
+        solution_with_evidence=True,
+    )
+    assert results.solution.states == expected
+
+
+def test_constrained_mn_does_not_force_a_scope_node_to_one():
+    """Regression: the MN factor oracle fixed the last scope node to 1 as evidence."""
+
+    # With the old code, C (the last scope node) was fixed to 1, so a
+    # constraint that requires C == 0 was infeasible.
+    @oracle_constraint_fn(nodes=["A", "B", "C"])
+    def c_is_zero(states):
+        return states["C"] == 0
+
+    pgm = mex.abc_mn()
+    cmodel = ConstrainedGraphicalModel(pgm, c_is_zero)
+    results = map_query(cmodel, method="variable_elimination")
+    assert results.solution.states == _brute_force(pgm, c_is_zero)
+    assert results.solution.states["C"] == 0
+
+
+def test_constrained_mn_partial_query_has_only_the_query_variables():
+    """The result has only the query variables (no forced scope node)."""
+    cmodel = in_family(mex.abc_all_different_mn(), "factor_oracle")
+    results = map_query(cmodel, method="variable_elimination", variables=["A", "B"])
+    assert set(results.solution.states) == {"A", "B"}
+
+
+@pytest.mark.parametrize("example", [mex.abc_mn, mex.abc_ranked_mn])
+def test_constrained_mn_matches_brute_force(example):
+    pgm = example()
+    con = _abc_all_different()
+    results = map_query(
+        ConstrainedGraphicalModel(pgm, con), method="variable_elimination"
+    )
+    assert results.solution.states == _brute_force(pgm, con)
+
+
+def test_map_query_infers_states_from_dict_factors():
+    # The states of B come from the factors (inference raised KeyError when
+    # they were missing).
+    mn = DiscreteMarkovNetwork(
+        factors=[
+            DiscreteFactor(nodes=["A"], values={1: 2.0, 0: 1.0}),
+            DiscreteFactor(nodes=["A", "B"], values={(0, "x"): 1.0, (1, "y"): 2.0}),
+        ]
+    )
+    results = map_query(mn, method="variable_elimination")
+    assert results.solution.states == {"A": 1, "B": "y"}

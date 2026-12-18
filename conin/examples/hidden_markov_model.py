@@ -1,27 +1,27 @@
-from collections.abc import Iterator
+"""Example hidden Markov models.
+
+The builders return HMMs, or constrained HMMs (named after the constraint).
+Each constrained example is one builder whose ``family`` argument chooses the
+constraint family the constraints are written in; an unknown family raises
+:class:`~conin.exceptions.InvalidInputError`.
+"""
+
 from typing import Any
 
 import pyomo.environ as pe
-from conin.constraints import (
-    OracleConstraint,
-    FactorOracleConstraint,
-    RecursiveConstraint,
-)
-from conin.constraints import (
-    pyomo_constraint_fn,
-    toulbar2_constraint_fn,
-    smoek_constraint_fn,
-)
+
 from conin.constrained_models import ConstrainedGraphicalModel
+from conin.constraints import pyomo_constraint_fn, toulbar2_constraint_fn
+from conin.constraints.library import state_count
 from conin.graphical_models import HiddenMarkovModel
 
-"""
-This script has a collection of HMM test cases that can be used to
-test conin capabilities.
-"""
+from ._families import constraints_for, library_families
 
 
-def create_hmm0() -> HiddenMarkovModel:
+def deterministic_hmm() -> HiddenMarkovModel:
+    """Two hidden states that move h0 -> h1 and stay there, each emitting one
+    observation (h0 emits o0, h1 emits o1) with probability 1.
+    """
     start_probs = {"h0": 1, "h1": 0}
     transition_probs = {
         ("h0", "h0"): 0,
@@ -43,7 +43,11 @@ def create_hmm0() -> HiddenMarkovModel:
     return hmm
 
 
-def create_hmm1() -> HiddenMarkovModel:
+def sticky_hmm() -> HiddenMarkovModel:
+    """Two hidden states h0 and h1 that tend to stay (0.9 and 0.8) and two
+    observations o0 and o1; h0 emits o0 more often (0.7), h1 emits o1 more
+    often (0.6).
+    """
     start_probs = {"h0": 0.4, "h1": 0.6}
     transition_probs = {
         ("h0", "h0"): 0.9,
@@ -65,17 +69,13 @@ def create_hmm1() -> HiddenMarkovModel:
     return hmm
 
 
-def create_hmm1_aos() -> HiddenMarkovModel:
-    """
-    Unconstrained HMM example for testing AOS capabilities.
-    Designed so the known solutions should be well-ordered.
+def ranked_hmm() -> HiddenMarkovModel:
+    """Two hidden states that never change and emit alike, so the solutions are
+    ranked by the start probabilities.
 
-    For all observed state Lengths > 0, the follow behavior occurs:
-    best sol should be h0*Length
-    second best sol should be h1*Length
-    all other sols should have prob 0
+    For any observations of length T, the best solution is h0 at every step,
+    the second best h1 at every step, and every other one has probability 0.
     """
-
     start_probs = {"h0": 0.51, "h1": 0.49}
     transition_probs = {
         ("h0", "h0"): 1.0,
@@ -95,7 +95,10 @@ def create_hmm1_aos() -> HiddenMarkovModel:
     return hmm
 
 
-def create_hmm2() -> HiddenMarkovModel:
+def three_state_hmm() -> HiddenMarkovModel:
+    """``sticky_hmm`` with a third, absorbing hidden state h2 and a third
+    observation o2.
+    """
     start_probs = {"h0": 0.4, "h1": 0.6}
     transition_probs = {
         ("h0", "h0"): 0.8,
@@ -121,16 +124,12 @@ def create_hmm2() -> HiddenMarkovModel:
     return hmm
 
 
-def create_hmm2_aos() -> HiddenMarkovModel:
-    """
-    Unconstrained HMM example for testing AOS capabilities.
-    Designed so the known solutions should be well-ordered.
+def ranked_three_state_hmm() -> HiddenMarkovModel:
+    """Three hidden states whose solutions are ranked: h0 and h1 never change, and
+    h2 moves to h0.
 
-    For all observed state Lengths > 0, the follow behavior occurs:
-    best sol is h0*length
-    second best is h1*length
-    third best is h2, h0*(length-1)
-    fourth best is h1,h2, h0*(length-2)
+    For observations of length T, the best solution is h0 at every step, then
+    h1 at every step, then h2 followed by h0, then h1, h2 followed by h0.
     """
     start_probs = {"h0": 0.6, "h1": 0.3, "h2": 0.1}
     transition_probs = {
@@ -158,213 +157,106 @@ def create_hmm2_aos() -> HiddenMarkovModel:
     return hmm
 
 
-def create_chmm1_oracle() -> ConstrainedGraphicalModel:
-    hmm = create_hmm1()
+def sticky_h0_count_hmm(family: str = "library") -> ConstrainedGraphicalModel:
+    """``sticky_hmm`` where the number of h0 states is between 10 and 12.
 
-    num_zeros_greater_than_nine = OracleConstraint(
-        func=lambda states: sum(1 for v in states.values() if v == "h0") > 9,
-        partial_func=lambda T, states: T
-        - len(states)
-        + sum(1 for v in states.values() if v == "h0")
-        >= 10,
+    ``family`` is ``"library"`` (:func:`conin.constraints.library.state_count`,
+    which every method can use), ``"pyomo"`` or ``"toulbar2"`` (the constraint
+    written for that backend).
+    """
+
+    def pyomo() -> Any:
+        @pyomo_constraint_fn()
+        def num_zeros_greater_than_nine(M: Any, D: Any) -> None:
+            M.h0_lower = pe.Constraint(expr=sum(M.V("H", t, "h0") for t in D.T) >= 10)
+
+        @pyomo_constraint_fn()
+        def num_zeros_less_than_thirteen(M: Any, D: Any) -> None:
+            M.h0_upper = pe.Constraint(expr=sum(M.V("H", t, "h0") for t in D.T) <= 12)
+
+        constraints = [num_zeros_greater_than_nine, num_zeros_less_than_thirteen]
+
+        return constraints
+
+    def toulbar2() -> Any:
+        @toulbar2_constraint_fn()
+        def num_zeros_greater_than_nine(M: Any, D: Any) -> None:
+            M.AddGeneralizedLinearConstraint([M.V("H", t, "h0") for t in D.T], ">=", 10)
+
+        @toulbar2_constraint_fn()
+        def num_zeros_less_than_thirteen(M: Any, D: Any) -> None:
+            M.AddGeneralizedLinearConstraint([M.V("H", t, "h0") for t in D.T], "<=", 12)
+
+        constraints = [num_zeros_greater_than_nine, num_zeros_less_than_thirteen]
+
+        return constraints
+
+    constraints = constraints_for(
+        "sticky_h0_count_hmm",
+        family,
+        {
+            "pyomo": pyomo,
+            "toulbar2": toulbar2,
+            **library_families(
+                state_count("h0", at_least=10, at_most=12, name="num_h0")
+            ),
+        },
     )
-    num_zeros_less_than_thirteen = OracleConstraint(
-        func=lambda states: sum(1 for v in states.values() if v == "h0") < 13,
-        partial_func=lambda T, states: sum(1 for v in states.values() if v == "h0")
-        < 13,
+    return ConstrainedGraphicalModel(sticky_hmm(), constraints=constraints)
+
+
+def ranked_h0_cap_hmm(family: str = "library") -> ConstrainedGraphicalModel:
+    """``ranked_hmm`` with at most 12 h0 states.
+
+    ``family`` is ``"library"`` (a ready-made constraint, which every method
+    can use) or ``"pyomo"`` (the constraint written for Pyomo). For observations of length T >
+    12, the only solution with nonzero probability is h1 at every step;
+    otherwise the best is h0 at every step and the second best h1.
+    """
+
+    def pyomo() -> Any:
+        @pyomo_constraint_fn()
+        def num_zeros_less_than_thirteen(M: Any, D: Any) -> None:
+            M.h0_upper = pe.Constraint(expr=sum(M.V("H", t, "h0") for t in D.T) <= 12)
+
+        constraints = [num_zeros_less_than_thirteen]
+
+        return constraints
+
+    constraints = constraints_for(
+        "ranked_h0_cap_hmm",
+        family,
+        {
+            "pyomo": pyomo,
+            **library_families(state_count("h0", at_most=12)),
+        },
     )
-    constraints = [num_zeros_greater_than_nine, num_zeros_less_than_thirteen]
-
-    chmm = ConstrainedGraphicalModel(hmm, constraints=constraints)
-    return chmm
+    return ConstrainedGraphicalModel(ranked_hmm(), constraints=constraints)
 
 
-def create_chmm1_oracle_ve() -> ConstrainedGraphicalModel:
-    """Oracle CHMM with node-scoped constraints for variable elimination."""
-    hmm = create_hmm1()
+def ranked_three_state_h1_cap_hmm(family: str = "library") -> ConstrainedGraphicalModel:
+    """``ranked_three_state_hmm`` with at most 12 h1 states.
 
-    def nodes(data: Any) -> Iterator[Any]:
-        for t in data.T:
-            yield ("H", t)
+    ``family`` is ``"library"`` (a ready-made constraint, which every method
+    can use) or ``"pyomo"`` (the constraint written for Pyomo). For observations of length T >
+    12, the all-h1 solution is excluded and the others move up one place.
+    """
 
-    num_zeros_greater_than_nine = FactorOracleConstraint(
-        func=lambda states: sum(1 for v in states.values() if v == "h0") > 9,
-        nodes=nodes,
-        name="num_zeros_greater_than_nine",
+    def pyomo() -> Any:
+        @pyomo_constraint_fn()
+        def num_ones_less_than_thirteen(M: Any, D: Any) -> None:
+            M.h0_upper = pe.Constraint(expr=sum(M.V("H", t, "h1") for t in D.T) <= 12)
+
+        constraints = [num_ones_less_than_thirteen]
+
+        return constraints
+
+    constraints = constraints_for(
+        "ranked_three_state_h1_cap_hmm",
+        family,
+        {
+            "pyomo": pyomo,
+            **library_families(state_count("h1", at_most=12)),
+        },
     )
-    num_zeros_less_than_thirteen = FactorOracleConstraint(
-        func=lambda states: sum(1 for v in states.values() if v == "h0") < 13,
-        nodes=nodes,
-        name="num_zeros_less_than_thirteen",
-    )
-    constraints = [num_zeros_greater_than_nine, num_zeros_less_than_thirteen]
-
-    chmm = ConstrainedGraphicalModel(hmm, constraints=constraints)
-    return chmm
-
-
-def create_chmm1_pyomo() -> ConstrainedGraphicalModel:
-    hmm = create_hmm1()
-
-    @pyomo_constraint_fn()
-    def num_zeros_greater_than_nine(M: Any, D: Any) -> None:
-        M.h0_lower = pe.Constraint(expr=sum(M.V("H", t, "h0") for t in D.T) >= 10)
-
-    @pyomo_constraint_fn()
-    def num_zeros_less_than_thirteen(M: Any, D: Any) -> None:
-        M.h0_upper = pe.Constraint(expr=sum(M.V("H", t, "h0") for t in D.T) <= 12)
-
-    constraints = [num_zeros_greater_than_nine, num_zeros_less_than_thirteen]
-
-    chmm = ConstrainedGraphicalModel(hmm, constraints=constraints)
-    return chmm
-
-
-def create_chmm1_smoek() -> ConstrainedGraphicalModel:
-    hmm = create_hmm1()
-
-    @smoek_constraint_fn()
-    def num_zeros_greater_than_nine(M: Any, D: Any) -> Any:
-        return sum(M.V("H", t, "h0") for t in D.T) >= 10
-
-    @smoek_constraint_fn()
-    def num_zeros_less_than_thirteen(M: Any, D: Any) -> Any:
-        return sum(M.V("H", t, "h0") for t in D.T) <= 12
-
-    constraints = [num_zeros_greater_than_nine, num_zeros_less_than_thirteen]
-
-    chmm = ConstrainedGraphicalModel(hmm, constraints=constraints)
-    return chmm
-
-
-def create_chmm1_pyomo_aos() -> ConstrainedGraphicalModel:
-    """
-    Constrained HMM example for testing AOS capabilities.
-    Designed so the known solutions should be well-ordered.
-    Modification of create_hmm1_aos to add constraints
-
-    Based on observed state Lengths > 0, the follow behavior occurs:
-    if length > 12, only sol with prob > 0 is h1*length
-    if length <= 12, best sol h0*length, second best h1*length
-    """
-    hmm = create_hmm1_aos()
-
-    @pyomo_constraint_fn()
-    def num_zeros_less_than_thirteen(M: Any, D: Any) -> None:
-        M.h0_upper = pe.Constraint(expr=sum(M.V("H", t, "h0") for t in D.T) <= 12)
-
-    constraints = [num_zeros_less_than_thirteen]
-
-    chmm = ConstrainedGraphicalModel(hmm, constraints=constraints)
-    return chmm
-
-
-def create_chmm1_smoek_aos() -> ConstrainedGraphicalModel:
-    """
-    Constrained HMM example for testing AOS capabilities.
-    Designed so the known solutions should be well-ordered.
-    Modification of create_hmm1_aos to add constraints
-
-    Based on observed state Lengths > 0, the follow behavior occurs:
-    if length > 12, only sol with prob > 0 is h1*length
-    if length <= 12, best sol h0*length, second best h1*length
-    """
-    hmm = create_hmm1_aos()
-
-    @smoek_constraint_fn()
-    def num_zeros_less_than_thirteen(M: Any, D: Any) -> Any:
-        return sum(M.V("H", t, "h0") for t in D.T) <= 12
-
-    constraints = [num_zeros_less_than_thirteen]
-
-    chmm = ConstrainedGraphicalModel(hmm, constraints=constraints)
-    return chmm
-
-
-def create_chmm2_pyomo_aos() -> ConstrainedGraphicalModel:
-    """
-    Constrained HMM example for testing AOS capabilities.
-    Designed so the known solutions should be well-ordered.
-    Modification of create_hmm2_aos to add constraints
-
-    Based on observed state Lengths, the follow behavior occurs:
-    if length > 12, second best can't happen, move sols up one
-    best sol is h0*length
-    second best is h1*length,
-    third best is h2, h0*(length-1)
-    fourth best is h1,h2, h0*(length-2)
-    """
-    hmm = create_hmm2_aos()
-
-    @pyomo_constraint_fn()
-    def num_ones_less_than_thirteen(M: Any, D: Any) -> None:
-        M.h0_upper = pe.Constraint(expr=sum(M.V("H", t, "h1") for t in D.T) <= 12)
-
-    constraints = [num_ones_less_than_thirteen]
-
-    chmm = ConstrainedGraphicalModel(hmm, constraints=constraints)
-    return chmm
-
-
-def create_chmm2_smoek_aos() -> ConstrainedGraphicalModel:
-    """
-    Constrained HMM example for testing AOS capabilities.
-    Designed so the known solutions should be well-ordered.
-    Modification of create_hmm2_aos to add constraints
-
-    Based on observed state Lengths, the follow behavior occurs:
-    if length > 12, second best can't happen, move sols up one
-    best sol is h0*length
-    second best is h1*length,
-    third best is h2, h0*(length-1)
-    fourth best is h1,h2, h0*(length-2)
-    """
-    hmm = create_hmm2_aos()
-
-    @smoek_constraint_fn()
-    def num_ones_less_than_thirteen(M: Any, D: Any) -> Any:
-        return sum(M.V("H", t, "h1") for t in D.T) <= 12
-
-    constraints = [num_ones_less_than_thirteen]
-
-    chmm = ConstrainedGraphicalModel(hmm, constraints=constraints)
-    return chmm
-
-
-def create_chmm1_toulbar2() -> ConstrainedGraphicalModel:
-    hmm = create_hmm1()
-
-    @toulbar2_constraint_fn()
-    def num_zeros_greater_than_nine(M: Any, D: Any) -> None:
-        M.AddGeneralizedLinearConstraint([M.V("H", t, "h0") for t in D.T], ">=", 10)
-
-    @toulbar2_constraint_fn()
-    def num_zeros_less_than_thirteen(M: Any, D: Any) -> None:
-        M.AddGeneralizedLinearConstraint([M.V("H", t, "h0") for t in D.T], "<=", 12)
-
-    constraints = [num_zeros_greater_than_nine, num_zeros_less_than_thirteen]
-
-    chmm = ConstrainedGraphicalModel(hmm, constraints=constraints)
-    return chmm
-
-
-def create_chmm1_recursive(lb: int = 10, ub: int = 12) -> ConstrainedGraphicalModel:
-    """Recursive CHMM: the number of ``"h0"`` states is between ``lb`` and ``ub``.
-
-    The same condition as :func:`create_chmm1_oracle` (with the defaults),
-    written as a :class:`~conin.constraints.RecursiveConstraint` for
-    :func:`conin.algorithms.inference.recursive.recursive_a_star`.  The state is the
-    number of ``"h0"`` states so far.
-    """
-    hmm = create_hmm1()
-
-    num_zeros = RecursiveConstraint(
-        initial=lambda h: 1 if h == "h0" else 0,
-        update=lambda n, h: n + 1 if h == "h0" else n,
-        feasible=lambda n: lb <= n <= ub,
-        feasible_partial=lambda n, t, T: n + (T - t) >= lb and n <= ub,
-        name="num_zeros",
-    )
-
-    chmm = ConstrainedGraphicalModel(hmm, num_zeros)
-    return chmm
+    return ConstrainedGraphicalModel(ranked_three_state_hmm(), constraints=constraints)

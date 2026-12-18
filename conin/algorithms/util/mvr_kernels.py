@@ -8,7 +8,7 @@ import torch
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.graphical_models import HiddenMarkovModel
 from conin.constraints.mvr import BaseMVR, InhomMVR
-from conin.exceptions import InvalidInputError
+from conin.exceptions import InfeasibleQueryError, InvalidInputError
 from conin.representations.matvec import MatVecHMMRepresentation
 
 NEG_INF = float("-inf")
@@ -660,7 +660,7 @@ def _forward_messages(ctx: dict[str, Any]) -> tuple[list[torch.Tensor], torch.Te
 
         # Must run before the subtraction: -inf - -inf is NaN.
         if not torch.isfinite(shift):
-            raise InvalidInputError(f"No feasible augmented path at time {t}.")
+            raise InfeasibleQueryError(f"No feasible augmented path at time {t}.")
 
         log_norm = log_norm + shift
         log_P = log_P - shift

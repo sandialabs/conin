@@ -48,7 +48,67 @@ Highlights
 - import conin is several times faster: it no longer imports pgmpy (and
   with it torch, scikit-learn and pandas) or looks for a MIP solver. pgmpy
   is imported the first time a pgmpy converter is called.
+- Random models are generated in one place, conin.graphical_models
+  (module random_models): random_mn, random_bn, random_dbn and random_hmm,
+  each with keyword arguments and rng=. The sizes (num_nodes, num_states,
+  num_factors) are required; max_vars and max_parents default to None (no
+  bound).
+- The conin.examples builders return the model (no Munch, no solutions),
+  have the model type in their name, and build each constrained example in
+  one builder that takes family= (conin.examples.families(builder) lists
+  them): "library" (the default) gives the model a ready-made constraint of
+  conin.constraints.library, which every method uses, and "pyomo" and
+  "toulbar2" write the constraint by hand for those backends. The tests
+  write the library constraint in one form with
+  conin.examples.tests.builders.in_family(model, family).
+- New conin.constraints.library: ready-made constraints written once for
+  every constraint family that can state them, with names that say what
+  they constrain and keyword-only options. On a sequence: state_count(s,
+  at_least=, at_most=, exactly=), state_occurs, state_never_occurs,
+  state_at_time(s, time_step=), final_state_is, forbid_transition(
+  from_state=, to_state=), occurs_in_window and occurs_only_in_window(s,
+  start=, end=; end exclusive), never_occurs_after(s, after_first=),
+  occurs_before(s, before_first=), occurs_after(s, after_first=),
+  no_repeated_states, states_in_contiguous_blocks. On any nodes:
+  count_nodes_in_state, all_different(nodes=, states=), all_equal.
+  Constrained models take them as they are (see below), and
+  constraint.to(family) writes one in "oracle", "factor_oracle",
+  "recursive", "mvr" or "smoek" (which also serves the pyomo and toulbar2
+  methods). conin.constraints.And, Or, Xor, Not and Implies combine them
+  in every family the parts share. It replaces conin.constraints.oracle.library, which is removed (see the
+  table).
+- New conin.constraints.And, Or, Xor (exactly one), Not and
+  Implies(condition, consequence) combine constraints of one family into
+  a constraint of that family, for every family; combinations nest. Pyomo
+  and smoek constraints become Pyomo disjunctions with automatic big-M
+  constants (gdp.bigm), so integer_program and toulbar2 solve them, and
+  variable elimination and A* evaluate smoek combinations. Not of a
+  pyomo or smoek constraint needs integer coefficients and no variables of
+  its own. Toulbar2 constraints take only And. Pyomo and smoek
+  constraints can be mixed in one combination, which is a pyomo constraint.
+  The library's combinators (all_of, any_of, exactly_one_of, negate,
+  implies, and the &, |, ^, ~ operators on library constraints) are
+  replaced by these functions, which take library constraints too.
+- ConstrainedGraphicalModel takes library constraints as they are (family
+  "library"): each representation writes them in the first family of
+  conin.constraints.library.base.FAMILY_PREFERENCE (mvr, recursive, oracle,
+  factor_oracle, smoek) that it accepts, so one model works with every
+  method that can solve its constraints.
+  And, Or, Xor, Not and Implies also take library constraints mixed with
+  constraints of a family, and write them in that family. The docs and
+  notebooks use library constraints directly; .to(family) is only needed to
+  choose a form explicitly.
+- New conin.constraints.smoek_to_pyomo(constraint) writes a smoek
+  constraint (or combination) as a pyomo constraint.
+- PyomoConstraint and SmoekConstraint take logic=(op, parts), set by the
+  combinations; the toulbar2 translation of smoek constraints names the
+  variables they declare by their full Pyomo name.
 - pgmax, pomegranate and pyagrum support is removed.
+- Tests that need a MIP solver are marked mip (needs_mip in
+  conin.tests.optional; conftest.py skips them without a solver and fails
+  an unmarked test that skips for want of one). CI's mip-solver-tests job
+  runs only those with GLPK (pytest -m mip) and drops its HiGHS run, which
+  repeated the tests job; the no-solver run still runs the whole suite.
 - CONIN has type hints, and a py.typed marker, so type checkers and editors
   see its signatures; CI checks them with mypy. TimeExpression is an
   abstract base class, and the parameter of Util.normalize_dictionary and
@@ -76,8 +136,20 @@ Migration table (old -> new)
                                        dynamic_bayesian_network,
                                        hidden_markov_model}
   *_conin examples (e.g. ABC_conin, wide_BN_constrained1_conin_pyomo)
-                                    -> no _conin (ABC,
-                                       wide_BN_constrained1_pyomo)
+                                    -> see the next entry
+  example builders returning Munch(pgm=..., solutions=[...])
+                                    -> builders returning the model, named
+                                       <example>_<mn|bn|dbn|hmm>; the
+                                       constrained ones take family=
+                                       (e.g. ABC -> abc_mn(),
+                                       ABC_constrained_pyomo ->
+                                       abc_all_different_mn(family="pyomo"),
+                                       create_hmm1 -> sticky_hmm(),
+                                       create_chmm1_oracle ->
+                                       sticky_h0_count_hmm(family="oracle")).
+                                       The MAP solutions are in the
+                                       builders' docstrings; the full list
+                                       of names is in doc/sphinx/examples.rst
   ExpressionVariable (DBN time index)
                                     -> conin.graphical_models.TimeIndex
   ConstraintFunctor                 -> conin.constraints.Constraint
@@ -86,9 +158,54 @@ Migration table (old -> new)
                                     -> smoek_constraint_fn, SmoekConstraint,
                                        family "smoek", conin.constraints.smoek,
                                        *_smoek* examples
-  conin.constraints.oracle (library: all_diff, citation, ...)
-                                    -> conin.constraints.oracle.library
+  conin.constraints.oracle (library: all_diff, citation, ...),
+  conin.constraints.oracle.library  -> conin.constraints.library; call
+                                       .to("oracle") for an OracleConstraint:
+    all_diff_constraint             -> no_repeated_states()
+    citation_constraint             -> states_in_contiguous_blocks()
+    has_minimum_number_of_occurrences_constraint(val=v, count=n)
+                                    -> state_count(v, at_least=n)
+    has_maximum_number_of_occurrences_constraint(val=v, count=n)
+                                    -> state_count(v, at_most=n)
+    has_exact_number_of_occurrences_constraint(val=v, count=n)
+                                    -> state_count(v, exactly=n)
+    appears_at_least_once_constraint(v), does_not_occur_constraint(v)
+                                    -> state_occurs(v), state_never_occurs(v)
+    fix_final_state_constraint(v)   -> final_state_is(v)
+    always_appears_before_constraint(a, b)
+                                    -> never_occurs_after(a, after_first=b)
+    always_appears_after_constraint(a, b)
+                                    -> never_occurs_after(b, after_first=a)
+    appears_at_least_once_before_constraint(a, b)
+                                    -> occurs_before(a, before_first=b)
+    appears_at_least_once_after_constraint(a, b)
+                                    -> occurs_after(a, after_first=b)
+    occurs_at_least_once_in_time_frame_constraint(v, lower_t=l, upper_t=u)
+                                    -> occurs_in_window(v, start=l, end=u)
+    occurs_only_in_time_frame_constraint(v, lower_t=l, upper_t=u)
+                                    -> occurs_only_in_window(v, start=l,
+                                       end=u - 1); the old one forbade v at
+                                       step u - 1 and, without upper_t, at
+                                       the last step; end is exclusive
+    and_constraints, or_constraints, xor_constraints, not_constraint
+                                    -> conin.constraints.And, Or, Xor,
+                                       Not (on constraints of any family)
   OracleConstraint(nodes=...)       -> conin.constraints.FactorOracleConstraint
+  conin.examples.markov_network.random_markov_network(seed, N, M, k, ...)
+                                    -> conin.graphical_models.random_mn(
+                                       num_nodes=, num_factors=,
+                                       num_states=, ..., rng=)
+  conin.algorithms.mvr (namespace of the MVR algorithms)
+                                    -> their packages:
+                                       conin.algorithms.inference.mvr
+                                       (mvr_viterbi, mvr_marginal_map),
+                                       .other_queries.mvr
+                                       (mvr_satisfaction_probability,
+                                       mvr_satisfaction_time),
+                                       .sampling.mvr (mvr_sample,
+                                       mvr_stopped_sample), .learning.mvr
+                                       (mvr_forward_backward,
+                                       mvr_baum_welch, mvr_generalized_em)
   data.hmm.T (time steps in the data of HMM constraint functions)
                                     -> data.T (as for DBNs)
   conin.constraints.factor_oracle   -> conin.constraints.oracle
@@ -469,11 +586,55 @@ Inference
   returned a result with termination_condition "pytoulbar2 not available"); a
   partial variables query raises RuntimeError (it was ignored);
   write_uai_file writes exactly that file.
+- Every MAP result has a status and a termination condition
+  (conin.algorithms.inference.results): status (SolverStatus: "ok",
+  "warning", "aborted" or "error") says whether the answer can be trusted
+  and follows from termination_condition (TerminationCondition: "optimal",
+  "infeasible", "zero_probability", "infeasible_or_zero_probability",
+  "insufficient_solutions", "max_iterations", "max_time", "max_prefixes",
+  "solver_error" or "unknown"; STATUS_OF), and termination_message gives
+  the details, e.g. "Asked for 5 solutions, but only 2 exist: ...". A
+  successful query has termination_condition "optimal" (it was "ok"), and
+  A* asked for more solutions than exist reports "insufficient_solutions"
+  with status "warning".
+- Results are frozen dataclasses on one base,
+  conin.algorithms.results.AlgorithmResults (termination_condition, status,
+  termination_message, solvetime), which now also holds
+  SolverStatus, TerminationCondition, STATUS_OF and DEFAULT_MESSAGES. MAP
+  queries return MapQueryResults (solutions is a tuple of MapSolution;
+  num_requested) instead of a Munch, and check when
+  they are made that their solutions agree with the termination condition.
+  status is derived from the condition and cannot be set. Each method
+  makes its results once, when it is done (internally a RawMapResults that
+  conin.algorithms.inference.results.finish turns into the MapQueryResults,
+  scoring the solutions and dropping those of probability zero in one
+  place); results have no replace method (dataclasses.replace makes a
+  checked copy). Use results.to_dict() where
+  results.toDict() was used; results take no attributes of your own (keep
+  them next to the results, e.g. {**results.to_dict(), "total_time": t}). What only one
+  method reports lives in a subclass next to that method: the integer
+  program on an MN, BN or DBN returns IntegerProgramResults (cut_stats, a
+  CutStats, from conin.algorithms.inference.pyomo), the network-flow
+  integer program's solutions are NetworkFlowSolution (variables) and the
+  MVR Viterbi's MvrViterbiSolution (augmented). map_solution is
+  replaced by MapSolution(states=...), and map_results and
+  no_solution_results by MapQueryResults.of(...).
+- mvr_baum_welch, mvr_generalized_em and mcem return LearningResults
+  (conin.algorithms.learning.results: model, history, iterations and a
+  termination condition "converged", "fixed_iterations" for tol <= 0,
+  "max_iterations" or "stalled") instead of (hmm, history), or for mcem the
+  last average log-probability (the fitted HMM was discarded). The
+  "stopped at max_iter without reaching tol" UserWarning and the
+  generalized EM's "backtracking failed" RuntimeWarning are gone: the
+  termination condition and message say so.
 - A query without a solution (the evidence or the constraints exclude every
-  assignment) has the same result for every method: solution=None,
-  solutions=[] and termination_condition "infeasible"
-  (conin.algorithms.inference.results.INFEASIBLE,
-  no_solution_results), as A* already returned. Before, viterbi and
+  assignment, or leave only assignments of probability zero) has the same
+  result for every method: solution=None, solutions=(), status "ok" and a
+  termination condition in NO_SOLUTION (has_no_solution): "infeasible",
+  "zero_probability", or "infeasible_or_zero_probability" for the methods
+  that cannot tell the two apart (integer_program, toulbar2,
+  variable_elimination, constrained a_star, mvr_viterbi). A* already
+  returned no solution. Before, viterbi and
   variable_elimination returned an arbitrary assignment with log_potential
   -inf (or a finite one, for constraints) and termination_condition "ok";
   toulbar2 raised TypeError ("cannot unpack non-iterable NoneType object"),
@@ -485,9 +646,27 @@ Inference
   InvalidInputError. Only a proof of infeasibility gives this result: other
   solver failures (e.g. a time limit) still raise RuntimeError, and
   integer_program with solver="or_topas" still raises for an infeasible
-  model. The function conin.algorithms.inference.mvr.mvr_viterbi and the
-  network-flow representation's create_model still raise, now InfeasibleQueryError
-  (conin.exceptions), a subclass of InvalidInputError.
+  model. The network-flow representation's create_model still raises, now
+  InfeasibleQueryError (conin.exceptions), a subclass of InvalidInputError.
+- conin.algorithms.inference.mvr.mvr_viterbi and mvr_marginal_map return
+  MapQueryResults, as map_query does, instead of a path or a (path,
+  augmented, score) tuple; return_score is gone (the solution's
+  log_potential is the score). The MVR Viterbi's solution is an
+  MvrViterbiSolution (states is the hidden path, augmented the augmented
+  path or None for return_augmented=False); marginal MAP's is an
+  MvrMarginalMapSolution whose states maps each query time to its hidden
+  state and whose log_potential is the log of the maximized marginal. With
+  no feasible path both return no solution, with termination_condition
+  "infeasible_or_zero_probability" and a termination_message naming the
+  time at which the lattice died (mvr_viterbi raised InfeasibleQueryError,
+  mvr_marginal_map InvalidInputError).
+- The other MVR queries raise InfeasibleQueryError (an InvalidInputError, as
+  before) when no path satisfies the constraints, so it can be caught apart
+  from invalid arguments: mvr_satisfaction_probability, mvr_satisfaction_time,
+  mvr_sample, mvr_stopped_sample (also when min_length leaves no stopping
+  time), mvr_forward_backward, mvr_baum_welch and mvr_generalized_em; the
+  learners' "Sequence i: ..." message keeps the type (it was always
+  InvalidInputError).
 - The states of a solution are in the order of the model's nodes (the
   unrolled ones for a DBN) for every MN, BN and DBN method; integer_program
   and variable_elimination returned them in the order of the CPDs, so the
@@ -539,8 +718,8 @@ Inference
   solve_toulbar2_map_query_model, solve_variable_elimination_map_query_model,
   lp_inference and ip_inference stay.
 - Every MAP result has the same keys for every method
-  (conin.algorithms.inference.results): solution, solutions,
-  termination_condition and solvetime (viterbi, a_star, recursive_a_star and
+  (conin.algorithms.inference.results): solution, solutions, status,
+  termination_condition, termination_message and solvetime (viterbi, a_star, recursive_a_star and
   mvr_viterbi had no solvetime; variable_elimination had no solutions or
   termination_condition; the HMM methods returned observed;
   recursive_a_star had no solution). Every solution has states,
@@ -604,9 +783,8 @@ Sampling and learning
   mvr_marginal_map, mvr_satisfaction_probability, mvr_satisfaction_time,
   mvr_sample (FFBS), mvr_stopped_sample, mvr_forward_backward,
   mvr_baum_welch and mvr_generalized_em; mvr_constraints(formula) builds the
-  MVR constraints of a formula for ConstrainedGraphicalModel. They can all
-  be imported from conin.algorithms.mvr (which, like their packages, does
-  not import torch until a function is used).
+  MVR constraints of a formula for ConstrainedGraphicalModel. Their
+  packages do not import torch until a function is used.
 - mvr_satisfaction_probability and mvr_satisfaction_time may omit target=
   when the model has a single constraint.
 
@@ -699,8 +877,10 @@ Errors
     RuntimeError).
   - DynamicDiscreteBayesianNetwork.states_of/card of an unknown node raise
     KeyError (was ValueError), as for the other models.
-  - InsufficientSolutionsError is a RuntimeError.
   - ModelFileError is unchanged (an InvalidInputError, so a ValueError).
+  - InsufficientSolutionsError is removed: a MAP query reports too few
+    solutions in its result (termination_condition "insufficient_solutions"
+    or one of NO_SOLUTION).
 
 Configuration
 
@@ -799,15 +979,16 @@ Bug fixes
   num_solutions best prefixes. A* and recursive A* share one search
   (conin.algorithms.inference.hmm_a_star); recursive A* also runs on the
   matvec arrays instead of dicts. When the search finds no solution, both report
-  termination_condition="infeasible" for every
+  no solution for every
   num_solutions (it was "ok" for num_solutions > 1, except when recursive
   A*'s first step was already infeasible).
-- A* and recursive A* report "max_iterations: N" or "max_time: ..." in
-  termination_condition when a limit stops the search (it was overwritten
-  with "infeasible"). The new limit max_prefixes (also an option of
-  map_query(method="a_star")) bounds the number of prefixes in the open set,
-  and so the memory of the search, which max_time does not: it reports
-  "max_prefixes: N".
+- A* and recursive A* report "max_iterations" or "max_time" in
+  termination_condition (status "aborted", the limit and the number of
+  solutions found in termination_message) when a limit stops the search
+  (it was overwritten with "infeasible"). The new limit max_prefixes (also
+  an option of map_query(method="a_star")) bounds the number of prefixes in
+  the open set, and so the memory of the search, which max_time does not:
+  it reports "max_prefixes".
 - generate_hidden, generate_observed and rejection_sample_hidden with
   time_steps=0 return an empty list (they returned one state).
 - Invalid user input raises an exception instead of failing an assert (the
@@ -820,7 +1001,6 @@ Bug fixes
     observations that no hidden state can emit in the network-flow model,
     lp_inference with num_solutions != 1, and supervised_learning/mcem without
     hidden or observable states raise InvalidInputError;
-  - or_topas without solutions raises InsufficientSolutionsError;
   - a mixed list of pyomo or toulbar2 constraints raises TypeError;
   - a UAI file with an inconsistent function table raises ModelFileError, a
     missing UAI file FileNotFoundError (as for CFN files), and MapCPD
@@ -874,12 +1054,16 @@ Bug fixes
   numbered them 0, 1, ..., so a Markov network whose states are labels
   (e.g. "e", "-e") came back from convert_pgmpy_to_conin with other
   states.
-- integer_program with solver="or_topas" raises InsufficientSolutionsError
-  for an infeasible model, as documented: or_topas raised a bare Exception
-  ("No-good cut analysis cannot be applied"), and the other failures of its
-  first solve now raise RuntimeError. With ip_formulation="network_flow",
-  observations of probability zero raise InsufficientSolutionsError too
-  (they gave a result without a solution), and an HMM without constraints
+- integer_program with solver="or_topas" returns no solution
+  ("infeasible_or_zero_probability") for an infeasible model, as the other
+  methods do: or_topas raised a bare Exception ("No-good cut analysis
+  cannot be applied"). The other failures of its first solve give status
+  "error" (termination_condition "solver_error", or_topas's message in
+  termination_message), and fewer solutions than num_solutions give
+  "insufficient_solutions". A MIP solver that stops at a time or
+  iteration limit, or fails, gives status "aborted" or "error" with
+  Pyomo's termination in termination_message (it raised RuntimeError).
+  With ip_formulation="network_flow", an HMM without constraints
   is solved as an integer program, which or_topas can enumerate (the LP it
   was solved as failed with "Attempting to use an unavailable solver").
 - mcem samples the hidden sequences of its E-step from their posterior

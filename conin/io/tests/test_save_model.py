@@ -1,10 +1,11 @@
-import pytest
 import os.path
 import filecmp
 
+import pytest
+
 import conin.io
+from conin.io.tests.renaming import uai_renamed
 from conin.io import save_model, load_model
-from conin.algorithms.inference import map_query
 from conin.graphical_models import DiscreteBayesianNetwork, DiscreteCPD
 from conin.exceptions import InvalidInputError
 
@@ -148,20 +149,6 @@ def test_save_model_uai_numbers_other_names_in_node_order(tmp_path):
         assert f.read().split("\n")[:3] == ["BAYES", "2", "2 3"]
 
 
-def test_save_model_asia_bif_as_uai(asia_bif, tmp_path):
-    # A UAI file has no variable or state names, so compare a quantity that
-    # does not depend on them: the MAP log-probability.
-    fname = str(tmp_path / "asia_test.uai")
-    save_model(asia_bif, fname)
-    loaded = load_model(fname)
-    assert len(loaded.nodes) == len(asia_bif.nodes)
-    expected = map_query(asia_bif, method="variable_elimination")
-    result = map_query(loaded, method="variable_elimination")
-    assert result.solution.log_potential == pytest.approx(
-        expected.solution.log_potential
-    )
-
-
 #
 # cancer_bn.uai
 #
@@ -267,7 +254,7 @@ def test_save_conin_hmm_as_bif_raises(tmp_path):
     import conin.examples.hidden_markov_model as hex_
 
     with pytest.raises(TypeError, match="BIF.*HiddenMarkovModel"):
-        save_model(hex_.create_hmm1(), str(tmp_path / "hmm.bif"))
+        save_model(hex_.sticky_hmm(), str(tmp_path / "hmm.bif"))
 
 
 @pytest.mark.parametrize("suffix", [".bif", ".bif.gz"])
@@ -302,3 +289,11 @@ def test_save_model_sparse_factors_round_trip(tmp_path):
         {0: 1.0, 1: 3.0, 2: 3.0},
         {(a, b): 5.0 if (a, b) == (1, 0) else 1.0 for a in range(3) for b in range(3)},
     ]
+
+
+def test_save_model_asia_bif_as_uai(asia_bif, tmp_path, assert_same_model):
+    # A UAI file has no variable or state names: var<i> is the i-th node,
+    # and the states are numbered
+    fname = str(tmp_path / "asia_test.uai")
+    save_model(asia_bif, fname)
+    assert_same_model(load_model(fname), uai_renamed(asia_bif))
