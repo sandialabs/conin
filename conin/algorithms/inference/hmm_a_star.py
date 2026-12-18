@@ -292,7 +292,7 @@ def hmm_a_star(
 
     return RawMapResults(
         solutions=output,
-        solvetime=time.time() - start_time,
+        solve_time=time.time() - start_time,
         termination_condition=termination_condition,
         termination_message=message,
         num_requested=num_solutions,

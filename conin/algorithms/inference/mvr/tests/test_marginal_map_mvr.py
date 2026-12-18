@@ -504,7 +504,7 @@ def test_marginal_map_returns_map_query_results(hmm, observed):
     assert isinstance(results, MapQueryResults)
     assert type(results.solution).__name__ == "MvrMarginalMapSolution"
     assert results.status == "ok"
-    assert results.solvetime >= 0
+    assert results.solve_time >= 0
     assert list(results.solution.states) == [1, 3]
     assert "B" not in results.solution.states.values()
     assert [entry["time"] for entry in results.solution.augmented] == [1, 3]

@@ -18,7 +18,7 @@ share
     A sentence about the termination condition for a person (the
     :data:`DEFAULT_MESSAGES` entry unless the algorithm gives a more precise
     one).
-``solvetime``
+``solve_time``
     The time spent in the solver or the search, in seconds.
 
 The results are frozen dataclasses, made once, when the algorithm is done
@@ -141,7 +141,7 @@ class AlgorithmResults:
 
     termination_condition: TerminationCondition
     termination_message: str = ""
-    solvetime: float | None = None
+    solve_time: float | None = None
 
     def __post_init__(self) -> None:
         try:

@@ -168,7 +168,7 @@ def test_example_every_method(builder, family, method, options, evidence, expect
         assert results.status == "ok" and results.termination_message
     else:
         assert results.solution.states == solution
-    assert type(results.solvetime) is float
+    assert type(results.solve_time) is float
 
 
 #: (id, evidence, solution) of the HMM examples.

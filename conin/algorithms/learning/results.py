@@ -5,7 +5,7 @@
 :func:`~conin.algorithms.learning.mcem` return a :class:`LearningResults`, a
 frozen :class:`~conin.algorithms.results.AlgorithmResults`
 (``termination_condition``, ``status``, ``termination_message`` and
-``solvetime``) with the learned ``model``, the objective's
+``solve_time``) with the learned ``model``, the objective's
 ``history`` and the number of ``iterations``.  The termination condition is
 one of :data:`LEARNING_TERMINATION_CONDITIONS`:
 

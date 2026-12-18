@@ -21,7 +21,7 @@ def test_every_condition_has_a_status_and_a_message():
 
 
 def test_status_message_and_condition_are_checked():
-    results = AlgorithmResults(termination_condition="max_iterations", solvetime=1.0)
+    results = AlgorithmResults(termination_condition="max_iterations", solve_time=1.0)
     assert results.termination_condition is TerminationCondition.max_iterations
     assert results.status is SolverStatus.aborted
     assert (
@@ -54,7 +54,7 @@ def test_a_subclass_limits_its_conditions():
         status="ok",
         termination_condition="converged",
         termination_message=DEFAULT_MESSAGES[TerminationCondition.converged],
-        solvetime=None,
+        solve_time=None,
         value=1.0,
     )
 

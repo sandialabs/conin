@@ -92,7 +92,7 @@ def viterbi_(*, observed: Sequence[int], hmm: MatVecHMMRepresentation) -> RawMap
         hidden[t] = backpointer[hidden[t + 1], t + 1]
 
     soln = RawSolution(states=hidden, log_potential=max_prob)
-    return RawMapResults(solutions=[soln], solvetime=timer.toc(None))
+    return RawMapResults(solutions=[soln], solve_time=timer.toc(None))
 
 
 def viterbi(
@@ -113,7 +113,7 @@ def viterbi(
 
     Returns:
         MapQueryResults: ``solution``, ``solutions``, ``status``, ``termination_condition``,
-        ``termination_message`` and ``solvetime``; the solution has ``states``
+        ``termination_message`` and ``solve_time``; the solution has ``states``
         (the hidden states),
         ``log_potential`` (``log P(hidden, observed)``) and
         ``solver_objective`` (``None``).  See :mod:`conin.algorithms.inference.results`.

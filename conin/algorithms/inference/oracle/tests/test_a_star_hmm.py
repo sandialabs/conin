@@ -118,7 +118,7 @@ def test_no_solution_within_max_iterations_is_reported():
     assert results.status == "aborted"
     assert "Found 0 of the 1 solutions" in results.termination_message
     assert "max_iterations=505" in results.termination_message
-    assert results.solvetime >= 0
+    assert results.solve_time >= 0
 
 
 def test_max_time_stops_the_search():

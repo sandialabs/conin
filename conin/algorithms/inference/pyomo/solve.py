@@ -101,7 +101,7 @@ def solve_with_or_topas(
     Returns
     -------
     tuple
-        ``(solutions, solvetime, termination_condition, message)``: the
+        ``(solutions, solve_time, termination_condition, message)``: the
         or_topas solutions and the time spent in or_topas.  The condition is
         ``infeasible_or_zero_probability`` if or_topas finds no solution,
         ``insufficient_solutions`` if it finds fewer than the
@@ -137,35 +137,35 @@ def solve_with_or_topas(
         # optimal ("No-good cut analysis cannot be applied, ...").
         if type(e) is not Exception or "cannot be applied" not in str(e):
             raise
-        solvetime = solver_timer.toc(None)
+        solve_time = solver_timer.toc(None)
         if "TerminationCondition = infeasible" in str(e):
             return (
                 [],
-                solvetime,
+                solve_time,
                 TerminationCondition.infeasible_or_zero_probability,
                 None,
             )
         return (
             [],
-            solvetime,
+            solve_time,
             TerminationCondition.solver_error,
             f"The 'or_topas' solver failed: {e}",
         )
-    solvetime = solver_timer.toc(None)
+    solve_time = solver_timer.toc(None)
     solutions = list(aos_pm.solutions)
     if not solutions:
-        return [], solvetime, TerminationCondition.infeasible_or_zero_probability, None
+        return [], solve_time, TerminationCondition.infeasible_or_zero_probability, None
     asked = solver_options.get("num_solutions")
     if asked is not None and len(solutions) < asked:
         return (
             solutions,
-            solvetime,
+            solve_time,
             TerminationCondition.insufficient_solutions,
             f"Asked or_topas for {asked} solutions, but it found only "
             f"{len(solutions)}: every other assignment is infeasible, has "
             "probability zero, or is outside the requested optimality gap.",
         )
-    return solutions, solvetime, TerminationCondition.optimal, None
+    return solutions, solve_time, TerminationCondition.optimal, None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -321,7 +321,7 @@ def _solve_ip_model(
         if timing:  # pragma:nocover
             timer.toc("Initialize solver")
 
-        aos_solutions, solvetime, tc, message = solve_with_or_topas(
+        aos_solutions, solve_time, tc, message = solve_with_or_topas(
             model, solver_options, tee=tee
         )
 
@@ -367,7 +367,7 @@ def _solve_ip_model(
         solver_timer = TicTocTimer()
         solver_timer.tic(None)
         res = opt.solve(tee=tee, save_results=False)
-        solvetime = solver_timer.toc(None)
+        solve_time = solver_timer.toc(None)
         tc, message = termination_of(res)
 
         if timing:  # pragma:nocover
@@ -375,7 +375,7 @@ def _solve_ip_model(
 
         if tc != TerminationCondition.optimal:
             return RawMapResults.none(
-                solvetime, tc, message, results_class=IntegerProgramResults
+                solve_time, tc, message, results_class=IntegerProgramResults
             )
         solutions = [parse_model_solution_pyomo_map_query(model)]
         if cut_generator is not None:
@@ -401,14 +401,14 @@ def _solve_ip_model(
         solver_timer = TicTocTimer()
         solver_timer.tic(None)
         res, tc, message = solve_model(opt, model, tee=tee)
-        solvetime = solver_timer.toc(None)
+        solve_time = solver_timer.toc(None)
 
         if timing:  # pragma:nocover
             timer.toc("Completed optimization")
 
         if tc != TerminationCondition.optimal:
             return RawMapResults.none(
-                solvetime, tc, message, results_class=IntegerProgramResults
+                solve_time, tc, message, results_class=IntegerProgramResults
             )
         solutions = [parse_model_solution_pyomo_map_query(model)]
 
@@ -428,7 +428,7 @@ def _solve_ip_model(
 
     return RawMapResults(
         solutions=solutions,
-        solvetime=solvetime,
+        solve_time=solve_time,
         termination_condition=tc,
         termination_message=message,
         num_requested=requested_solutions(solver, solver_options, tc),

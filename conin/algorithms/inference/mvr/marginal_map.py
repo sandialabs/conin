@@ -276,7 +276,7 @@ def mvr_marginal_map(
                     fields=dict(augmented=augmented),
                 )
             ],
-            solvetime=time.perf_counter() - start,
+            solve_time=time.perf_counter() - start,
             solution_class=MvrMarginalMapSolution,
         )
     )

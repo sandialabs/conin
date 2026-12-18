@@ -51,7 +51,7 @@ def solve_variable_elimination_map_query_model(
         ``solution`` (``states``, a dict; ``log_potential`` and
         ``solver_objective`` are ``None``), ``solutions`` (``(solution,)``),
         ``status``, ``termination_condition``, ``termination_message`` and
-        ``solvetime``; see
+        ``solve_time``; see
         :mod:`conin.algorithms.inference.results`.  If the evidence (with the
         constraint factors) has probability zero, there is no solution
         (``infeasible_or_zero_probability``: constraint factors are zeros too).
@@ -77,15 +77,15 @@ def _max_product(
     value, states = max_product(
         model.factors, model.states, variables=variables, evidence=evidence
     )
-    solvetime = solver_timer.toc(None)
+    solve_time = solver_timer.toc(None)
     if value == -math.inf:
         return RawMapResults.none(
-            solvetime,
+            solve_time,
             TerminationCondition.infeasible_or_zero_probability,
             "Every assignment consistent with the evidence has probability zero "
             "(a zero of a factor, or a constraint factor that excludes it).",
         )
-    return RawMapResults(solutions=[RawSolution(states=states)], solvetime=solvetime)
+    return RawMapResults(solutions=[RawSolution(states=states)], solve_time=solve_time)
 
 
 def _with_timing(timing: bool, func: Callable[[], R]) -> R:
