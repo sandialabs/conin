@@ -65,7 +65,7 @@ def check_method(method: str, methods: Sequence[str], what: str) -> None:
 
 
 def reject_unexpected_options(
-    options: Collection[Any], what: str, valid_options: Collection[str] = None
+    options: Collection[Any], what: str, valid_options: Collection[str] | None = None
 ) -> None:
     """Raise ``TypeError`` if ``options`` (the options a method did not use) is not empty.
 
