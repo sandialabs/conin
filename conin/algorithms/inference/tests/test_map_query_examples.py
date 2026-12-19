@@ -258,6 +258,7 @@ def test_example_with_evidence(builder, family, method, options, evidence, expec
     results = _solve(builder, family, method, options, **kwargs)
     assert results.solution.states == expected
 
+
 def _file_cases():
     """The methods that write a model file, for one example of each type."""
     cases = []
