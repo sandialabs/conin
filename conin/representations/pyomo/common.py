@@ -455,6 +455,12 @@ def _create_pyomo_map_query_model_strictly_feasible(
     for i, j, r in v:
         IRS[i, r, v[i, j, r]].add(j)
 
+    has_zero_factor_values = False
+    for i, j in IJ:
+        if not (i, j) in w:
+            has_zero_factor_values = True
+            break
+
     # TODO: consistency checks on inputs
     #   v[i,j,r] in S[r]
     #   {(i,j) in w} == IJ
@@ -470,8 +476,9 @@ def _create_pyomo_map_query_model_strictly_feasible(
     model.x = pe.Var(RS, within=pe.Binary)
     # y[i,j] is 1 iff factor i is in configuration (row) j
     model.y = pe.Var(IJ, within=pe.Binary)
-    # infinite_loglikelihood is 1 if a factor is selected with value 0
-    model.infinite_loglikelihood = pe.Var(within=pe.Binary)
+    if has_zero_factor_values:
+        # infinite_loglikelihood is 1 if a factor is selected with value 0
+        model.infinite_loglikelihood = pe.Var(within=pe.Binary)
 
     if var_index_map is None:
         model.V = PyomoVarWrapper({rs: model.x[rs] for rs in RS})
@@ -505,12 +512,14 @@ def _create_pyomo_map_query_model_strictly_feasible(
     if timing:  # pragma:nocover
         timer.toc("c2")
 
-    def c3_(M: Any) -> Any:
-        return M.infinite_loglikelihood <= sum(
-            M.y[i, j] for (i, j) in IJ if not (i, j) in w
-        )
+    if has_zero_factor_values:
 
-    model.c3 = pe.Constraint(rule=c3_)
+        def c3_(M: Any) -> Any:
+            return M.infinite_loglikelihood <= sum(
+                M.y[i, j] for (i, j) in IJ if not (i, j) in w
+            )
+
+        model.c3 = pe.Constraint(rule=c3_)
 
     if timing:  # pragma:nocover
         timer.toc("c3")
@@ -529,8 +538,8 @@ def _create_pyomo_map_query_model_strictly_feasible(
 
     # Maximize the sum of log-values of all posible factors and configurations
     model.o = pe.Objective(
-        expr=model.infinite_loglikelihood
-        + sum((w[i, j] if (i, j) in w else MIN_W) * model.y[i, j] for i, j in IJ),
+        expr=sum((w[i, j] if (i, j) in w else MIN_W) * model.y[i, j] for i, j in IJ)
+        + (model.infinite_loglikelihood if has_zero_factor_values else 0),
         sense=pe.maximize,
     )
 
@@ -626,7 +635,7 @@ class PyomoFactorRepresentation(Representation):
         variables: Any = None,
         omit_c5: bool = False,
         timing: bool = False,
-        strictly_feasible: bool = False,
+        strictly_feasible_repn: bool = False,
     ) -> Any:
         """Build a fresh Pyomo model for one query.
 
@@ -647,7 +656,7 @@ class PyomoFactorRepresentation(Representation):
         """
         fn = (
             _create_pyomo_map_query_model_strictly_feasible
-            if strictly_feasible
+            if strictly_feasible_repn
             else _create_pyomo_map_query_model
         )
         model = fn(
