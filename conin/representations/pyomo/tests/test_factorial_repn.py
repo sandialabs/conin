@@ -88,7 +88,9 @@ def test_skeleton_mn_of_bn_has_one_factor_per_cpd():
 
 
 def test_factor_representation_of_mn_matches_the_extracted_one():
-    from conin.representations.pyomo.factor_repn.extract import factor_representation_of_mn
+    from conin.representations.pyomo.factor_repn.extract import (
+        factor_representation_of_mn,
+    )
 
     pgm = examples.abc_mn()
     S, J, v, w, var_index_map = factor_representation_of_mn(pgm)
@@ -98,7 +100,9 @@ def test_factor_representation_of_mn_matches_the_extracted_one():
 
 def test_factor_representation_of_mn_maps_tuple_nodes():
     from conin.graphical_models import DiscreteFactor, DiscreteMarkovNetwork
-    from conin.representations.pyomo.factor_repn.extract import factor_representation_of_mn
+    from conin.representations.pyomo.factor_repn.extract import (
+        factor_representation_of_mn,
+    )
 
     pgm = DiscreteMarkovNetwork(
         states={("A", 0): [0, 1], ("A", 1): [0, 1]},
