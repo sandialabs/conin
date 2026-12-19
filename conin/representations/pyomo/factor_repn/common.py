@@ -259,7 +259,11 @@ def _create_pyomo_map_query_model(
 
     # Each factor i can only be in one configration for the joint distribution
     def c2_(M: Any, i: Any) -> Any:
-        return sum(M.y[i, j] for j in J[i] if (i, j) in IJset) == 1
+        rows = [j for j in J[i] if (i, j) in IJset]
+        if not rows:
+            # Every row of factor i has probability 0, so no assignment is left
+            return pe.Constraint.Infeasible
+        return sum(M.y[i, j] for j in rows) == 1
 
     model.c2 = pe.Constraint(J_keys, rule=c2_)
 

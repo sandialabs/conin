@@ -11,6 +11,8 @@ from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints import pyomo_constraint_fn
 from conin.exceptions import InvalidInputError
 from conin.graphical_models import (
+    DiscreteFactor,
+    DiscreteMarkovNetwork,
     HiddenMarkovModel,
 )
 from conin.algorithms.inference import map_query
@@ -143,6 +145,68 @@ def test_strictly_feasible_reports_infeasible_constraints(ip_formulation, condit
     assert results.status == "ok"
     assert results.termination_condition == condition
     assert results.termination_message
+
+
+IP_FORMULATIONS = ["markov_network", "strictly_feasible"]
+
+
+@needs_mip
+@pytest.mark.parametrize("ip_formulation", IP_FORMULATIONS)
+@pytest.mark.parametrize(
+    "factors",
+    [
+        # Its only weight is log(1) = 0, the largest a weight can be.
+        [[1.0, 0.0, 0.0]],
+        # A=1 and A=2 each pick one row of probability 0, and the row of
+        # probability 1/2 in the other factor.
+        [[0.5, 0.5, 0.0], [0.5, 0.0, 0.5]],
+    ],
+    ids=["weight-0", "two-factors"],
+)
+def test_rows_of_probability_zero_are_never_the_map(ip_formulation, factors):
+    # The strictly feasible IP rewarded a row of probability 0, so it found
+    # only assignments of probability 0 (no solution, "zero_probability").
+    mn = DiscreteMarkovNetwork(
+        states={"A": [0, 1, 2]},
+        factors=[DiscreteFactor(nodes=["A"], values=values) for values in factors],
+    )
+    results = map_query(
+        mn,
+        method="integer_program",
+        ip_formulation=ip_formulation,
+        solver=default_mip_solver,
+    )
+    assert results.termination_condition == "optimal"
+    assert results.solution.states == {"A": 0}
+
+
+@needs_mip
+@pytest.mark.parametrize(
+    "ip_formulation,condition",
+    [
+        ("markov_network", "infeasible_or_zero_probability"),
+        ("strictly_feasible", "zero_probability"),
+    ],
+)
+def test_factor_of_probability_zero_has_no_solution(ip_formulation, condition):
+    # Every value of the factor over A is 0, so every assignment has
+    # probability 0.  It raised RuntimeError("Zero-valued factor").
+    mn = DiscreteMarkovNetwork(
+        states={"A": [0, 1], "B": [0, 1]},
+        factors=[
+            DiscreteFactor(nodes=["A"], values=[0.0, 0.0]),
+            DiscreteFactor(nodes=["B"], values=[0.3, 0.7]),
+        ],
+    )
+    results = map_query(
+        mn,
+        method="integer_program",
+        ip_formulation=ip_formulation,
+        solver=default_mip_solver,
+    )
+    assert results.solutions == ()
+    assert results.status == "ok"
+    assert results.termination_condition == condition
 
 
 @needs_mip

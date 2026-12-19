@@ -67,11 +67,9 @@ def _create_pyomo_map_query_model_strictly_feasible(
     for i, j, r in v:
         IRS[i, r, v[i, j, r]].add(j)
 
-    has_zero_factor_values = False
-    for i, j in IJ:
-        if not (i, j) in w:
-            has_zero_factor_values = True
-            break
+    # The rows of probability 0 (they have no weight)
+    zero_rows = [(i, j) for i, j in IJ if (i, j) not in w]
+    has_zero_factor_values = bool(zero_rows)
 
     # TODO: consistency checks on inputs
     #   v[i,j,r] in S[r]
@@ -92,7 +90,8 @@ def _create_pyomo_map_query_model_strictly_feasible(
     # y[i,j] is 1 iff factor i is in configuration (row) j
     model.y = pe.Var(IJ, within=pe.Binary)
     if has_zero_factor_values:
-        # infinite_loglikelihood is 1 if a factor is selected with value 0
+        # infinite_loglikelihood is 1 iff a row of probability 0 is selected
+        # (c3 and c4)
         model.infinite_loglikelihood = pe.Var(within=pe.Binary)
 
     if var_index_map is None:
@@ -130,14 +129,20 @@ def _create_pyomo_map_query_model_strictly_feasible(
     if has_zero_factor_values:
 
         def c3_(M: Any) -> Any:
-            return M.infinite_loglikelihood <= sum(
-                M.y[i, j] for (i, j) in IJ if not (i, j) in w
-            )
+            return M.infinite_loglikelihood <= sum(M.y[i, j] for i, j in zero_rows)
 
         model.c3 = pe.Constraint(rule=c3_)
 
+        # At most one row per factor is selected (c2)
+        def c4_(M: Any) -> Any:
+            return len(J_keys) * M.infinite_loglikelihood >= sum(
+                M.y[i, j] for i, j in zero_rows
+            )
+
+        model.c4 = pe.Constraint(rule=c4_)
+
     if timing:  # pragma:nocover
-        timer.toc("c3")
+        timer.toc("c3, c4")
 
     if omit_c5:
         # The c5 constraints are generated with cut generation when solving
@@ -151,12 +156,19 @@ def _create_pyomo_map_query_model_strictly_feasible(
     if timing:  # pragma:nocover
         timer.toc("c5")
 
-    MIN_W = min(w.values()) * len(J)
+    # The weight of a row of probability 0.  Each w[i, j] is at most 0, so an
+    # assignment of positive probability scores at least min_score (the sum
+    # of the factors' smallest weights), and one with a row of probability 0
+    # at most zero_weight.  zero_weight is below min_score by |min_score| + 1,
+    # a relative gap of more than 1/2, so a MIP gap tolerance (far smaller)
+    # cannot accept an assignment of probability 0 when one of positive
+    # probability exists.
+    min_score = sum(min((w[i, j] for j in J[i] if (i, j) in w), default=0.0) for i in J)
+    zero_weight = 2 * min_score - 1
 
     # Maximize the sum of log-values of all posible factors and configurations
     model.o = pe.Objective(
-        expr=sum((w[i, j] if (i, j) in w else MIN_W) * model.y[i, j] for i, j in IJ)
-        + (model.infinite_loglikelihood if has_zero_factor_values else 0),
+        expr=sum(w.get((i, j), zero_weight) * model.y[i, j] for i, j in IJ),
         sense=pe.maximize,
     )
 

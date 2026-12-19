@@ -134,16 +134,13 @@ def extract_factor_representation_(
         if isinstance(factor.values, dict):
             indices = list(sorted(factor.values.keys()))
 
-        # Compute values of assignments, normalizing if all values are zero
+        # The values of the assignments.  A factor whose values are all zero
+        # gets no weights: every assignment has probability zero.
         if isinstance(factor.values, dict):
             values = [factor.values[index] for index in indices]
         else:
             values = factor.values
         total = sum(values)
-        if total == 0.0:
-            raise RuntimeError("Zero-valued factor")
-            # values = [1 / len(values)] * size
-            # total = 1.0
 
         # v
         if isinstance(factor.values, dict):
