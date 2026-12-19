@@ -23,10 +23,10 @@ from conin.algorithms.inference.results import (
     finish,
 )
 from conin.representations.methods import reject_options_not_taken
-from conin.representations.pyomo.common import (
+from conin.representations.pyomo import (
     C5LazyCutGenerator,
     PyomoFactorRepresentation,
-    has_omitted_c5,
+    PyomoStrictlyFeasibleFactorRepresentation,
 )
 from conin.util import try_import
 
@@ -206,7 +206,7 @@ def requested_solutions(
     return (solver_options or {}).get("num_solutions")
 
 
-def _solve_pyomo(repn: PyomoFactorRepresentation, q: munch.Munch) -> RawMapResults:
+def _solve_pyomo(repn: PyomoFactorRepresentation | PyomoStrictlyFeasibleFactorRepresentation, q: munch.Munch) -> RawMapResults:
     """Solve a MAP query on a ``"pyomo"`` representation of an MN, BN or DBN.
 
     ``q`` is the query of :func:`~conin.algorithms.inference.map_query` (``variables``,
@@ -309,7 +309,7 @@ def _solve_ip_model(
         timer.tic("optimize_map_query_model - START")
 
     cut_stats = None
-    if has_omitted_c5(model) and solver != "gurobi":
+    if model.has_omitted_c5 and solver != "gurobi":
         raise NotImplementedError(
             f"The c5 constraints were omitted, but cut generation is not supported for solver={solver}."
         )
@@ -347,7 +347,7 @@ def _solve_ip_model(
                 opt.set_gurobi_param(key, val)
 
         cut_generator = None
-        if has_omitted_c5(model):
+        if model.has_omitted_c5:
             cut_generator = C5LazyCutGenerator(
                 model,
                 user_cuts=c5_user_cuts,
