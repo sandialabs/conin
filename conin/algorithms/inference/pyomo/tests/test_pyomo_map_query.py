@@ -11,6 +11,8 @@ from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints import pyomo_constraint_fn
 from conin.exceptions import InvalidInputError
 from conin.graphical_models import (
+    DiscreteFactor,
+    DiscreteMarkovNetwork,
     HiddenMarkovModel,
 )
 from conin.algorithms.inference import map_query
@@ -68,7 +70,9 @@ def test_hmm_unknown_ip_formulation_raises():
 
 
 @needs_mip
-@pytest.mark.parametrize("ip_formulation", [None, "markov_network", "network_flow"])
+@pytest.mark.parametrize(
+    "ip_formulation", [None, "markov_network", "strictly_feasible", "network_flow"]
+)
 @pytest.mark.parametrize("evidence", [["o0", "o1", "o1"], {0: "o0", 1: "o1", 2: "o1"}])
 def test_hmm_ip_formulations_agree(ip_formulation, evidence):
     results = map_query(
@@ -82,6 +86,127 @@ def test_hmm_ip_formulations_agree(ip_formulation, evidence):
     if isinstance(evidence, dict):
         expected = dict(enumerate(expected))
     assert results.solution.states == expected
+
+
+def _deterministic_emission_hmm():
+    # "x" only emits "a" and "y" only "b"; the chain never leaves its start.
+    return HiddenMarkovModel(
+        start_probs={"x": 0.6, "y": 0.4},
+        transition_probs={("x", "x"): 1.0, ("y", "y"): 1.0},
+        emission_probs={("x", "a"): 1.0, ("y", "b"): 1.0},
+    )
+
+
+@needs_mip
+@pytest.mark.parametrize(
+    "ip_formulation,condition",
+    [
+        # "pyomo" leaves out the rows of probability 0, so its IP is
+        # infeasible and cannot tell why.
+        ("markov_network", "infeasible_or_zero_probability"),
+        # "pyomo_strictly_feasible" keeps them, so its IP is feasible.
+        ("strictly_feasible", "zero_probability"),
+    ],
+)
+def test_strictly_feasible_tells_zero_probability_from_infeasible(
+    ip_formulation, condition
+):
+    results = map_query(
+        _deterministic_emission_hmm(),
+        method="integer_program",
+        evidence=["a", "b"],
+        ip_formulation=ip_formulation,
+        solver=default_mip_solver,
+    )
+    assert results.solutions == ()
+    assert results.status == "ok"
+    assert results.termination_condition == condition
+
+
+@needs_mip
+@pytest.mark.parametrize(
+    "ip_formulation,condition",
+    [
+        ("markov_network", "infeasible_or_zero_probability"),
+        # Its IP is feasible without the constraints, so they are to blame.
+        ("strictly_feasible", "infeasible"),
+    ],
+)
+def test_strictly_feasible_reports_infeasible_constraints(ip_formulation, condition):
+    # At least 10 "h0" in 5 time steps: no assignment satisfies the constraint.
+    results = map_query(
+        hex_.sticky_h0_count_hmm(family="pyomo"),
+        method="integer_program",
+        evidence=["o0"] * 5,
+        ip_formulation=ip_formulation,
+        solver=default_mip_solver,
+    )
+    assert results.solutions == ()
+    assert results.status == "ok"
+    assert results.termination_condition == condition
+    assert results.termination_message
+
+
+IP_FORMULATIONS = ["markov_network", "strictly_feasible"]
+
+
+@needs_mip
+@pytest.mark.parametrize("ip_formulation", IP_FORMULATIONS)
+@pytest.mark.parametrize(
+    "factors",
+    [
+        # Its only weight is log(1) = 0, the largest a weight can be.
+        [[1.0, 0.0, 0.0]],
+        # A=1 and A=2 each pick one row of probability 0, and the row of
+        # probability 1/2 in the other factor.
+        [[0.5, 0.5, 0.0], [0.5, 0.0, 0.5]],
+    ],
+    ids=["weight-0", "two-factors"],
+)
+def test_rows_of_probability_zero_are_never_the_map(ip_formulation, factors):
+    # The strictly feasible IP rewarded a row of probability 0, so it found
+    # only assignments of probability 0 (no solution, "zero_probability").
+    mn = DiscreteMarkovNetwork(
+        states={"A": [0, 1, 2]},
+        factors=[DiscreteFactor(nodes=["A"], values=values) for values in factors],
+    )
+    results = map_query(
+        mn,
+        method="integer_program",
+        ip_formulation=ip_formulation,
+        solver=default_mip_solver,
+    )
+    assert results.termination_condition == "optimal"
+    assert results.solution.states == {"A": 0}
+
+
+@needs_mip
+@pytest.mark.parametrize(
+    "ip_formulation,condition",
+    [
+        ("markov_network", "infeasible_or_zero_probability"),
+        ("strictly_feasible", "zero_probability"),
+    ],
+)
+def test_factor_of_probability_zero_has_no_solution(ip_formulation, condition):
+    # Every value of the factor over A is 0, so every assignment has
+    # probability 0.  It raised RuntimeError("Zero-valued factor").
+    mn = DiscreteMarkovNetwork(
+        states={"A": [0, 1], "B": [0, 1]},
+        factors=[
+            DiscreteFactor(nodes=["A"], values=[0.0, 0.0]),
+            DiscreteFactor(nodes=["B"], values=[0.3, 0.7]),
+        ],
+    )
+    results = map_query(
+        mn,
+        method="integer_program",
+        ip_formulation=ip_formulation,
+        solver=default_mip_solver,
+    )
+    assert results.solutions == ()
+    assert results.status == "ok"
+    assert results.termination_condition == condition
 
 
 @needs_mip

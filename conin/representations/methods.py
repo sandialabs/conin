@@ -20,6 +20,8 @@ def _integer_program_kind(cmodel: ConstrainedModel, options: dict[str, Any]) -> 
     ip_formulation = options.pop("ip_formulation", None)
     if ip_formulation is None or ip_formulation == "markov_network":
         return "pyomo"
+    if ip_formulation == "strictly_feasible":
+        return "pyomo_strictly_feasible"
     if ip_formulation == "network_flow":
         return "pyomo_network_flow"
     raise InvalidInputError(f"Unexpected ip_formulation value: '{ip_formulation}'")
@@ -64,7 +66,9 @@ def check_method(method: str, methods: Sequence[str], what: str) -> None:
         )
 
 
-def reject_unexpected_options(options: Collection[Any], what: str) -> None:
+def reject_unexpected_options(
+    options: Collection[Any], what: str, valid_options: Collection[str] | None = None
+) -> None:
     """Raise ``TypeError`` if ``options`` (the options a method did not use) is not empty.
 
     Every method rejects the options it does not know, so that a misspelt
@@ -72,9 +76,14 @@ def reject_unexpected_options(options: Collection[Any], what: str) -> None:
     e.g. ``"map_query(method='viterbi')"``.
     """
     if options:
-        raise TypeError(
-            f"Unexpected options for {what}: {', '.join(map(str, options))}"
-        )
+        if valid_options:
+            raise TypeError(
+                f"Unexpected options for {what}: {', '.join(map(str, options))}   VALID_OPTIONS={list(sorted(valid_options))}"
+            )
+        else:
+            raise TypeError(
+                f"Unexpected options for {what}: {', '.join(map(str, options))}"
+            )
 
 
 def reject_options_not_taken(
@@ -97,8 +106,11 @@ def reject_options_not_taken(
     keywords = {name for name, p in parameters.items() if p.kind is p.KEYWORD_ONLY}
     if any(p.kind is p.VAR_KEYWORD for p in parameters.values()):
         return
+    valid_options = {key for key in keywords}
     reject_unexpected_options(
-        [name for name in options if name not in keywords or name in passed], what
+        [name for name in options if name not in keywords or name in passed],
+        what,
+        valid_options,
     )
 
 

@@ -4,7 +4,7 @@ import pytest
 
 from conin.config import default_mip_solver
 from conin.constrained_models import ConstrainedGraphicalModel
-from conin.representations.pyomo.factor_repn import (
+from conin.representations.pyomo.factor_repn.extract import (
     extract_factor_representation,
     State,
 )
@@ -64,7 +64,7 @@ def test_factor_name_clash_raises():
 
 
 def test_tuple_var_index_map():
-    from conin.representations.pyomo.factor_repn import tuple_var_index_map
+    from conin.representations.pyomo.factor_repn.extract import tuple_var_index_map
 
     assert tuple_var_index_map({"A": [0, 1], "B": [0]}) is None
     assert tuple_var_index_map({("A", 0): [0], ("A", 1): [0], "B": [0]}) == {
@@ -76,7 +76,7 @@ def test_tuple_var_index_map():
 
 def test_skeleton_mn_of_bn_has_one_factor_per_cpd():
     from conin.examples.bayesian_network import cancer_bn
-    from conin.representations.pyomo.factor_repn import skeleton_mn_of_bn
+    from conin.representations.pyomo.factor_repn.extract import skeleton_mn_of_bn
 
     bn = cancer_bn()
     mn = skeleton_mn_of_bn(bn)
@@ -88,7 +88,9 @@ def test_skeleton_mn_of_bn_has_one_factor_per_cpd():
 
 
 def test_factor_representation_of_mn_matches_the_extracted_one():
-    from conin.representations.pyomo.factor_repn import factor_representation_of_mn
+    from conin.representations.pyomo.factor_repn.extract import (
+        factor_representation_of_mn,
+    )
 
     pgm = examples.abc_mn()
     S, J, v, w, var_index_map = factor_representation_of_mn(pgm)
@@ -98,7 +100,9 @@ def test_factor_representation_of_mn_matches_the_extracted_one():
 
 def test_factor_representation_of_mn_maps_tuple_nodes():
     from conin.graphical_models import DiscreteFactor, DiscreteMarkovNetwork
-    from conin.representations.pyomo.factor_repn import factor_representation_of_mn
+    from conin.representations.pyomo.factor_repn.extract import (
+        factor_representation_of_mn,
+    )
 
     pgm = DiscreteMarkovNetwork(
         states={("A", 0): [0, 1], ("A", 1): [0, 1]},

@@ -269,8 +269,11 @@ Migration table (old -> new)
   create_toulbar2_map_query_model_* -> cmodel.representation("toulbar2", ...)
                                        .create_model(...)
   conin.markov_network.factor_repn  -> conin.representations.pyomo.factor_repn
+                                       .extract
   PyomoVarWrapper, add_c5_constraints, C5LazyCutGenerator, ...
-                                    -> conin.representations.pyomo(.common)
+                                    -> conin.representations.pyomo
+                                       (.factor_repn.common; the constraint
+                                       appliers in .constraints)
   Toulbar2VarWrapper, add_toulbar2_constraints, ...
                                     -> conin.representations.toulbar2(.common)
   conin.common.load_model/save_model, conin.common.conin.* loaders/savers
@@ -495,10 +498,11 @@ Representations (new)
 
 - conin.representations: Representation, register_representation,
   build_representation, supported_representations; kinds "pyomo",
-  "pyomo_network_flow", "toulbar2", "variable_elimination", "matvec", "oracle",
-  "recursive", "mvr". Every representation() call builds a new object;
-  structure parameters (start, stop, ...) are build arguments and per-query
-  inputs go to create_model(). The create_model(evidence=...) of the "pyomo"
+  "pyomo_strictly_feasible", "pyomo_network_flow", "toulbar2",
+  "variable_elimination", "matvec", "oracle", "recursive", "mvr". Every
+  representation() call builds a new object; structure parameters (start,
+  stop, ...) are build arguments and per-query inputs go to create_model().
+  The create_model(evidence=...) of the "pyomo", "pyomo_strictly_feasible"
   and "toulbar2" representations of an HMM takes the evidence of the
   unrolled DBN ({("E", t): label}) or the observations as a list, as
   map_query does.
@@ -536,6 +540,19 @@ Inference
   longer accepted.
 - New method="mvr_viterbi" (torch): the solution also has augmented; dict
   evidence is sparse.
+- New integer_program formulation, ip_formulation="strictly_feasible" (for
+  MN, BN, DBN and HMM), on the new "pyomo_strictly_feasible"
+  representation: the integer program keeps the factor configurations of
+  probability zero, at a large penalty, so it is feasible whenever the
+  constraints and evidence are. A query whose only assignments have
+  probability zero ends with "zero_probability", and one whose constraints
+  exclude every assignment with "infeasible" (the default formulation
+  reports "infeasible_or_zero_probability" for both).
+- integer_program on a model with a factor whose values are all zero (every
+  assignment has probability zero) returns no solution, with
+  "infeasible_or_zero_probability" as toulbar2 and variable_elimination do,
+  or "zero_probability" with ip_formulation="strictly_feasible" (it made
+  the factor uniform and returned an assignment).
 - mvr_viterbi on the CPU, when every MVR is homogeneous and enforced over
   the whole horizon (no time_range, or [0, T - 1]), searches only the
   augmented states that are reachable and from which every MVR can still

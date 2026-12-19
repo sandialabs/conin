@@ -37,6 +37,11 @@ from conin.representations.pyomo import (
     PyomoHMMRepresentation,
     PyomoMNRepresentation,
     PyomoNetworkFlowHMMRepresentation,
+    PyomoStrictlyFeasibleBNRepresentation,
+    PyomoStrictlyFeasibleDBNRepresentation,
+    PyomoStrictlyFeasibleFactorRepresentation,
+    PyomoStrictlyFeasibleHMMRepresentation,
+    PyomoStrictlyFeasibleMNRepresentation,
 )
 from conin.representations.recursive import RecursiveHMMRepresentation
 from conin.representations.toulbar2 import (
@@ -124,6 +129,11 @@ def test_unknown_method_raises_value_error():
         ("integer_program", {}, "pyomo"),
         ("integer_program", {"ip_formulation": None}, "pyomo"),
         ("integer_program", {"ip_formulation": "markov_network"}, "pyomo"),
+        (
+            "integer_program",
+            {"ip_formulation": "strictly_feasible"},
+            "pyomo_strictly_feasible",
+        ),
         ("integer_program", {"ip_formulation": "network_flow"}, "pyomo_network_flow"),
         ("toulbar2", {}, "toulbar2"),
         ("variable_elimination", {}, "variable_elimination"),
@@ -227,6 +237,10 @@ OVERLOADS = {
     PyomoBNRepresentation: PyomoFactorRepresentation,
     PyomoDBNRepresentation: PyomoFactorRepresentation,
     PyomoHMMRepresentation: PyomoHMMRepresentation,
+    PyomoStrictlyFeasibleMNRepresentation: PyomoStrictlyFeasibleFactorRepresentation,
+    PyomoStrictlyFeasibleBNRepresentation: PyomoStrictlyFeasibleFactorRepresentation,
+    PyomoStrictlyFeasibleDBNRepresentation: PyomoStrictlyFeasibleFactorRepresentation,
+    PyomoStrictlyFeasibleHMMRepresentation: PyomoStrictlyFeasibleHMMRepresentation,
     PyomoNetworkFlowHMMRepresentation: PyomoNetworkFlowHMMRepresentation,
     Toulbar2MNRepresentation: Toulbar2FactorRepresentation,
     Toulbar2BNRepresentation: Toulbar2FactorRepresentation,
@@ -261,6 +275,20 @@ def test_no_overload_for_other_objects():
         ("bn", "pyomo", {}, PyomoBNRepresentation),
         ("dbn", "pyomo", {}, PyomoDBNRepresentation),
         ("hmm", "pyomo", dict(stop=4), PyomoHMMRepresentation),
+        ("mn", "pyomo_strictly_feasible", {}, PyomoStrictlyFeasibleMNRepresentation),
+        ("bn", "pyomo_strictly_feasible", {}, PyomoStrictlyFeasibleBNRepresentation),
+        (
+            "dbn",
+            "pyomo_strictly_feasible",
+            {},
+            PyomoStrictlyFeasibleDBNRepresentation,
+        ),
+        (
+            "hmm",
+            "pyomo_strictly_feasible",
+            dict(stop=4),
+            PyomoStrictlyFeasibleHMMRepresentation,
+        ),
         ("hmm", "pyomo_network_flow", {}, PyomoNetworkFlowHMMRepresentation),
         ("mn", "toulbar2", {}, Toulbar2MNRepresentation),
         ("bn", "toulbar2", {}, Toulbar2BNRepresentation),
@@ -425,12 +453,13 @@ def test_network_flow_on_a_markov_network_raises_invalid_input():
 
 
 @needs_mip
-def test_ip_formulation_markov_network_is_accepted_for_every_model():
+@pytest.mark.parametrize("ip_formulation", ["markov_network", "strictly_feasible"])
+def test_ip_formulation_is_accepted_for_every_model(ip_formulation):
     # ip_formulation used to reach the solver (TypeError) on MN/BN/DBN.
     results = map_query(
         mex.abc_mn(),
         method="integer_program",
-        ip_formulation="markov_network",
+        ip_formulation=ip_formulation,
         solver=default_mip_solver,
     )
     assert results.solution.states == {"A": 2, "B": 2, "C": 1}

@@ -1,32 +1,21 @@
 """Shared Pyomo helpers for the ``"pyomo"`` and ``"pyomo_network_flow"`` representations.
 
-* :class:`PyomoVarWrapper`: the ``model.V(...)`` accessor that user constraint
-  functions see (defined in :mod:`conin.util.var_wrapper`, re-exported here);
-* :func:`apply_pyomo_constraints`: the single constraint applier for the
-  Pyomo-backend families (``"pyomo"`` and ``"smoek"``), including the
-  smoek->Pyomo translation (:func:`add_smoek_constraints_to_pyomo_model`);
-* :func:`_create_pyomo_map_query_model`: the IP built
-  from a factor representation ``(S, J, v, w)``, plus the c5 helpers
-  (:func:`add_c5_constraints`, :func:`has_omitted_c5`,
-  :class:`C5LazyCutGenerator`);
 * :class:`PyomoFactorRepresentation`: the base class of the MN/BN/DBN/HMM
   ``"pyomo"`` representations.
 """
 
 from collections import defaultdict
-from collections.abc import Generator, Iterable, Mapping, Sequence
+from collections.abc import Generator, Iterable, Mapping
 from typing import Any
 
 import munch
 import pyomo.environ as pe
 from pyomo.common.timing import TicTocTimer
 
-from conin.constraints.disjunction import add_smoek_to_pyomo_block, smoek_available
-from conin.constraints.smoek.decorators import SmoekConstraint, build_smoek_model
-from conin.exceptions import InvalidInputError
 from conin.constraints.base import Constraint
-from conin.representations.base import Representation, apply_constraints
-from conin.representations.pyomo.factor_repn import JDict, SDict, VDict, WDict
+from conin.representations.base import Representation
+from conin.representations.pyomo.factor_repn.extract import JDict, SDict, VDict, WDict
+from conin.representations.pyomo.constraints import apply_pyomo_constraints
 from conin.util import try_import, State
 from conin.util.constraint_data import merge_constraint_data
 from conin.util.var_wrapper import PyomoVarWrapper
@@ -62,121 +51,6 @@ complexity analysis would be too pessimistic.
 Similarly, the number of constraints in c4 is O(Mc), so the total number
 of constraints is O(N + M + Mcl + Mc) = O(N + Mcl).
 """
-
-
-def add_smoek_constraints_to_pyomo_model(
-    *, pgm: Any, constraints: Sequence[SmoekConstraint], model: Any, data: Any
-) -> Any:
-    """Translate smoek constraints into Pyomo components on ``model``.
-
-    The components go on a block, ``model.smoek_constraints``, so that the
-    names the smoek constraints choose (``o``, ``c1``, ``y``, ...) cannot
-    replace the components of CONIN's integer program.  ``model.V`` must be
-    the :class:`PyomoVarWrapper` of the model.  ``pgm`` is unused (kept for
-    symmetry with the other backends).
-
-    Raises
-    ------
-    ImportError
-        If smoek is not installed.
-    InvalidInputError
-        If ``model`` already has a component ``smoek_constraints``.
-    """
-    if model.component("smoek_constraints") is not None:
-        raise InvalidInputError(
-            "The integer program already has a component smoek_constraints "
-            "(added by a pyomo constraint?); CONIN puts the smoek constraints "
-            "there, so give that component another name"
-        )
-    if not smoek_available:
-        build_smoek_model(constraints, data)  # raises the ImportError
-    model.smoek_constraints = pe.Block()
-    add_smoek_to_pyomo_block(list(constraints), model.smoek_constraints, model, data)
-    return model
-
-
-def _apply_pyomo_family(constraints: Iterable[Any], model: Any, data: Any) -> Any:
-    for func in constraints:
-        before = {c.local_name: c for c in model.component_objects(descend_into=False)}
-        result = func(model, data)
-        if result is model:
-            _reject_replaced_components(before, model, func.name)
-        model = result
-    return model
-
-
-def _reject_replaced_components(
-    before: Mapping[str, Any], model: Any, constraint_name: str
-) -> None:
-    """Raise if a constraint function replaced components of ``model``.
-
-    Pyomo replaces a component that is assigned to an existing name with
-    only a warning, so a constraint that reuses a name (e.g. two constraints
-    that both set ``model.change``, or one that sets CONIN's ``model.x``)
-    would silently drop the earlier component from the integer program.
-    """
-    replaced = sorted(
-        name
-        for name, comp in before.items()
-        if model.component(name) is not None and model.component(name) is not comp
-    )
-    if replaced:
-        raise InvalidInputError(
-            f"Pyomo constraint {constraint_name!r} replaced the components "
-            f"{replaced} of the integer program, which were added by CONIN or "
-            f"by an earlier constraint; give its components other names"
-        )
-
-
-def apply_pyomo_constraints(
-    *, pgm: Any, constraints: Iterable[Constraint], model: Any, data: Any
-) -> Any:
-    """Apply constraints of a Pyomo-backend family to a Pyomo ``model``.
-
-    This is the single constraint applier for the ``"pyomo"`` and
-    ``"pyomo_network_flow"`` representations.
-
-    Parameters
-    ----------
-    pgm : GraphicalModel
-        The (possibly unrolled) model the formulation was built from.
-    constraints : sequence of PyomoConstraint or SmoekConstraint
-        Constraints of the ``"pyomo"`` and ``"smoek"`` families.
-    model : pyomo.environ.ConcreteModel
-        The model; constraint functions see ``model.V(...)``.
-    data : object
-        Passed to each constraint function.
-
-    Returns
-    -------
-    pyomo.environ.ConcreteModel
-
-    Raises
-    ------
-    TypeError
-        For constraints of another family.
-    InvalidInputError
-        If a pyomo constraint replaces a component of ``model`` (one of
-        CONIN's or one added by an earlier constraint) by assigning to its
-        name.
-    """
-    return apply_constraints(
-        constraints,
-        {
-            "pyomo": lambda cons, m: _apply_pyomo_family(cons, m, data),
-            "smoek": lambda cons, m: add_smoek_constraints_to_pyomo_model(
-                pgm=pgm, constraints=cons, model=m, data=data
-            ),
-        },
-        model,
-        backend="pyomo",
-    )
-
-
-def has_omitted_c5(model: Any) -> bool:
-    """Returns ``True`` if the model was created with ``use_cut_generation=True`` and the
-    c5 constraints have not been added."""
-    return getattr(model, "_c5_data", None) is not None
 
 
 def add_c5_constraints(model: Any, IRS: Mapping[tuple[Any, Any, Any], set[int]]) -> Any:
@@ -341,9 +215,6 @@ def _create_pyomo_map_query_model(
         if (i, j) in IJset:
             IRS[i, r, v[i, j, r]].add(j)
 
-    # TODO: Figure out how to marginalize everything except the specified
-    #           variables
-
     # TODO: consistency checks on inputs
     #   v[i,j,r] in S[r]
     #   {(i,j) in w} == IJ
@@ -354,6 +225,9 @@ def _create_pyomo_map_query_model(
     # Integer programming formulation
     #
     model = pe.ConcreteModel()
+    # The rows of probability 0 are left out, so an infeasible IP may mean
+    # that the remaining assignments have probability 0.
+    model.strictly_feasible = False
 
     # x[r,s] is 1 iff variable X_r = s
     model.x = pe.Var(RS, within=pe.Binary)
@@ -385,7 +259,11 @@ def _create_pyomo_map_query_model(
 
     # Each factor i can only be in one configration for the joint distribution
     def c2_(M: Any, i: Any) -> Any:
-        return sum(M.y[i, j] for j in J[i] if (i, j) in IJset) == 1
+        rows = [j for j in J[i] if (i, j) in IJset]
+        if not rows:
+            # Every row of factor i has probability 0, so no assignment is left
+            return pe.Constraint.Infeasible
+        return sum(M.y[i, j] for j in rows) == 1
 
     model.c2 = pe.Constraint(J_keys, rule=c2_)
 
@@ -396,8 +274,10 @@ def _create_pyomo_map_query_model(
         # The c5 constraints are generated with cut generation when solving
         model._c5_data = munch.Munch(IRS=IRS)
         model.c5_cuts = pe.ConstraintList()
+        model.has_omitted_c5 = True
     else:
         add_c5_constraints(model, IRS)
+        model.has_omitted_c5 = False
 
     if timing:  # pragma:nocover
         timer.toc("c5")
@@ -542,4 +422,5 @@ class PyomoFactorRepresentation(Representation):
                     self.constraint_data(evidence=evidence, variables=variables),
                 ),
             )
+
         return model

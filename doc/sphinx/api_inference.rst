@@ -69,7 +69,13 @@ Available Methods
 -----------------
 
 ``integer_program``
-   Uses the Pyomo optimization backend. ``ip_formulation="network_flow"``
+   Uses the Pyomo optimization backend. ``ip_formulation="strictly_feasible"``
+   keeps the factor configurations of probability zero in the integer
+   program, at a large penalty, so that it is feasible whenever the
+   constraints and evidence are. A query whose only assignments have
+   probability zero then ends with ``"zero_probability"``, and one whose
+   constraints exclude every assignment with ``"infeasible"``, instead of
+   ``"infeasible_or_zero_probability"`` for both. ``ip_formulation="network_flow"``
    selects the network-flow formulation for hidden Markov models.
 
 ``toulbar2``

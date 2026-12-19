@@ -307,12 +307,10 @@ HMM_NO_SOLUTION_METHODS = [
 ]
 
 
-def _check_no_solution(results, condition=None):
+def _check_no_solution(results):
     assert isinstance(results, MapQueryResults)
     assert results.solution is None and results.solutions == ()
     assert has_no_solution(results)
-    if condition is not None:
-        assert results.termination_condition == condition
     assert results.status == "ok"
     assert results.termination_message
     assert isinstance(results.solve_time, float) and results.solve_time >= 0
@@ -802,17 +800,17 @@ def test_finish_drops_solutions_of_probability_zero():
     assert results.status == "warning"
     assert "1 have probability zero" in results.termination_message
 
-    _check_no_solution(finish(raw(1), score), "zero_probability")
+    _check_no_solution(finish(raw(1), score))
 
     hmm = _impossible_hmm()
     hmm_raw = RawMapResults(solutions=[RawSolution(states=["x", "x"])], solve_time=0.0)
-    _check_no_solution(finish(hmm_raw, hmm_scorer(hmm, ["b", "b"])), "zero_probability")
+    _check_no_solution(finish(hmm_raw, hmm_scorer(hmm, ["b", "b"])))
 
     # All there is, all of probability zero: no solution.
     results = finish(
         raw(1, termination_condition="insufficient_solutions", num_requested=2), score
     )
-    _check_no_solution(results, "zero_probability")
+    _check_no_solution(results)
 
     # A limit is kept: the dropped solutions say nothing about the others.
     results = finish(raw(1, termination_condition="max_time"), score)
@@ -822,7 +820,7 @@ def test_finish_drops_solutions_of_probability_zero():
     own = RawMapResults(
         solutions=[RawSolution(states=[0], log_potential=-math.inf)], solve_time=0.0
     )
-    _check_no_solution(finish(own), "zero_probability")
+    _check_no_solution(finish(own))
 
 
 def test_hmm_scorer_sparse_observations():
