@@ -53,12 +53,6 @@ of constraints is O(N + M + Mcl + Mc) = O(N + Mcl).
 """
 
 
-def has_omitted_c5(model: Any) -> bool:
-    """Returns ``True`` if the model was created with ``use_cut_generation=True`` and the
-    c5 constraints have not been added."""
-    return getattr(model, "_c5_data", None) is not None
-
-
 def add_c5_constraints(model: Any, IRS: Mapping[tuple[Any, Any, Any], set[int]]) -> Any:
     """Add the full set of c5 constraints to a model that was created with
     ``use_cut_generation=True``.  This is a no-op for models that already include c5.
@@ -231,6 +225,9 @@ def _create_pyomo_map_query_model(
     # Integer programming formulation
     #
     model = pe.ConcreteModel()
+    # The rows of probability 0 are left out, so an infeasible IP may mean
+    # that the remaining assignments have probability 0.
+    model.strictly_feasible = False
 
     # x[r,s] is 1 iff variable X_r = s
     model.x = pe.Var(RS, within=pe.Binary)

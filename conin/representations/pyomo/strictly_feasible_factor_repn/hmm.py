@@ -1,4 +1,4 @@
-"""The ``"pyomo_strictly_feasible"`` representation of a (constrained) HMM (``ip_formulation="markov_network"``)."""
+"""The ``"pyomo_strictly_feasible"`` representation of a (constrained) HMM (``ip_formulation="strictly_feasible"``)."""
 
 from conin.graphical_models import HiddenMarkovModel, create_dbn_from_hmm
 from conin.representations.base import ConstrainedModel, register_representation

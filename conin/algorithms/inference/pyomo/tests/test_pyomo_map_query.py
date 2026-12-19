@@ -68,7 +68,9 @@ def test_hmm_unknown_ip_formulation_raises():
 
 
 @needs_mip
-@pytest.mark.parametrize("ip_formulation", [None, "markov_network", "network_flow"])
+@pytest.mark.parametrize(
+    "ip_formulation", [None, "markov_network", "strictly_feasible", "network_flow"]
+)
 @pytest.mark.parametrize("evidence", [["o0", "o1", "o1"], {0: "o0", 1: "o1", 2: "o1"}])
 def test_hmm_ip_formulations_agree(ip_formulation, evidence):
     results = map_query(
@@ -82,6 +84,65 @@ def test_hmm_ip_formulations_agree(ip_formulation, evidence):
     if isinstance(evidence, dict):
         expected = dict(enumerate(expected))
     assert results.solution.states == expected
+
+
+def _deterministic_emission_hmm():
+    # "x" only emits "a" and "y" only "b"; the chain never leaves its start.
+    return HiddenMarkovModel(
+        start_probs={"x": 0.6, "y": 0.4},
+        transition_probs={("x", "x"): 1.0, ("y", "y"): 1.0},
+        emission_probs={("x", "a"): 1.0, ("y", "b"): 1.0},
+    )
+
+
+@needs_mip
+@pytest.mark.parametrize(
+    "ip_formulation,condition",
+    [
+        # "pyomo" leaves out the rows of probability 0, so its IP is
+        # infeasible and cannot tell why.
+        ("markov_network", "infeasible_or_zero_probability"),
+        # "pyomo_strictly_feasible" keeps them, so its IP is feasible.
+        ("strictly_feasible", "zero_probability"),
+    ],
+)
+def test_strictly_feasible_tells_zero_probability_from_infeasible(
+    ip_formulation, condition
+):
+    results = map_query(
+        _deterministic_emission_hmm(),
+        method="integer_program",
+        evidence=["a", "b"],
+        ip_formulation=ip_formulation,
+        solver=default_mip_solver,
+    )
+    assert results.solutions == ()
+    assert results.status == "ok"
+    assert results.termination_condition == condition
+
+
+@needs_mip
+@pytest.mark.parametrize(
+    "ip_formulation,condition",
+    [
+        ("markov_network", "infeasible_or_zero_probability"),
+        # Its IP is feasible without the constraints, so they are to blame.
+        ("strictly_feasible", "infeasible"),
+    ],
+)
+def test_strictly_feasible_reports_infeasible_constraints(ip_formulation, condition):
+    # At least 10 "h0" in 5 time steps: no assignment satisfies the constraint.
+    results = map_query(
+        hex_.sticky_h0_count_hmm(family="pyomo"),
+        method="integer_program",
+        evidence=["o0"] * 5,
+        ip_formulation=ip_formulation,
+        solver=default_mip_solver,
+    )
+    assert results.solutions == ()
+    assert results.status == "ok"
+    assert results.termination_condition == condition
+    assert results.termination_message
 
 
 @needs_mip

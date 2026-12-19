@@ -83,6 +83,9 @@ def _create_pyomo_map_query_model_strictly_feasible(
     # Integer programming formulation
     #
     model = pe.ConcreteModel()
+    # Every assignment is a solution of the IP without user constraints, so
+    # an infeasible IP means that the constraints exclude every assignment.
+    model.strictly_feasible = True
 
     # x[r,s] is 1 iff variable X_r = s
     model.x = pe.Var(RS, within=pe.Binary)

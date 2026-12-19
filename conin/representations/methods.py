@@ -20,6 +20,8 @@ def _integer_program_kind(cmodel: ConstrainedModel, options: dict[str, Any]) -> 
     ip_formulation = options.pop("ip_formulation", None)
     if ip_formulation is None or ip_formulation == "markov_network":
         return "pyomo"
+    if ip_formulation == "strictly_feasible":
+        return "pyomo_strictly_feasible"
     if ip_formulation == "network_flow":
         return "pyomo_network_flow"
     raise InvalidInputError(f"Unexpected ip_formulation value: '{ip_formulation}'")

@@ -40,6 +40,8 @@ from conin.representations.pyomo import (
     PyomoFactorRepresentation,
     PyomoHMMRepresentation,
     PyomoNetworkFlowHMMRepresentation,
+    PyomoStrictlyFeasibleFactorRepresentation,
+    PyomoStrictlyFeasibleHMMRepresentation,
 )
 from conin.representations.recursive import RecursiveHMMRepresentation
 from conin.representations.toulbar2 import (
@@ -92,7 +94,8 @@ def _representation_kind(
 
     See :mod:`conin.representations.methods`: ``"integer_program"`` pops
     ``ip_formulation`` from ``options`` (``None``/``"markov_network"`` ->
-    ``"pyomo"``, ``"network_flow"`` -> ``"pyomo_network_flow"``), and
+    ``"pyomo"``, ``"strictly_feasible"`` -> ``"pyomo_strictly_feasible"``,
+    ``"network_flow"`` -> ``"pyomo_network_flow"``), and
     ``"a_star"`` uses ``"recursive"`` for recursive constraints and
     ``"oracle"`` otherwise.
 
@@ -121,7 +124,12 @@ def _structure_params(
     :func:`_hmm_time_range`).  The other kinds have no structure parameters
     here.
     """
-    if kind not in ("pyomo", "toulbar2", "variable_elimination"):
+    if kind not in (
+        "pyomo",
+        "pyomo_strictly_feasible",
+        "toulbar2",
+        "variable_elimination",
+    ):
         return {}
     if isinstance(cmodel.model, DynamicDiscreteBayesianNetwork):
         if stop is None:
@@ -216,8 +224,11 @@ def map_query(
     ======================== =========================================== =======================
     ``method``               representation kind                         models
     ======================== =========================================== =======================
-    ``integer_program``      ``"pyomo"``, or ``"pyomo_network_flow"``    MN, BN, DBN, HMM
-                             with ``ip_formulation="network_flow"``      (network flow: HMM)
+    ``integer_program``      ``"pyomo"``; ``"pyomo_strictly_feasible"``  MN, BN, DBN, HMM
+                             with ``ip_formulation=                      (network flow: HMM)
+                             "strictly_feasible"``; or
+                             ``"pyomo_network_flow"`` with
+                             ``ip_formulation="network_flow"``
     ``toulbar2``             ``"toulbar2"``                              MN, BN, DBN, HMM
     ``variable_elimination`` ``"variable_elimination"``                  MN, BN, DBN, HMM
     ``a_star``               ``"oracle"``, or ``"recursive"`` for        HMM
@@ -266,7 +277,11 @@ def map_query(
         Additional keyword arguments forwarded to the selected
         inference helper, such as solver options or output-file settings.
         ``integer_program`` takes ``ip_formulation`` (``None``,
-        ``"markov_network"`` or ``"network_flow"``); ``mvr_viterbi`` takes
+        ``"markov_network"``, ``"strictly_feasible"`` or ``"network_flow"``;
+        ``"strictly_feasible"`` keeps the factor configurations of
+        probability zero in the integer program, at a large penalty, so that
+        it is feasible whenever the constraints and evidence are, and tells
+        ``"infeasible"`` from ``"zero_probability"``); ``mvr_viterbi`` takes
         ``dtype`` and ``device``.  ``integer_program`` (but not its network
         flow formulation), ``toulbar2`` and ``variable_elimination`` take
         ``solution_with_evidence``: if ``True``, the ``states`` of every
@@ -415,6 +430,16 @@ def _solve_map_query(repn: PyomoFactorRepresentation, q):
 
 @ovld
 def _solve_map_query(repn: PyomoHMMRepresentation, q):
+    return _unrolled_hmm_solve(_solve_pyomo, "integer_program", repn, q)
+
+
+@ovld
+def _solve_map_query(repn: PyomoStrictlyFeasibleFactorRepresentation, q):
+    return _factor_solve(_solve_pyomo, repn, q)
+
+
+@ovld
+def _solve_map_query(repn: PyomoStrictlyFeasibleHMMRepresentation, q):
     return _unrolled_hmm_solve(_solve_pyomo, "integer_program", repn, q)
 
 
