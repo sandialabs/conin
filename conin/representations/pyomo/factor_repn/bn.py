@@ -7,7 +7,7 @@ from conin.constraints.base import Constraint
 from conin.graphical_models import DiscreteBayesianNetwork
 from conin.representations.base import ConstrainedModel, register_representation
 
-from .factor_repn import skeleton_mn_of_bn
+from .extract import skeleton_mn_of_bn
 
 from .common import PyomoFactorRepresentation
 from .mn import build_pyomo_mn_representation

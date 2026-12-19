@@ -1,4 +1,4 @@
-"""Tests for the "pyomo" and "pyomo_network_flow" representations."""
+"""Tests for the "pyomo", "pyomo_strictly_feasible" and "pyomo_network_flow" representations."""
 
 import munch
 import pyomo.environ as pyo
@@ -23,15 +23,23 @@ from conin.representations.pyomo import (
     PyomoDBNRepresentation,
     PyomoHMMRepresentation,
     PyomoMNRepresentation,
+    PyomoStrictlyFeasibleBNRepresentation,
+    PyomoStrictlyFeasibleDBNRepresentation,
+    PyomoStrictlyFeasibleHMMRepresentation,
+    PyomoStrictlyFeasibleMNRepresentation,
     PyomoVarWrapper,
 )
 from conin.util import State
+
+# The factor-repn representations: they share the API tested below.
+FACTOR_KINDS = ["pyomo", "pyomo_strictly_feasible"]
 
 # ---------------------------------------------------------------------
 # Registry
 # ---------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("kind", FACTOR_KINDS)
 @pytest.mark.parametrize(
     "model_type",
     [
@@ -41,11 +49,11 @@ from conin.util import State
         HiddenMarkovModel,
     ],
 )
-def test_pyomo_registered_families(model_type):
+def test_pyomo_registered_families(model_type, kind):
     pairs = supported_representations(model_type)
     for family in (None, "pyomo", "smoek"):
-        assert ("pyomo", family) in pairs
-    assert ("pyomo", "toulbar2") not in pairs
+        assert (kind, family) in pairs
+    assert (kind, "toulbar2") not in pairs
 
 
 def test_pyomo_network_flow_registered_families():
@@ -55,45 +63,94 @@ def test_pyomo_network_flow_registered_families():
     assert ("pyomo_network_flow", "toulbar2") not in pairs
 
 
-def test_pyomo_rejects_toulbar2_constraints():
+@pytest.mark.parametrize("kind", FACTOR_KINDS)
+def test_pyomo_rejects_toulbar2_constraints(kind):
     @toulbar2_constraint_fn()
     def noop(M, D):
         pass
 
     cmodel = ConstrainedGraphicalModel(mex.abc_mn(), noop)
-    with pytest.raises(InvalidInputError, match="No 'pyomo' representation"):
-        cmodel.representation("pyomo")
+    with pytest.raises(InvalidInputError, match=f"No '{kind}' representation"):
+        cmodel.representation(kind)
 
 
 @pytest.mark.parametrize(
-    "cmodel, params, cls",
+    "cmodel, params, kind, cls",
     [
         (
             ConstrainedGraphicalModel(mex.abc_mn()),
             {},
+            "pyomo",
             PyomoMNRepresentation,
         ),
         (
             ConstrainedGraphicalModel(bex.cancer_bn()),
             {},
+            "pyomo",
             PyomoBNRepresentation,
         ),
         (
             ConstrainedGraphicalModel(dex.weather_dbn()),
             dict(stop=4),
+            "pyomo",
             PyomoDBNRepresentation,
         ),
         (
             ConstrainedGraphicalModel(hex_.sticky_hmm()),
             dict(stop=4),
+            "pyomo",
             PyomoHMMRepresentation,
+        ),
+        (
+            ConstrainedGraphicalModel(mex.abc_mn()),
+            {},
+            "pyomo_strictly_feasible",
+            PyomoStrictlyFeasibleMNRepresentation,
+        ),
+        (
+            ConstrainedGraphicalModel(bex.cancer_bn()),
+            {},
+            "pyomo_strictly_feasible",
+            PyomoStrictlyFeasibleBNRepresentation,
+        ),
+        (
+            ConstrainedGraphicalModel(dex.weather_dbn()),
+            dict(stop=4),
+            "pyomo_strictly_feasible",
+            PyomoStrictlyFeasibleDBNRepresentation,
+        ),
+        (
+            ConstrainedGraphicalModel(hex_.sticky_hmm()),
+            dict(stop=4),
+            "pyomo_strictly_feasible",
+            PyomoStrictlyFeasibleHMMRepresentation,
         ),
     ],
 )
-def test_pyomo_representation_classes(cmodel, params, cls):
-    repn = cmodel.representation("pyomo", **params)
+def test_pyomo_representation_classes(cmodel, params, kind, cls):
+    repn = cmodel.representation(kind, **params)
     assert type(repn) is cls
-    assert repn.kind == "pyomo"
+    assert repn.kind == kind
+
+
+@pytest.mark.parametrize(
+    "cmodel, params",
+    [
+        (ConstrainedGraphicalModel(mex.abc_mn()), {}),
+        (ConstrainedGraphicalModel(bex.cancer_bn()), {}),
+        (ConstrainedGraphicalModel(dex.weather_dbn()), dict(stop=4)),
+        (ConstrainedGraphicalModel(hex_.sticky_hmm()), dict(stop=4)),
+    ],
+)
+def test_strictly_feasible_ip_has_every_factor_configuration(cmodel, params):
+    # "pyomo" drops the factor rows without a weight (probability 0);
+    # "pyomo_strictly_feasible" keeps every row of every factor.
+    repn = cmodel.representation("pyomo", **params)
+    assert set(repn.create_model().y) == set(repn.w)
+    sf_repn = cmodel.representation("pyomo_strictly_feasible", **params)
+    assert set(sf_repn.create_model().y) == {
+        (i, j) for i in sf_repn.J for j in sf_repn.J[i]
+    }
 
 
 # ---------------------------------------------------------------------
@@ -101,8 +158,9 @@ def test_pyomo_representation_classes(cmodel, params, cls):
 # ---------------------------------------------------------------------
 
 
-def test_mutating_a_returned_model_does_not_affect_the_next_one():
-    repn = mex.abc_all_different_mn(family="pyomo").representation("pyomo")
+@pytest.mark.parametrize("kind", FACTOR_KINDS)
+def test_mutating_a_returned_model_does_not_affect_the_next_one(kind):
+    repn = mex.abc_all_different_mn(family="pyomo").representation(kind)
     M1 = repn.create_model()
     n_constraints = M1.nconstraints()
     M1.extra = pyo.Constraint(expr=M1.V("A", 0) == 1)
@@ -116,9 +174,10 @@ def test_mutating_a_returned_model_does_not_affect_the_next_one():
     assert not any(var.is_fixed() for var in M2.x.values())
 
 
-def test_evidence_does_not_change_the_representation():
+@pytest.mark.parametrize("kind", FACTOR_KINDS)
+def test_evidence_does_not_change_the_representation(kind):
     cmodel = ConstrainedGraphicalModel(mex.abc_mn())
-    repn = cmodel.representation("pyomo")
+    repn = cmodel.representation(kind)
     S_before = {k: list(v) for k, v in repn.S.items()}
     M1 = repn.create_model(evidence={"B": 0})
     assert M1.V("B", 0).is_fixed()
@@ -127,24 +186,27 @@ def test_evidence_does_not_change_the_representation():
     assert repn.S == S_before
 
 
-def test_omit_c5_is_a_create_model_option():
-    repn = ConstrainedGraphicalModel(mex.abc_mn()).representation("pyomo")
+@pytest.mark.parametrize("kind", FACTOR_KINDS)
+def test_omit_c5_is_a_create_model_option(kind):
+    repn = ConstrainedGraphicalModel(mex.abc_mn()).representation(kind)
     assert hasattr(repn.create_model(), "c5")
     assert not hasattr(repn.create_model(omit_c5=True), "c5")
 
 
-def test_dbn_structure_params_start_and_stop():
+@pytest.mark.parametrize("kind", FACTOR_KINDS)
+def test_dbn_structure_params_start_and_stop(kind):
     cmodel = ConstrainedGraphicalModel(dex.weather_dbn())
-    r4 = cmodel.representation("pyomo", stop=4)
-    r5 = cmodel.representation("pyomo", stop=5)
+    r4 = cmodel.representation(kind, stop=4)
+    r5 = cmodel.representation(kind, stop=5)
     assert (r4.start, r4.stop, r5.stop) == (0, 4, 5)
     assert len(r5.nodes) > len(r4.nodes)
 
 
-def test_hmm_structure_params_start_and_stop():
+@pytest.mark.parametrize("kind", FACTOR_KINDS)
+def test_hmm_structure_params_start_and_stop(kind):
     cmodel = ConstrainedGraphicalModel(hex_.sticky_hmm())
-    r4 = cmodel.representation("pyomo", stop=4)
-    r5 = cmodel.representation("pyomo", stop=5)
+    r4 = cmodel.representation(kind, stop=4)
+    r5 = cmodel.representation(kind, stop=5)
     assert (r4.start, r4.stop, r5.stop) == (0, 4, 5)
     assert len(r5.nodes) > len(r4.nodes)
 
@@ -153,9 +215,10 @@ def _fixed_variables(model):
     return {v.name for v in model.component_data_objects(pyo.Var) if v.fixed}
 
 
-def test_hmm_create_model_takes_the_observations():
+@pytest.mark.parametrize("kind", FACTOR_KINDS)
+def test_hmm_create_model_takes_the_observations(kind):
     observed = ["o0", "o0", "o1", "o0", "o0"]
-    repn = hex_.sticky_hmm().representation("pyomo", stop=4)
+    repn = hex_.sticky_hmm().representation(kind, stop=4)
     dbn_evidence = {("E", t): o for t, o in enumerate(observed)}
     expected = _fixed_variables(repn.create_model(evidence=dbn_evidence))
     assert expected
@@ -189,28 +252,31 @@ def _recording_constraint(seen):
     return record
 
 
-def test_constraint_data_mn():
+@pytest.mark.parametrize("kind", FACTOR_KINDS)
+def test_constraint_data_mn(kind):
     seen = []
     cmodel = ConstrainedGraphicalModel(mex.abc_mn(), _recording_constraint(seen))
-    cmodel.representation("pyomo").create_model(evidence={"B": 0})
+    cmodel.representation(kind).create_model(evidence={"B": 0})
     assert seen == [munch.Munch(variables=None, evidence={"B": 0})]
 
 
-def test_constraint_data_dbn():
+@pytest.mark.parametrize("kind", FACTOR_KINDS)
+def test_constraint_data_dbn(kind):
     seen = []
     cmodel = ConstrainedGraphicalModel(dex.weather_dbn(), _recording_constraint(seen))
-    cmodel.representation("pyomo", start=0, stop=2).create_model()
+    cmodel.representation(kind, start=0, stop=2).create_model()
     assert seen == [
         munch.Munch(start=0, stop=2, variables=None, evidence=None, T=[0, 1, 2])
     ]
 
 
-def test_constraint_data_hmm():
+@pytest.mark.parametrize("kind", FACTOR_KINDS)
+def test_constraint_data_hmm(kind):
     seen = []
     hmm = hex_.sticky_hmm()
     cmodel = ConstrainedGraphicalModel(hmm, _recording_constraint(seen))
     evidence = {("E", 0): "o0", ("E", 1): "o1"}
-    cmodel.representation("pyomo", stop=1).create_model(evidence=evidence)
+    cmodel.representation(kind, stop=1).create_model(evidence=evidence)
     assert seen == [
         munch.Munch(
             start=0,
@@ -249,10 +315,12 @@ def test_network_flow_V_lookups():
 def test_var_wrapper_is_one_class():
     # PyomoVarWrapper lives in conin.util.var_wrapper (so conin.constraints.smoek
     # can use it without an import cycle) and is re-exported here.
-    import conin.representations.pyomo.common as pyomo_common
+    import conin.representations.pyomo.factor_repn.common as pyomo_common
+    import conin.representations.pyomo.strictly_feasible_factor_repn.common as sf_common
     from conin.util.var_wrapper import PyomoVarWrapper as util_wrapper
 
     assert PyomoVarWrapper is util_wrapper is pyomo_common.PyomoVarWrapper
+    assert PyomoVarWrapper is sf_common.PyomoVarWrapper
 
 
 def test_network_flow_V_bad_arity_raises():
@@ -302,12 +370,12 @@ def _count_constraint(name, state):
 
 
 def _create_pyomo_model(cmodel, kind):
-    if kind == "pyomo":
+    if kind in FACTOR_KINDS:
         return cmodel.representation(kind, stop=2).create_model(evidence=["o0"] * 3)
     return cmodel.representation(kind).create_model(observed=["o0"] * 3)
 
 
-@pytest.mark.parametrize("kind", ["pyomo", "pyomo_network_flow"])
+@pytest.mark.parametrize("kind", FACTOR_KINDS + ["pyomo_network_flow"])
 def test_pyomo_constraints_cannot_reuse_a_name(kind):
     cmodel = ConstrainedGraphicalModel(
         hex_.sticky_hmm(),
@@ -318,7 +386,14 @@ def test_pyomo_constraints_cannot_reuse_a_name(kind):
 
 
 @pytest.mark.parametrize(
-    "kind, name", [("pyomo", "x"), ("pyomo", "o"), ("pyomo_network_flow", "hmm")]
+    "kind, name",
+    [
+        ("pyomo", "x"),
+        ("pyomo", "o"),
+        ("pyomo_strictly_feasible", "x"),
+        ("pyomo_strictly_feasible", "o"),
+        ("pyomo_network_flow", "hmm"),
+    ],
 )
 def test_pyomo_constraints_cannot_replace_conin_components(kind, name):
     cmodel = ConstrainedGraphicalModel(
@@ -330,7 +405,8 @@ def test_pyomo_constraints_cannot_replace_conin_components(kind, name):
         _create_pyomo_model(cmodel, kind)
 
 
-def test_pyomo_constraint_cannot_take_the_smoek_block_name():
+@pytest.mark.parametrize("kind", FACTOR_KINDS)
+def test_pyomo_constraint_cannot_take_the_smoek_block_name(kind):
     pytest.importorskip("smoek")
     from conin.constraints import smoek_constraint_fn
 
@@ -347,4 +423,4 @@ def test_pyomo_constraint_cannot_take_the_smoek_block_name():
     with pytest.raises(
         InvalidInputError, match="already has a component smoek_constraints"
     ):
-        _create_pyomo_model(cmodel, "pyomo")
+        _create_pyomo_model(cmodel, kind)

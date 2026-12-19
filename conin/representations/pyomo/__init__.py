@@ -1,8 +1,17 @@
 """Pyomo representations (integer programs used by ``method="integer_program"``)."""
 
-from .common import PyomoFactorRepresentation, PyomoVarWrapper
-from .mn import PyomoMNRepresentation
-from .bn import PyomoBNRepresentation
-from .dbn import PyomoDBNRepresentation
-from .hmm import PyomoHMMRepresentation
+from .factor_repn.common import PyomoFactorRepresentation, PyomoVarWrapper, C5LazyCutGenerator
+from .factor_repn.mn import PyomoMNRepresentation, build_pyomo_mn_representation
+from .factor_repn.bn import PyomoBNRepresentation
+from .factor_repn.dbn import PyomoDBNRepresentation
+from .factor_repn.hmm import PyomoHMMRepresentation
+
+from .strictly_feasible_factor_repn.common import (
+    PyomoStrictlyFeasibleFactorRepresentation,
+)
+from .strictly_feasible_factor_repn.mn import PyomoStrictlyFeasibleMNRepresentation
+from .strictly_feasible_factor_repn.bn import PyomoStrictlyFeasibleBNRepresentation
+from .strictly_feasible_factor_repn.dbn import PyomoStrictlyFeasibleDBNRepresentation
+from .strictly_feasible_factor_repn.hmm import PyomoStrictlyFeasibleHMMRepresentation
+
 from .hmm_network_flow import PyomoNetworkFlowHMMRepresentation
