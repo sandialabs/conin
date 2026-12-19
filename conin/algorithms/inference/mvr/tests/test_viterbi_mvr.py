@@ -26,7 +26,6 @@ try:
 except (ImportError, OSError) as exc:
     pytest.skip(f"torch not available: {exc}", allow_module_level=True)
 
-from conin.algorithms.inference.results import TerminationCondition
 from conin.algorithms.inference.mvr.viterbi import (  # noqa: E402
     _lattice_mvr_viterbi,
     _reachable_mvr_viterbi,

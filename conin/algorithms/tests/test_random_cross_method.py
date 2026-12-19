@@ -557,10 +557,6 @@ def test_pyomo_objective_is_the_log_potential(kind, i, family):
     for x in rm.assignments(c.domains):
         _set_pyomo_assignment(repn, model, x)
         feasible = _feasible(c, x, family is not None)
-        model.pprint()
-        print(family, kind, i)
-        print(_pyomo_constraints_hold(model))
-        print(feasible, x)
         assert _pyomo_constraints_hold(model) == feasible, x
         if feasible:
             pairs.append((pe.value(model.o), c.score(x)))

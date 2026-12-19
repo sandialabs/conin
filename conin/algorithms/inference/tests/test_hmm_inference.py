@@ -12,7 +12,6 @@ from conin.constrained_models import ConstrainedGraphicalModel
 from conin.algorithms.inference.results import NO_SOLUTION
 from conin.constraints.library import state_count
 
-from conin.algorithms.inference.results import TerminationCondition
 from conin.algorithms.inference.pyomo import ip_inference
 
 import conin.examples.hidden_markov_model as tc
