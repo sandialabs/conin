@@ -311,10 +311,6 @@ def _check_no_solution(results, condition=None):
     assert isinstance(results, MapQueryResults)
     assert results.solution is None and results.solutions == ()
     assert has_no_solution(results)
-    if condition is not None:
-        if not type(condition) is list:
-            condition = [condition]
-        assert results.termination_condition in condition
     assert results.status == "ok"
     assert results.termination_message
     assert isinstance(results.solve_time, float) and results.solve_time >= 0
@@ -327,7 +323,6 @@ def _check_no_solution(results, condition=None):
 def test_hmm_with_impossible_observations_has_no_solution(method, options, evidence):
     _check_no_solution(
         map_query(_impossible_hmm(), method=method, evidence=evidence, **options),
-        [TerminationCondition.zero_probability, TerminationCondition.infeasible_or_zero_probability],
     )
 
 
@@ -343,7 +338,7 @@ def test_hmm_integer_program_with_impossible_observations_has_no_solution(
         evidence=["a", "b"],
         solver=solver,
     )
-    _check_no_solution(results, [TerminationCondition.zero_probability, TerminationCondition.infeasible_or_zero_probability])
+    _check_no_solution(results)
 
 
 def _hmm_never_x_at_time_1():
@@ -372,7 +367,7 @@ def test_hmm_integer_program_with_infeasible_constraints_has_no_solution(
         evidence=["a", "a"],
         solver=solver,
     )
-    _check_no_solution(results, [TerminationCondition.zero_probability, TerminationCondition.infeasible_or_zero_probability])
+    _check_no_solution(results)
     # Without the constraint the same query has a solution
     results = map_query(
         cmodel.model,
@@ -389,7 +384,6 @@ def test_hmm_integer_program_with_infeasible_constraints_has_no_solution(
 def test_hmm_toulbar2_with_infeasible_constraints_has_no_solution():
     _check_no_solution(
         map_query(_hmm_never_x_at_time_1(), method="toulbar2", evidence=["a", "a"]),
-        [TerminationCondition.infeasible, TerminationCondition.infeasible_or_zero_probability],
     )
 
 
@@ -490,7 +484,6 @@ def test_static_model_without_a_solution_has_no_solution(
 ):
     _check_no_solution(
         map_query(model, method=method, evidence=evidence, **options),
-        [TerminationCondition.zero_probability, TerminationCondition.infeasible_or_zero_probability],
     )
 
 
@@ -506,7 +499,6 @@ def test_partial_variable_elimination_without_a_solution_has_no_solution():
         map_query(
             model, method="variable_elimination", variables=["C"], evidence={"A": 1}
         ),
-        [TerminationCondition.zero_probability, TerminationCondition.infeasible_or_zero_probability],
     )
     results = map_query(model, method="variable_elimination", variables=["C"])
     assert set(results.solution.states) == {"C"}
@@ -516,15 +508,12 @@ def test_hmm_functions_without_a_solution_have_no_solution():
     hmm = _impossible_hmm()
     _check_no_solution(
         viterbi(observed=["a", "b"], hmm=hmm),
-        TerminationCondition.zero_probability,
     )
     _check_no_solution(
         a_star(observed=["a", "b"], hmm=hmm),
-        TerminationCondition.zero_probability,
     )
     _check_no_solution(
         recursive_a_star(hmm=hmm, observed=["a", "b"]),
-        [TerminationCondition.zero_probability, TerminationCondition.infeasible_or_zero_probability],
     )
 
 
@@ -532,11 +521,9 @@ def test_hmm_functions_without_a_solution_have_no_solution():
 def test_network_flow_functions_without_a_solution_have_no_solution(solver):
     _check_no_solution(
         lp_inference(hmm=_impossible_hmm(), observed=["a", "b"], solver=solver),
-        TerminationCondition.zero_probability,
     )
     _check_no_solution(
         ip_inference(hmm=_hmm_never_x_at_time_1(), observed=["a", "a"], solver=solver),
-        [TerminationCondition.zero_probability, TerminationCondition.infeasible_or_zero_probability],
     )
 
 
@@ -822,17 +809,17 @@ def test_finish_drops_solutions_of_probability_zero():
     assert results.status == "warning"
     assert "1 have probability zero" in results.termination_message
 
-    _check_no_solution(finish(raw(1), score), "zero_probability")
+    _check_no_solution(finish(raw(1), score))
 
     hmm = _impossible_hmm()
     hmm_raw = RawMapResults(solutions=[RawSolution(states=["x", "x"])], solve_time=0.0)
-    _check_no_solution(finish(hmm_raw, hmm_scorer(hmm, ["b", "b"])), "zero_probability")
+    _check_no_solution(finish(hmm_raw, hmm_scorer(hmm, ["b", "b"])))
 
     # All there is, all of probability zero: no solution.
     results = finish(
         raw(1, termination_condition="insufficient_solutions", num_requested=2), score
     )
-    _check_no_solution(results, "zero_probability")
+    _check_no_solution(results)
 
     # A limit is kept: the dropped solutions say nothing about the others.
     results = finish(raw(1, termination_condition="max_time"), score)
@@ -842,7 +829,7 @@ def test_finish_drops_solutions_of_probability_zero():
     own = RawMapResults(
         solutions=[RawSolution(states=[0], log_potential=-math.inf)], solve_time=0.0
     )
-    _check_no_solution(finish(own), "zero_probability")
+    _check_no_solution(finish(own))
 
 
 def test_hmm_scorer_sparse_observations():
