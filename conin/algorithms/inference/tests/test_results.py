@@ -307,7 +307,7 @@ HMM_NO_SOLUTION_METHODS = [
 ]
 
 
-def _check_no_solution(results, condition=None):
+def _check_no_solution(results):
     assert isinstance(results, MapQueryResults)
     assert results.solution is None and results.solutions == ()
     assert has_no_solution(results)
@@ -322,7 +322,7 @@ def _check_no_solution(results, condition=None):
 @pytest.mark.parametrize("method,options", HMM_NO_SOLUTION_METHODS)
 def test_hmm_with_impossible_observations_has_no_solution(method, options, evidence):
     _check_no_solution(
-        map_query(_impossible_hmm(), method=method, evidence=evidence, **options),
+        map_query(_impossible_hmm(), method=method, evidence=evidence, **options)
     )
 
 
@@ -359,7 +359,6 @@ def test_hmm_integer_program_with_infeasible_constraints_has_no_solution(
 ):
     # The observations "a", "a" need "x" at time 1, which the constraint forbids
     cmodel = _hmm_never_x_at_time_1()
-
     results = map_query(
         cmodel,
         method="integer_program",
@@ -383,7 +382,7 @@ def test_hmm_integer_program_with_infeasible_constraints_has_no_solution(
 @needs_toulbar2
 def test_hmm_toulbar2_with_infeasible_constraints_has_no_solution():
     _check_no_solution(
-        map_query(_hmm_never_x_at_time_1(), method="toulbar2", evidence=["a", "a"]),
+        map_query(_hmm_never_x_at_time_1(), method="toulbar2", evidence=["a", "a"])
     )
 
 
@@ -482,9 +481,7 @@ def _static_no_solution_cases():
 def test_static_model_without_a_solution_has_no_solution(
     model, method, options, evidence
 ):
-    _check_no_solution(
-        map_query(model, method=method, evidence=evidence, **options),
-    )
+    _check_no_solution(map_query(model, method=method, evidence=evidence, **options))
 
 
 def test_partial_variable_elimination_without_a_solution_has_no_solution():
@@ -498,7 +495,7 @@ def test_partial_variable_elimination_without_a_solution_has_no_solution():
     _check_no_solution(
         map_query(
             model, method="variable_elimination", variables=["C"], evidence={"A": 1}
-        ),
+        )
     )
     results = map_query(model, method="variable_elimination", variables=["C"])
     assert set(results.solution.states) == {"C"}
@@ -506,24 +503,18 @@ def test_partial_variable_elimination_without_a_solution_has_no_solution():
 
 def test_hmm_functions_without_a_solution_have_no_solution():
     hmm = _impossible_hmm()
-    _check_no_solution(
-        viterbi(observed=["a", "b"], hmm=hmm),
-    )
-    _check_no_solution(
-        a_star(observed=["a", "b"], hmm=hmm),
-    )
-    _check_no_solution(
-        recursive_a_star(hmm=hmm, observed=["a", "b"]),
-    )
+    _check_no_solution(viterbi(observed=["a", "b"], hmm=hmm))
+    _check_no_solution(a_star(observed=["a", "b"], hmm=hmm))
+    _check_no_solution(recursive_a_star(hmm=hmm, observed=["a", "b"]))
 
 
 @pytest.mark.parametrize("solver", IP_SOLVERS)
 def test_network_flow_functions_without_a_solution_have_no_solution(solver):
     _check_no_solution(
-        lp_inference(hmm=_impossible_hmm(), observed=["a", "b"], solver=solver),
+        lp_inference(hmm=_impossible_hmm(), observed=["a", "b"], solver=solver)
     )
     _check_no_solution(
-        ip_inference(hmm=_hmm_never_x_at_time_1(), observed=["a", "a"], solver=solver),
+        ip_inference(hmm=_hmm_never_x_at_time_1(), observed=["a", "a"], solver=solver)
     )
 
 
