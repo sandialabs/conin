@@ -167,7 +167,7 @@ Representations and dispatch
   it scores the solutions with the scorer it is given, drops those of
   probability zero and settles the termination condition.  ``finish`` knows
   only what every MAP method reports (solutions, condition, message,
-  ``solvetime``, ``num_requested``, the classes to make); what a method
+  ``solve_time``, ``num_requested``, the classes to make); what a method
   alone knows (its labels, its limits, its solver's termination) stays in
   the method.  ``conin/algorithms/inference/tests/test_results_built_once.py``
   fails if library code outside ``inference/results.py`` builds a
