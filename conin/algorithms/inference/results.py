@@ -4,7 +4,7 @@ Every MAP query (:func:`~conin.algorithms.inference.map_query` and the search
 and solve functions it dispatches to) returns a :class:`MapQueryResults`, a
 frozen :class:`~conin.algorithms.results.AlgorithmResults` with
 ``termination_condition``, ``status``, ``termination_message`` and
-``solvetime`` (see :mod:`conin.algorithms.results`) and
+``solve_time`` (see :mod:`conin.algorithms.results`) and
 
 ``solutions``
     A tuple of :class:`MapSolution`, best first.
@@ -172,7 +172,7 @@ class MapQueryResults(AlgorithmResults):
         cls,
         solutions: Iterable[MapSolution],
         *,
-        solvetime: float | None,
+        solve_time: float | None,
         termination_condition: TerminationCondition = TerminationCondition.optimal,
         termination_message: str | None = None,
         num_requested: int | None = None,
@@ -190,7 +190,7 @@ class MapQueryResults(AlgorithmResults):
             num_requested = max(len(solutions), 1) if optimal else 1
         return cls(
             solutions=solutions,
-            solvetime=solvetime,
+            solve_time=solve_time,
             termination_condition=termination_condition,
             termination_message=termination_message or "",
             num_requested=num_requested,
@@ -246,7 +246,7 @@ class RawMapResults:
     """
 
     solutions: list[RawSolution] = dataclasses.field(default_factory=list)
-    solvetime: float | None = None
+    solve_time: float | None = None
     termination_condition: TerminationCondition = TerminationCondition.optimal
     termination_message: str | None = None
     num_requested: int | None = None
@@ -257,7 +257,7 @@ class RawMapResults:
     @classmethod
     def none(
         cls,
-        solvetime: float | None,
+        solve_time: float | None,
         termination_condition: TerminationCondition = (
             TerminationCondition.infeasible_or_zero_probability
         ),
@@ -266,7 +266,7 @@ class RawMapResults:
     ) -> "RawMapResults":
         """No solution, with a termination condition that says why."""
         return cls(
-            solvetime=solvetime,
+            solve_time=solve_time,
             termination_condition=termination_condition,
             termination_message=termination_message,
             **kwargs,
@@ -327,7 +327,7 @@ def finish(raw: RawMapResults, log_potential: Scorer | None = None) -> MapQueryR
             )
             for s in kept
         ],
-        solvetime=raw.solvetime,
+        solve_time=raw.solve_time,
         termination_condition=tc,
         termination_message=message,
         num_requested=num_requested,

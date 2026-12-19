@@ -197,7 +197,7 @@ def test_viterbi_returns_map_query_results(hmm, observed):
     assert isinstance(results, MapQueryResults)
     assert type(results.solution).__name__ == "MvrViterbiSolution"
     assert results.status == "ok"
-    assert results.solvetime >= 0
+    assert results.solve_time >= 0
     assert isinstance(results.solution.log_potential, float)
     assert len(results.solution.augmented) == len(observed)
 

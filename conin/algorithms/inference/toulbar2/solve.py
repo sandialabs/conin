@@ -103,7 +103,7 @@ def solve_toulbar2_map_query_model(
         the CFN's primal bound, an integer cost; ``log_potential`` is
         ``None``), ``solutions`` (``(solution,)``), ``status``,
         ``termination_condition`` (``"optimal"``), ``termination_message`` and
-        ``solvetime``; see :mod:`conin.algorithms.inference.results`.
+        ``solve_time``; see :mod:`conin.algorithms.inference.results`.
         If the CFN has no solution (the constraints or the evidence exclude
         every assignment), ``solution`` is ``None``, ``solutions`` is empty
         and ``termination_condition`` is ``"infeasible_or_zero_probability"``.
@@ -124,13 +124,13 @@ def _solve_cfn(
     solver_timer = TicTocTimer()
     solver_timer.tic(None)
     res = model.Solve()
-    solvetime = solver_timer.toc(None)
+    solve_time = solver_timer.toc(None)
     if res is None:
         # pytoulbar2 returns None when no solution exists; conin sets no time
         # limit, so this is never a search that stopped early.
         if timing:  # pragma:nocover
             timer.toc("Completed optimization")
-        return RawMapResults.none(solvetime)
+        return RawMapResults.none(solve_time)
     solution, primal_bound, num_solutions = res
     var = {
         name: model.states[i][solution[i]]
@@ -142,4 +142,4 @@ def _solve_cfn(
     if timing:  # pragma:nocover
         timer.toc("Completed optimization")
 
-    return RawMapResults(solutions=[soln], solvetime=solvetime)
+    return RawMapResults(solutions=[soln], solve_time=solve_time)

@@ -2,7 +2,7 @@
 
 Every method returns a ``MapQueryResults`` (``solution``, ``solutions``,
 ``status``, ``termination_condition``, ``termination_message``,
-``solvetime``, ...) of ``MapSolution`` objects (``states``,
+``solve_time``, ...) of ``MapSolution`` objects (``states``,
 ``log_potential``, ``solver_objective``, ...).  ``log_potential`` is the score of the assignment with
 the evidence (:func:`conin.algorithms.scoring.log_potential` on the model without its
 constraints), so every method gives the same value for the same assignment.
@@ -84,7 +84,7 @@ def _check_shape(results, solution_class=MapSolution):
     )
     assert type(results) is expected
     assert results.solution is results.solutions[0]
-    assert isinstance(results.solvetime, float) and results.solvetime >= 0
+    assert isinstance(results.solve_time, float) and results.solve_time >= 0
     for soln in results.solutions:
         assert type(soln) is solution_class
 
@@ -315,7 +315,7 @@ def _check_no_solution(results, condition=None):
         assert results.termination_condition == condition
     assert results.status == "ok"
     assert results.termination_message
-    assert isinstance(results.solvetime, float) and results.solvetime >= 0
+    assert isinstance(results.solve_time, float) and results.solve_time >= 0
 
 
 @pytest.mark.parametrize(
@@ -700,23 +700,23 @@ def test_map_query_results_and_map_solution():
     assert soln == MapSolution(
         states={"A": 1}, log_potential=None, solver_objective=2.0
     )
-    results = MapQueryResults.of([soln], solvetime=0.5)
+    results = MapQueryResults.of([soln], solve_time=0.5)
     assert results == MapQueryResults(
         solutions=(soln,),
         termination_condition="optimal",
-        solvetime=0.5,
+        solve_time=0.5,
     )
     assert results.solution is soln and results.num_requested == 1
     assert results.status == "ok"
     assert results.termination_message == DEFAULT_MESSAGES[TerminationCondition.optimal]
     empty = MapQueryResults.of(
-        [], solvetime=0.0, termination_condition="max_time", termination_message="x"
+        [], solve_time=0.0, termination_condition="max_time", termination_message="x"
     )
     assert empty.solution is None and empty.solutions == ()
     assert empty.status == SolverStatus.aborted
     assert empty.termination_message == "x"
     with pytest.raises(ValueError):
-        MapQueryResults.of([], solvetime=0.0, termination_condition="max_time: 1")
+        MapQueryResults.of([], solve_time=0.0, termination_condition="max_time: 1")
 
 
 def test_status_follows_the_termination_condition():
@@ -737,7 +737,7 @@ def test_status_follows_the_termination_condition():
 def test_finish_makes_the_results_once():
     raw = RawMapResults(
         solutions=[RawSolution(states={"A": 1}, solver_objective=2.0)],
-        solvetime=0.5,
+        solve_time=0.5,
         results_class=IntegerProgramResults,
         fields=dict(cut_stats=CutStats(num_lazy_cuts=1, num_user_cuts=0)),
     )
@@ -745,7 +745,7 @@ def test_finish_makes_the_results_once():
     assert type(results) is IntegerProgramResults
     assert results.cut_stats.num_lazy_cuts == 1
     assert results.solution == MapSolution(states={"A": 1}, solver_objective=2.0)
-    assert results.solvetime == 0.5 and results.termination_condition == "optimal"
+    assert results.solve_time == 0.5 and results.termination_condition == "optimal"
     # The fields of a solution subclass come from RawSolution.fields.
     flow = finish(
         RawMapResults(
@@ -791,7 +791,7 @@ def test_finish_drops_solutions_of_probability_zero():
     def raw(*states, **kwargs):
         return RawMapResults(
             solutions=[RawSolution(states={"A": a}) for a in states],
-            solvetime=0.0,
+            solve_time=0.0,
             **kwargs,
         )
 
@@ -805,7 +805,7 @@ def test_finish_drops_solutions_of_probability_zero():
     _check_no_solution(finish(raw(1), score), "zero_probability")
 
     hmm = _impossible_hmm()
-    hmm_raw = RawMapResults(solutions=[RawSolution(states=["x", "x"])], solvetime=0.0)
+    hmm_raw = RawMapResults(solutions=[RawSolution(states=["x", "x"])], solve_time=0.0)
     _check_no_solution(finish(hmm_raw, hmm_scorer(hmm, ["b", "b"])), "zero_probability")
 
     # All there is, all of probability zero: no solution.
@@ -820,7 +820,7 @@ def test_finish_drops_solutions_of_probability_zero():
 
     # A method's own score is kept when finish() is given no scorer.
     own = RawMapResults(
-        solutions=[RawSolution(states=[0], log_potential=-math.inf)], solvetime=0.0
+        solutions=[RawSolution(states=[0], log_potential=-math.inf)], solve_time=0.0
     )
     _check_no_solution(finish(own), "zero_probability")
 
@@ -879,36 +879,36 @@ def test_map_query_results_reject_a_condition_their_solutions_contradict():
     one = MapSolution(states={"A": 1})
     for tc in NO_SOLUTION:
         with pytest.raises(ValueError, match="cannot have solutions"):
-            MapQueryResults.of([one], solvetime=0.0, termination_condition=tc)
+            MapQueryResults.of([one], solve_time=0.0, termination_condition=tc)
     with pytest.raises(ValueError, match="'optimal' results need the 2"):
-        MapQueryResults.of([one], solvetime=0.0, num_requested=2)
+        MapQueryResults.of([one], solve_time=0.0, num_requested=2)
     with pytest.raises(ValueError, match="'optimal' results need the 1"):
-        MapQueryResults.of([], solvetime=0.0, termination_condition="optimal")
+        MapQueryResults.of([], solve_time=0.0, termination_condition="optimal")
     for solutions in ([], [one, one]):
         with pytest.raises(ValueError, match="between 1 and 1 solutions"):
             MapQueryResults.of(
                 solutions,
-                solvetime=0.0,
+                solve_time=0.0,
                 termination_condition="insufficient_solutions",
                 num_requested=2,
             )
     with pytest.raises(ValueError, match="'solver_error' results cannot have"):
-        MapQueryResults.of([one], solvetime=0.0, termination_condition="solver_error")
+        MapQueryResults.of([one], solve_time=0.0, termination_condition="solver_error")
     # A learner's condition is not a MAP query's.
     with pytest.raises(ValueError, match="cannot have termination condition"):
-        MapQueryResults.of([one], solvetime=0.0, termination_condition="converged")
+        MapQueryResults.of([one], solve_time=0.0, termination_condition="converged")
     with pytest.raises(TypeError, match="MapSolution"):
-        MapQueryResults.of([{"states": {"A": 1}}], solvetime=0.0)
+        MapQueryResults.of([{"states": {"A": 1}}], solve_time=0.0)
     # A limit may stop a search with or without solutions.
     for solutions in ([], [one]):
         assert MapQueryResults.of(
-            solutions, solvetime=0.0, termination_condition="max_time"
+            solutions, solve_time=0.0, termination_condition="max_time"
         ).status == ("aborted")
 
 
 def test_map_query_results_are_frozen_and_copies_are_checked_again():
     soln = MapSolution(states={"A": 1})
-    results = MapQueryResults.of([soln], solvetime=0.0)
+    results = MapQueryResults.of([soln], solve_time=0.0)
     with pytest.raises(dataclasses.FrozenInstanceError):
         results.solutions = ()
     with pytest.raises(dataclasses.FrozenInstanceError):
@@ -928,7 +928,7 @@ def test_map_query_results_to_dict():
     soln = MapSolution(states={"A": 1}, log_potential=-1.0)
     results = IntegerProgramResults.of(
         [soln],
-        solvetime=0.5,
+        solve_time=0.5,
         cut_stats=CutStats(num_lazy_cuts=2, num_user_cuts=0),
     )
     d = results.to_dict()
@@ -941,7 +941,7 @@ def test_map_query_results_to_dict():
         "status",
         "termination_condition",
         "termination_message",
-        "solvetime",
+        "solve_time",
         "solutions",
         "num_requested",
         "cut_stats",

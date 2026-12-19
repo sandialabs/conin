@@ -182,5 +182,5 @@ def mcem(
         iterations=iteration,
         termination_condition=tc,
         termination_message=message,
-        solvetime=time.perf_counter() - start_time,
+        solve_time=time.perf_counter() - start_time,
     )

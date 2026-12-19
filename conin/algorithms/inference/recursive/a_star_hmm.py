@@ -57,7 +57,7 @@ def recursive_a_star(
     MapQueryResults
         ``solution`` (``None`` if no solution was found), ``solutions``,
         ``status``, ``termination_condition``, ``termination_message`` and
-        ``solvetime``; each solution has
+        ``solve_time``; each solution has
         ``states`` (the hidden states), ``log_potential``
         (``log P(hidden, observed)``) and ``solver_objective`` (``None``).
         See :mod:`conin.algorithms.inference.results`.

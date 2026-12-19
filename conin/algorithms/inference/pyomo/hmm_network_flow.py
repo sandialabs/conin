@@ -131,7 +131,7 @@ def lp_inference(
     MapQueryResults
         ``solution``, ``solutions``, ``status``, ``termination_condition``,
         ``termination_message`` and
-        ``solvetime``; the solution has ``states`` (the hidden states),
+        ``solve_time``; the solution has ``states`` (the hidden states),
         ``log_potential`` (``log P(hidden, observed)``) and
         ``solver_objective`` (the LP objective).  See
         :mod:`conin.algorithms.inference.results`.  If the observations have
@@ -189,10 +189,10 @@ def _lp_inference(
 
     timer.tic(None)
     res, tc, message = solve_model(opt, M, tee=not quiet)
-    solvetime = timer.toc(None)
+    solve_time = timer.toc(None)
 
     if tc != TerminationCondition.optimal:
-        return RawMapResults.none(solvetime, tc, message)
+        return RawMapResults.none(solve_time, tc, message)
     if debug:
         toc("Optimizing Model - STOP")
 
@@ -210,7 +210,7 @@ def _lp_inference(
 
     ans = RawMapResults(
         solutions=[RawSolution(states=hidden, solver_objective=objective)],
-        solvetime=solvetime,
+        solve_time=solve_time,
     )
     if debug:
         print(f"E: {len(data.hmm.E)}")
@@ -252,7 +252,7 @@ def ip_inference(
     MapQueryResults
         ``solution``, ``solutions``, ``status``, ``termination_condition``,
         ``termination_message`` and
-        ``solvetime``; each solution has ``states`` (the hidden states),
+        ``solve_time``; each solution has ``states`` (the hidden states),
         ``log_potential`` (``log P(hidden, observed)``),
         ``solver_objective`` (the IP objective) and ``variables`` (the
         nonzero model variables).  See :mod:`conin.algorithms.inference.results`.
@@ -303,7 +303,7 @@ def _ip_inference(
         if debug:
             tic("Optimizing Model with OR_TOPAS - START")
 
-        aos_solutions, solvetime, tc, message = solve_with_or_topas(
+        aos_solutions, solve_time, tc, message = solve_with_or_topas(
             M, solver_options, tee=not quiet
         )
 
@@ -325,10 +325,10 @@ def _ip_inference(
         timer = TicTocTimer()
         timer.tic(None)
         res, tc, message = solve_model(opt, M, tee=not quiet)
-        solvetime = timer.toc(None)
+        solve_time = timer.toc(None)
 
         if tc != TerminationCondition.optimal:
-            return RawMapResults.none(solvetime, tc, message)
+            return RawMapResults.none(solve_time, tc, message)
         if debug:
             toc("Optimizing Model - STOP")
 
@@ -354,7 +354,7 @@ def _ip_inference(
 
     return RawMapResults(
         solutions=solutions,
-        solvetime=solvetime,
+        solve_time=solve_time,
         termination_condition=tc,
         termination_message=message,
         num_requested=requested_solutions(solver, solver_options, tc),

@@ -176,7 +176,7 @@ def _mvr_viterbi(
             "have probability zero)",
             solution_class=MvrViterbiSolution,
         )
-    solvetime = time.perf_counter() - start
+    solve_time = time.perf_counter() - start
 
     return RawMapResults(
         solutions=[
@@ -186,7 +186,7 @@ def _mvr_viterbi(
                 fields=dict(augmented=augmented_path),
             )
         ],
-        solvetime=solvetime,
+        solve_time=solve_time,
         solution_class=MvrViterbiSolution,
     )
 

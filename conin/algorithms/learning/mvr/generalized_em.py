@@ -313,5 +313,5 @@ def mvr_generalized_em(
         iterations=iterations,
         termination_condition=tc,
         termination_message=message,
-        solvetime=time.perf_counter() - start_time,
+        solve_time=time.perf_counter() - start_time,
     )

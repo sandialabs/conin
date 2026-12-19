@@ -283,7 +283,7 @@ def map_query(
         ``status`` (``"ok"``, ``"warning"``, ``"aborted"`` or ``"error"``),
         ``termination_condition`` (``"optimal"`` or why the query stopped),
         ``termination_message`` (the details, for a person) and
-        ``solvetime``.  If the evidence or the constraints exclude every
+        ``solve_time``.  If the evidence or the constraints exclude every
         assignment (or leave only assignments of probability zero),
         ``solution`` is ``None``, ``solutions`` is empty and
         ``termination_condition`` is ``"infeasible"``,

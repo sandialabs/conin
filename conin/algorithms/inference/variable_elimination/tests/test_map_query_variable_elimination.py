@@ -45,7 +45,7 @@ def test_mn_solution():
     example = mex.abc_mn()
     results = _ve(example)
     assert _states(results) == expected_states("abc_mn")
-    assert results.solvetime >= 0
+    assert results.solve_time >= 0
     assert isinstance(results, MapQueryResults)
 
 

@@ -104,7 +104,7 @@ def a_star(
     MapQueryResults
         ``solution``, ``solutions``, ``status``, ``termination_condition``,
         ``termination_message`` and
-        ``solvetime``; each solution has ``states`` (the hidden states),
+        ``solve_time``; each solution has ``states`` (the hidden states),
         ``log_potential`` (``log P(hidden, observed)``) and
         ``solver_objective`` (``None``).  See :mod:`conin.algorithms.inference.results`.
         If no feasible sequence is found (the constraints exclude every
