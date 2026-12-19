@@ -599,7 +599,7 @@ Inference
   with status "warning".
 - Results are frozen dataclasses on one base,
   conin.algorithms.results.AlgorithmResults (termination_condition, status,
-  termination_message, solvetime), which now also holds
+  termination_message, solve_time), which now also holds
   SolverStatus, TerminationCondition, STATUS_OF and DEFAULT_MESSAGES. MAP
   queries return MapQueryResults (solutions is a tuple of MapSolution;
   num_requested) instead of a Munch, and check when
@@ -719,8 +719,8 @@ Inference
   lp_inference and ip_inference stay.
 - Every MAP result has the same keys for every method
   (conin.algorithms.inference.results): solution, solutions, status,
-  termination_condition, termination_message and solvetime (viterbi, a_star, recursive_a_star and
-  mvr_viterbi had no solvetime; variable_elimination had no solutions or
+  termination_condition, termination_message and solve_time (viterbi, a_star, recursive_a_star and
+  mvr_viterbi had no solve_time; variable_elimination had no solutions or
   termination_condition; the HMM methods returned observed;
   recursive_a_star had no solution). Every solution has states,
   log_potential and solver_objective. HMM solutions no longer have hidden (it
