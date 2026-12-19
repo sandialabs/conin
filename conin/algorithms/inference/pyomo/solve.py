@@ -206,7 +206,10 @@ def requested_solutions(
     return (solver_options or {}).get("num_solutions")
 
 
-def _solve_pyomo(repn: PyomoFactorRepresentation | PyomoStrictlyFeasibleFactorRepresentation, q: munch.Munch) -> RawMapResults:
+def _solve_pyomo(
+    repn: PyomoFactorRepresentation | PyomoStrictlyFeasibleFactorRepresentation,
+    q: munch.Munch,
+) -> RawMapResults:
     """Solve a MAP query on a ``"pyomo"`` representation of an MN, BN or DBN.
 
     ``q`` is the query of :func:`~conin.algorithms.inference.map_query` (``variables``,

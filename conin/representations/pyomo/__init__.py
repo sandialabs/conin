@@ -1,6 +1,10 @@
 """Pyomo representations (integer programs used by ``method="integer_program"``)."""
 
-from .factor_repn.common import PyomoFactorRepresentation, PyomoVarWrapper, C5LazyCutGenerator
+from .factor_repn.common import (
+    PyomoFactorRepresentation,
+    PyomoVarWrapper,
+    C5LazyCutGenerator,
+)
 from .factor_repn.mn import PyomoMNRepresentation, build_pyomo_mn_representation
 from .factor_repn.bn import PyomoBNRepresentation
 from .factor_repn.dbn import PyomoDBNRepresentation
