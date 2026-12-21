@@ -74,7 +74,7 @@ def extract_factor_representation_(
     var_index_map: dict[Any, Any] | None = None,
 ) -> tuple[SDict, XDict, AssignmentDict, WDict]:
     #
-    # S[i]: the (finite) set of possible values of variable X_i
+    # S[i]: the (finite) set of possible values of variable Q_i
     #           Variable values v can be integers or strings
     #
     # X[f]: the (finite) set of possible configurations (rows) of factor f
