@@ -520,21 +520,21 @@ def _assert_same_up_to_a_constant(pairs, abs_tol=TOL):
     assert max(offsets) - min(offsets) == pytest.approx(0, abs=abs_tol), offsets
 
 
-def _set_pyomo_assignment(repn, model, x):
-    """Set ``x`` and ``y`` of the factor-repn model to the values ``x`` implies."""
+def _set_pyomo_assignment(repn, model, states):
+    """Set ``q`` and ``r`` of the factor-repn model to the values ``states`` implies."""
     from conin.util import State
 
-    for var in model.x.values():
+    for var in model.q.values():
         var.set_value(0)
-    for node, value in x.items():
+    for node, value in states.items():
         model.V(node, State(value)).set_value(1)
     names = repn.var_index_map or {}
-    internal = {names.get(node, node): State(value) for node, value in x.items()}
+    internal = {names.get(node, node): State(value) for node, value in states.items()}
     rows = {}
-    for (i, j, r), state in repn.v.items():
-        rows.setdefault((i, j), []).append(internal[r] == state)
-    for (i, j), var in model.y.items():
-        var.set_value(int(all(rows[i, j])))
+    for (f, x, i), state in repn.assignment.items():
+        rows.setdefault((f, x), []).append(internal[i] == state)
+    for (f, x), var in model.r.items():
+        var.set_value(int(all(rows[f, x])))
     if hasattr(model, "infinite_loglikelihood"):
         model.infinite_loglikelihood.fix(0)
 

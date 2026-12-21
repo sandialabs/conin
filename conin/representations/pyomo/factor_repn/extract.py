@@ -1,4 +1,4 @@
-"""The factor representation ``(S, J, v, w)`` of a Markov network.
+"""The factor representation ``(S, X, assignment, w)`` of a Markov network.
 
 Also the helpers that build it for the IP formulations: the BN -> MN skeleton
 (:func:`skeleton_mn_of_bn`), the tuple-node name map
@@ -19,8 +19,8 @@ from conin.graphical_models import (
 
 # The factor representation (see extract_factor_representation_).
 SDict = dict[Any, list[State]]
-JDict = dict[str, list[int]]
-VDict = dict[tuple[str, int, Any], State]
+XDict = dict[str, list[int]]
+AssignmentDict = dict[tuple[str, int, Any], State]
 WDict = dict[tuple[str, int], float]
 
 
@@ -64,7 +64,7 @@ def _check_unique_variable_names(
 
 def extract_factor_representation(
     pgm: DiscreteMarkovNetwork,
-) -> tuple[SDict, JDict, VDict, WDict]:
+) -> tuple[SDict, XDict, AssignmentDict, WDict]:
     return extract_factor_representation_(pgm.states, pgm.factors)
 
 
@@ -72,20 +72,20 @@ def extract_factor_representation_(
     pgm_states: Mapping[Any, Sequence[Any]],
     pgm_factors: Iterable[DiscreteFactor],
     var_index_map: dict[Any, Any] | None = None,
-) -> tuple[SDict, JDict, VDict, WDict]:
+) -> tuple[SDict, XDict, AssignmentDict, WDict]:
     #
-    # S[r]: the (finite) set of possible values of variable X_r
-    #           Variable values s can be integers or strings
+    # S[i]: the (finite) set of possible values of variable X_i
+    #           Variable values v can be integers or strings
     #
-    # J[i]: the (finite) set of possible configurations (rows) of factor i
-    #           J[i] contains the configuration ids for factor i
+    # X[f]: the (finite) set of possible configurations (rows) of factor f
+    #           X[f] contains the configuration ids for factor f
     #
-    # v[i,j,r]: the value of variable r in row j of factor i
-    #           Note that v[i,j,r] \in S[r]
-    #           Note that j \in J[i]
+    # assignment[f,x,i]: the value of variable i in row x of factor f
+    #           Note that assignment[f,x,i] \in S[i]
+    #           Note that x \in X[f]
     #
-    # w[i,j]: the log-probability of factor i in configuration j
-    #           Note that j \in J[i]
+    # w[f,x]: the log-probability of factor f in configuration x
+    #           Note that x \in X[f]
     #
     if var_index_map is None:
         var_index_map = {}
@@ -93,13 +93,13 @@ def extract_factor_representation_(
     if var_index_map:
         _check_unique_variable_names(pgm_states, var_index_map)
         S = {
-            var_index_map[r]: [State(value=s) for s in values]
-            for r, values in pgm_states.items()
+            var_index_map[i]: [State(value=v) for v in values]
+            for i, values in pgm_states.items()
         }
     else:
-        S = {r: [State(value=s) for s in values] for r, values in pgm_states.items()}
-    J: JDict = {}
-    v: VDict = {}
+        S = {i: [State(value=v) for v in values] for i, values in pgm_states.items()}
+    X: XDict = {}
+    assignment: AssignmentDict = {}
     w: WDict = {}
     factor_nodes: dict[str, list[Any]] = {}
     for factor in pgm_factors:
@@ -107,29 +107,29 @@ def extract_factor_representation_(
         # Create a string name for this factor
         vars = factor.nodes
         if var_index_map:
-            i = "_".join(var_index_map[v] for v in vars)
+            f = "_".join(var_index_map[node] for node in vars)
         else:
-            i = "_".join(vars)
+            f = "_".join(vars)
         # Factors over different nodes must not share a name.
-        if i in factor_nodes and factor_nodes[i] != list(vars):
+        if f in factor_nodes and factor_nodes[f] != list(vars):
             # TODO: Use clash-free (e.g. integer) factor ids instead of raising.
             raise InvalidInputError(
-                f"Factors over {factor_nodes[i]} and {list(vars)} both have "
-                f"the internal name {i!r}; the pyomo backend does not support "
+                f"Factors over {factor_nodes[f]} and {list(vars)} both have "
+                f"the internal name {f!r}; the pyomo backend does not support "
                 "factors with the same name"
             )
         # Another factor over the same nodes gets a name of its own, or it
         # would overwrite the first one's rows.
-        if i in factor_nodes:
+        if f in factor_nodes:
             k = 2
-            while f"{i}#{k}" in factor_nodes:
+            while f"{f}#{k}" in factor_nodes:
                 k += 1
-            i = f"{i}#{k}"
-        factor_nodes[i] = list(vars)
+            f = f"{f}#{k}"
+        factor_nodes[f] = list(vars)
 
-        # J
+        # X
         size = len(factor.values)
-        J[i] = list(range(size))
+        X[f] = list(range(size))
 
         if isinstance(factor.values, dict):
             indices = list(sorted(factor.values.keys()))
@@ -142,47 +142,49 @@ def extract_factor_representation_(
             values = factor.values
         total = sum(values)
 
-        # v
+        # assignment
         if isinstance(factor.values, dict):
             if len(vars) == 1:
-                for j, assignment in enumerate(indices):
-                    value = factor.values[assignment]
+                for x, row in enumerate(indices):
+                    value = factor.values[row]
                     for key in vars:
-                        value = assignment
+                        value = row
                         key = var_index_map.get(key, key)
-                        v[i, j, key] = State(value)
+                        assignment[f, x, key] = State(value)
             else:
-                for j, assignment in enumerate(indices):
-                    value = factor.values[assignment]
+                for x, row in enumerate(indices):
+                    value = factor.values[row]
                     for k, key in enumerate(vars):
-                        value = assignment[k]
+                        value = row[k]
                         key = var_index_map.get(key, key)
-                        v[i, j, key] = State(value)
+                        assignment[f, x, key] = State(value)
         else:
-            for j, assignment in enumerate(factor.assignments(pgm_states)):
-                for key, value in assignment:
+            for x, row in enumerate(factor.assignments(pgm_states)):
+                for key, value in row:
                     key = var_index_map.get(key, key)
-                    v[i, j, key] = State(value)
+                    assignment[f, x, key] = State(value)
 
         # w
-        for j in range(size):
-            if values[j] > 0:
-                w[i, j] = log(values[j] / total)
+        for x in range(size):
+            if values[x] > 0:
+                w[f, x] = log(values[x] / total)
 
-    return S, J, v, w
+    return S, X, assignment, w
 
 
 def factor_representation_of_mn(
     mn: DiscreteMarkovNetwork,
-) -> tuple[SDict, JDict, VDict, WDict, dict[Any, Any] | None]:
-    """Return ``(S, J, v, w, var_index_map)`` for a :class:`DiscreteMarkovNetwork`.
+) -> tuple[SDict, XDict, AssignmentDict, WDict, dict[Any, Any] | None]:
+    """Return ``(S, X, assignment, w, var_index_map)`` for a :class:`DiscreteMarkovNetwork`.
 
     Tuple nodes (e.g. the time-indexed nodes of an unrolled DBN) are mapped to
     flat names like ``"A_0"``; other nodes are used as-is.
     """
     var_index_map = tuple_var_index_map(mn.states)
-    S, J, v, w = extract_factor_representation_(mn.states, mn.factors, var_index_map)
-    return S, J, v, w, var_index_map
+    S, X, assignment, w = extract_factor_representation_(
+        mn.states, mn.factors, var_index_map
+    )
+    return S, X, assignment, w, var_index_map
 
 
 def skeleton_mn_of_bn(bn: DiscreteBayesianNetwork) -> DiscreteMarkovNetwork:

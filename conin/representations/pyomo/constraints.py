@@ -66,7 +66,7 @@ def _reject_replaced_components(
 
     Pyomo replaces a component that is assigned to an existing name with
     only a warning, so a constraint that reuses a name (e.g. two constraints
-    that both set ``model.change``, or one that sets CONIN's ``model.x``)
+    that both set ``model.change``, or one that sets CONIN's ``model.q``)
     would silently drop the earlier component from the integer program.
     """
     replaced = sorted(

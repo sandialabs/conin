@@ -93,9 +93,9 @@ def test_factor_representation_of_mn_matches_the_extracted_one():
     )
 
     pgm = examples.abc_mn()
-    S, J, v, w, var_index_map = factor_representation_of_mn(pgm)
+    S, X, assignment, w, var_index_map = factor_representation_of_mn(pgm)
     assert var_index_map is None
-    assert (S, J, v, w) == extract_factor_representation(pgm)
+    assert (S, X, assignment, w) == extract_factor_representation(pgm)
 
 
 def test_factor_representation_of_mn_maps_tuple_nodes():
@@ -108,10 +108,10 @@ def test_factor_representation_of_mn_maps_tuple_nodes():
         states={("A", 0): [0, 1], ("A", 1): [0, 1]},
         factors=[DiscreteFactor(nodes=[("A", 0), ("A", 1)], values=[1, 2, 3, 4])],
     )
-    S, J, v, w, var_index_map = factor_representation_of_mn(pgm)
+    S, X, assignment, w, var_index_map = factor_representation_of_mn(pgm)
     assert var_index_map == {("A", 0): "A_0", ("A", 1): "A_1"}
     assert set(S) == {"A_0", "A_1"}
-    assert {r for (_, _, r) in v} == {"A_0", "A_1"}
+    assert {i for (_, _, i) in assignment} == {"A_0", "A_1"}
     # w is the log of the normalised factor values
     assert sorted(w.values()) == pytest.approx([log(k / 10) for k in [1, 2, 3, 4]])
 
@@ -131,11 +131,11 @@ def _two_factors_over_a():
 
 def test_factors_over_the_same_nodes_keep_their_rows():
     # The second factor over A overwrote the first one's rows.
-    S, J, v, w = extract_factor_representation(_two_factors_over_a())
-    assert sorted(J) == ["A", "A#2", "A_B"]
-    assert [w["A", j] for j in J["A"]] == pytest.approx([log(0.9), log(0.1)])
-    assert [w["A#2", j] for j in J["A#2"]] == pytest.approx([log(0.4), log(0.6)])
-    assert v["A#2", 1, "A"] == State(1)
+    S, X, assignment, w = extract_factor_representation(_two_factors_over_a())
+    assert sorted(X) == ["A", "A#2", "A_B"]
+    assert [w["A", x] for x in X["A"]] == pytest.approx([log(0.9), log(0.1)])
+    assert [w["A#2", x] for x in X["A#2"]] == pytest.approx([log(0.4), log(0.6)])
+    assert assignment["A#2", 1, "A"] == State(1)
 
 
 def test_two_nodes_mn_factor_representation():
@@ -147,9 +147,9 @@ def test_two_nodes_mn_factor_representation():
     """
     S = {"A": [State(0), State(1)], "B": [State(0), State(1)]}
 
-    J = {"A": [0, 1], "B": [0, 1], "A_B": [0, 1, 2, 3]}
+    X = {"A": [0, 1], "B": [0, 1], "A_B": [0, 1, 2, 3]}
 
-    v = {
+    assignment = {
         ("A", 0, "A"): State(0),
         ("A", 1, "A"): State(1),
         ("B", 0, "B"): State(0),
@@ -176,10 +176,10 @@ def test_two_nodes_mn_factor_representation():
     }
 
     pgm = examples.two_nodes_mn()
-    S_, J_, v_, w_ = extract_factor_representation(pgm)
+    S_, X_, assignment_, w_ = extract_factor_representation(pgm)
     assert S == S_
-    assert J == J_
-    assert v == v_
+    assert X == X_
+    assert assignment == assignment_
     assert w == w_
 
 
@@ -194,7 +194,7 @@ def test_abc_mn_factor_representation():
         "C": [State(0), State(1), State(2)],
     }
 
-    J = {
+    X = {
         "A": [0, 1, 2],
         "B": [0, 1, 2],
         "C": [0, 1, 2],
@@ -203,7 +203,7 @@ def test_abc_mn_factor_representation():
         "A_C": [0, 1, 2, 3, 4, 5, 6, 7, 8],
     }
 
-    v = {
+    assignment = {
         ("A", 0, "A"): State(0),
         ("A", 1, "A"): State(1),
         ("A", 2, "A"): State(2),
@@ -309,10 +309,10 @@ def test_abc_mn_factor_representation():
     }
 
     pgm = examples.abc_mn()
-    S_, J_, v_, w_ = extract_factor_representation(pgm)
+    S_, X_, assignment_, w_ = extract_factor_representation(pgm)
     assert S == S_
-    assert J == J_
-    assert v == v_
+    assert X == X_
+    assert assignment == assignment_
     assert w == w_
 
 
@@ -327,7 +327,7 @@ def test_abc_all_different_mn_factor_representation():
         "C": [State(0), State(1), State(2)],
     }
 
-    J = {
+    X = {
         "A": [0, 1, 2],
         "B": [0, 1, 2],
         "C": [0, 1, 2],
@@ -336,7 +336,7 @@ def test_abc_all_different_mn_factor_representation():
         "A_C": [0, 1, 2, 3, 4, 5, 6, 7, 8],
     }
 
-    v = {
+    assignment = {
         ("A", 0, "A"): State(0),
         ("A", 1, "A"): State(1),
         ("A", 2, "A"): State(2),
@@ -442,8 +442,8 @@ def test_abc_all_different_mn_factor_representation():
     }
 
     cpgm = examples.abc_all_different_mn(family="pyomo")
-    S_, J_, v_, w_ = extract_factor_representation(cpgm.model)
+    S_, X_, assignment_, w_ = extract_factor_representation(cpgm.model)
     assert S == S_
-    assert J == J_
-    assert v == v_
+    assert X == X_
+    assert assignment == assignment_
     assert w == w_

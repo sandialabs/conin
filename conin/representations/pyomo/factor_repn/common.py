@@ -14,7 +14,12 @@ from pyomo.common.timing import TicTocTimer
 
 from conin.constraints.base import Constraint
 from conin.representations.base import Representation
-from conin.representations.pyomo.factor_repn.extract import JDict, SDict, VDict, WDict
+from conin.representations.pyomo.factor_repn.extract import (
+    AssignmentDict,
+    SDict,
+    WDict,
+    XDict,
+)
 from conin.representations.pyomo.constraints import apply_pyomo_constraints
 from conin.util import try_import, State
 from conin.util.constraint_data import merge_constraint_data
@@ -53,15 +58,15 @@ of constraints is O(N + M + Mcl + Mc) = O(N + Mcl).
 """
 
 
-def add_c5_constraints(model: Any, IRS: Mapping[tuple[Any, Any, Any], set[int]]) -> Any:
+def add_c5_constraints(model: Any, FIV: Mapping[tuple[Any, Any, Any], set[int]]) -> Any:
     """Add the full set of c5 constraints to a model that was created with
     ``use_cut_generation=True``.  This is a no-op for models that already include c5.
     """
 
-    def c5_(M: Any, i: Any, r: Any, s: Any) -> Any:
-        return sum(M.y[i, j] for j in IRS[i, r, s]) == M.x[r, s]
+    def c5_(M: Any, f: Any, i: Any, v: Any) -> Any:
+        return sum(M.r[f, x] for x in FIV[f, i, v]) == M.q[i, v]
 
-    model.c5 = pe.Constraint(sorted(IRS.keys()), rule=c5_)
+    model.c5 = pe.Constraint(sorted(FIV.keys()), rule=c5_)
     return model
 
 
@@ -70,8 +75,8 @@ class C5LazyCutGenerator:
     Gurobi callback that generates the c5 constraints on demand for models
     created with ``use_cut_generation=True``.
 
-    Without c5, the factor configuration variables (y) are decoupled from
-    the variable-value indicators (x).  This callback separates violated c5
+    Without c5, the factor configuration variables (r) are decoupled from
+    the variable-value indicators (q).  This callback separates violated c5
     rows:
 
     * MIPSOL: every violated c5 row for the candidate integer solution is
@@ -93,12 +98,12 @@ class C5LazyCutGenerator:
         max_cuts_per_node: int = 100,
     ) -> None:
         self.model = model
-        self.IRS = model._c5_data.IRS
+        self.FIV = model._c5_data.FIV
         self.user_cuts = user_cuts
         self.tol = tol
         self.max_cuts_per_node = max_cuts_per_node
-        self.variables = list(model.x.values()) + list(model.y.values())
-        # Map from (i,r,s,sense) to the Pyomo constraint created for it
+        self.variables = list(model.q.values()) + list(model.r.values())
+        # Map from (f,i,v,sense) to the Pyomo constraint created for it
         self.cuts: dict[tuple[Any, ...], Any] = {}
         self.num_lazy_cuts = 0
         self.num_user_cuts = 0
@@ -106,11 +111,11 @@ class C5LazyCutGenerator:
     def _get_rows(self) -> Generator[tuple[Any, list[Any], Any], None, None]:
         # WEH - Should we cache this?  This could be big.
         model = self.model
-        for key in sorted(self.IRS.keys()):
+        for key in sorted(self.FIV.keys()):
             yield (
                 key,
-                [model.y[key[0], j] for j in self.IRS[key]],
-                model.x[key[1], key[2]],
+                [model.r[key[0], x] for x in self.FIV[key]],
+                model.q[key[1], key[2]],
             )
 
     def _violated_rows(
@@ -118,12 +123,12 @@ class C5LazyCutGenerator:
     ) -> Generator[tuple[float, tuple[Any, ...]], None, None]:
         """
         Returns a list of tuples (violation, cut_key), where cut_key is
-        (i, r, s, sense).  If sense is 1, then sum y[i,j] > x[r,s] and the
-        cut is sum y[i,j] <= x[r,s].  Otherwise, sense is -1 and the cut is
-        sum y[i,j] >= x[r,s].
+        (f, i, v, sense).  If sense is 1, then sum r[f,x] > q[i,v] and the
+        cut is sum r[f,x] <= q[i,v].  Otherwise, sense is -1 and the cut is
+        sum r[f,x] >= q[i,v].
         """
-        for key, yvars, xvar in self._get_rows():
-            diff = sum(y.value for y in yvars) - xvar.value
+        for key, rvars, qvar in self._get_rows():
+            diff = sum(var.value for var in rvars) - qvar.value
             if diff > tol:
                 cut_key = key + (1,)
             elif diff < -tol:
@@ -139,9 +144,9 @@ class C5LazyCutGenerator:
         # support equality constraints, so each side of c5 is added separately.
         con = self.cuts.get(cut_key, None)
         if con is None:
-            i, r, s, sense = cut_key
-            lhs = sum(self.model.y[i, j] for j in self.IRS[i, r, s])
-            rhs = self.model.x[r, s]
+            f, i, v, sense = cut_key
+            lhs = sum(self.model.r[f, x] for x in self.FIV[f, i, v])
+            rhs = self.model.q[i, v]
             if sense > 0:
                 con = self.model.c5_cuts.add(lhs <= rhs)
             else:
@@ -171,8 +176,8 @@ class C5LazyCutGenerator:
 def _create_pyomo_map_query_model(
     *,
     S: SDict,
-    J: JDict,
-    v: VDict,
+    X: XDict,
+    assignment: AssignmentDict,
     w: WDict,
     var_index_map: dict[Any, Any] | None = None,
     variables: Any = None,
@@ -180,20 +185,20 @@ def _create_pyomo_map_query_model(
     omit_c5: bool = False,
 ) -> Any:
     #
-    # S[r]: the (finite) set of possible values of variable X_r
-    #           Variable values s can be integers or strings
+    # S[i]: the (finite) set of possible values of variable X_i
+    #           Variable values v can be integers or strings
     #
-    # J[i]: the (finite) set of possible configurations (rows) of factor i
-    #           J[i] contains the configuration ids for factor i
+    # X[f]: the (finite) set of possible configurations (rows) of factor f
+    #           X[f] contains the configuration ids for factor f
     #
-    # v[i,j,r]: the value of variable r in row j of factor i
-    #           Note that v[i,j,r] \in S[r]
-    #           Note that j \in J[i]
+    # assignment[f,x,i]: the value of variable i in row x of factor f
+    #           Note that assignment[f,x,i] \in S[i]
+    #           Note that x \in X[f]
     #
-    # w[i,j]: the log-probability of factor i in configuration j
-    #           Note that j \in J[i]
+    # w[f,x]: the log-probability of factor f in configuration x
+    #           Note that x \in X[f]
     #
-    # var_index_map[hr]: a dictionary that maps hashable value hr to variable name X_r
+    # var_index_map[hr]: a dictionary that maps hashable value hr to variable name X_i
     #
     # omit_c5: If True, the c5 constraints are not created.  Instead, the data
     #           needed to generate them is stored in model._c5_data, and the
@@ -202,22 +207,22 @@ def _create_pyomo_map_query_model(
     if timing:  # pragma:nocover
         timer = TicTocTimer()
         timer.tic("create_MN_map_query_model_from_factorial - START")
-    R = list(S.keys())
-    RS = [(r, s) for r, values in S.items() for s in values]
+    I = list(S.keys())
+    IV = [(i, v) for i, values in S.items() for v in values]
 
-    J_keys = list(J.keys())
-    IJ = sorted(w.keys())
-    IJset = set(w.keys())
+    F = list(X.keys())
+    FX = sorted(w.keys())
+    FX_set = set(w.keys())
 
-    # IRS[i, r, s]: the rows j of factor i in which variable r has value s
-    IRS: defaultdict[tuple[Any, Any, Any], set[int]] = defaultdict(set)
-    for i, j, r in v:
-        if (i, j) in IJset:
-            IRS[i, r, v[i, j, r]].add(j)
+    # FIV[f, i, v]: the rows x of factor f in which variable i has value v
+    FIV: defaultdict[tuple[Any, Any, Any], set[int]] = defaultdict(set)
+    for f, x, i in assignment:
+        if (f, x) in FX_set:
+            FIV[f, i, assignment[f, x, i]].add(x)
 
     # TODO: consistency checks on inputs
-    #   v[i,j,r] in S[r]
-    #   {(i,j) in w} == IJ
+    #   assignment[f,x,i] in S[i]
+    #   {(f,x) in w} == FX
     if timing:  # pragma:nocover
         timer.toc("DATA")
 
@@ -229,54 +234,54 @@ def _create_pyomo_map_query_model(
     # that the remaining assignments have probability 0.
     model.strictly_feasible = False
 
-    # x[r,s] is 1 iff variable X_r = s
-    model.x = pe.Var(RS, within=pe.Binary)
-    # y[i,j] is 1 iff factor i is in configuration (row) j
-    model.y = pe.Var(IJ, within=pe.Binary)
+    # q[i,v] is 1 iff variable X_i = v
+    model.q = pe.Var(IV, within=pe.Binary)
+    # r[f,x] is 1 iff factor f is in configuration (row) x
+    model.r = pe.Var(FX, within=pe.Binary)
 
     if var_index_map is None:
-        model.V = PyomoVarWrapper({rs: model.x[rs] for rs in RS})
+        model.V = PyomoVarWrapper({iv: model.q[iv] for iv in IV})
     else:
         model.V = PyomoVarWrapper(
             {
-                (r, s): model.x[index, s]
-                for r, index in var_index_map.items()
-                for s in S.get(index, [])
+                (i, v): model.q[index, v]
+                for i, index in var_index_map.items()
+                for v in S.get(index, [])
             }
         )
 
     if timing:  # pragma:nocover
         timer.toc("VARIABLES")
 
-    # Each variable X_r only assumes one value
-    def c1_(M: Any, r: Any) -> Any:
-        return sum(M.x[r, s] for s in S[r]) == 1
+    # Each variable X_i only assumes one value
+    def c1_(M: Any, i: Any) -> Any:
+        return sum(M.q[i, v] for v in S[i]) == 1
 
-    model.c1 = pe.Constraint(R, rule=c1_)
+    model.c1 = pe.Constraint(I, rule=c1_)
 
     if timing:  # pragma:nocover
         timer.toc("c1")
 
-    # Each factor i can only be in one configration for the joint distribution
-    def c2_(M: Any, i: Any) -> Any:
-        rows = [j for j in J[i] if (i, j) in IJset]
+    # Each factor f can only be in one configration for the joint distribution
+    def c2_(M: Any, f: Any) -> Any:
+        rows = [x for x in X[f] if (f, x) in FX_set]
         if not rows:
-            # Every row of factor i has probability 0, so no assignment is left
+            # Every row of factor f has probability 0, so no assignment is left
             return pe.Constraint.Infeasible
-        return sum(M.y[i, j] for j in rows) == 1
+        return sum(M.r[f, x] for x in rows) == 1
 
-    model.c2 = pe.Constraint(J_keys, rule=c2_)
+    model.c2 = pe.Constraint(F, rule=c2_)
 
     if timing:  # pragma:nocover
         timer.toc("c2")
 
     if omit_c5:
         # The c5 constraints are generated with cut generation when solving
-        model._c5_data = munch.Munch(IRS=IRS)
+        model._c5_data = munch.Munch(FIV=FIV)
         model.c5_cuts = pe.ConstraintList()
         model.has_omitted_c5 = True
     else:
-        add_c5_constraints(model, IRS)
+        add_c5_constraints(model, FIV)
         model.has_omitted_c5 = False
 
     if timing:  # pragma:nocover
@@ -284,7 +289,7 @@ def _create_pyomo_map_query_model(
 
     # Maximize the sum of log-values of all posible factors and configurations
     model.o = pe.Objective(
-        expr=sum(w[i, j] * model.y[i, j] for i, j in IJ), sense=pe.maximize
+        expr=sum(w[f, x] * model.r[f, x] for f, x in FX), sense=pe.maximize
     )
 
     if timing:  # pragma:nocover
@@ -297,14 +302,14 @@ class PyomoFactorRepresentation(Representation):
     """The factor-repn integer program of a constrained MN/BN/DBN/HMM.
 
     The representation holds only evidence-independent data: the factor
-    representation ``(S, J, v, w)`` of the (unrolled) Markov network, the
+    representation ``(S, X, assignment, w)`` of the (unrolled) Markov network, the
     variable-name map and the constraints.
     :meth:`create_model` builds a fresh Pyomo model on every call, fixes the
     evidence and then applies the constraints.
 
     Attributes
     ----------
-    S, J, v, w : dict
+    S, X, assignment, w : dict
         The factor representation (see
         :func:`_create_pyomo_map_query_model`).
     var_index_map : dict or None
@@ -332,8 +337,8 @@ class PyomoFactorRepresentation(Representation):
         self,
         *,
         S: SDict,
-        J: JDict,
-        v: VDict,
+        X: XDict,
+        assignment: AssignmentDict,
         w: WDict,
         var_index_map: dict[Any, Any] | None,
         pgm: Any,
@@ -342,8 +347,8 @@ class PyomoFactorRepresentation(Representation):
         data: Any = None,
     ) -> None:
         self.S = S
-        self.J = J
-        self.v = v
+        self.X = X
+        self.assignment = assignment
         self.w = w
         self.var_index_map = var_index_map
         self.pgm = pgm
@@ -399,8 +404,8 @@ class PyomoFactorRepresentation(Representation):
         """
         model = _create_pyomo_map_query_model(
             S=self.S,
-            J=self.J,
-            v=self.v,
+            X=self.X,
+            assignment=self.assignment,
             w=self.w,
             var_index_map=self.var_index_map,
             variables=variables,

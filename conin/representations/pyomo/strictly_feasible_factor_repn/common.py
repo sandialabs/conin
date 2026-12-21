@@ -16,7 +16,12 @@ from conin.constraints.base import Constraint
 from conin.representations.base import Representation
 from conin.representations.pyomo.constraints import apply_pyomo_constraints
 from conin.representations.pyomo.factor_repn.common import add_c5_constraints
-from conin.representations.pyomo.factor_repn.extract import JDict, SDict, VDict, WDict
+from conin.representations.pyomo.factor_repn.extract import (
+    AssignmentDict,
+    SDict,
+    WDict,
+    XDict,
+)
 from conin.util import State
 from conin.util.constraint_data import merge_constraint_data
 from conin.util.var_wrapper import PyomoVarWrapper
@@ -25,8 +30,8 @@ from conin.util.var_wrapper import PyomoVarWrapper
 def _create_pyomo_map_query_model_strictly_feasible(
     *,
     S: SDict,
-    J: JDict,
-    v: VDict,
+    X: XDict,
+    assignment: AssignmentDict,
     w: WDict,
     var_index_map: dict[Any, Any] | None = None,
     variables: Any = None,
@@ -34,20 +39,20 @@ def _create_pyomo_map_query_model_strictly_feasible(
     omit_c5: bool = False,
 ) -> Any:
     #
-    # S[r]: the (finite) set of possible values of variable X_r
-    #           Variable values s can be integers or strings
+    # S[i]: the (finite) set of possible values of variable X_i
+    #           Variable values v can be integers or strings
     #
-    # J[i]: the (finite) set of possible configurations (rows) of factor i
-    #           J[i] contains the configuration ids for factor i
+    # X[f]: the (finite) set of possible configurations (rows) of factor f
+    #           X[f] contains the configuration ids for factor f
     #
-    # v[i,j,r]: the value of variable r in row j of factor i
-    #           Note that v[i,j,r] \in S[r]
-    #           Note that j \in J[i]
+    # assignment[f,x,i]: the value of variable i in row x of factor f
+    #           Note that assignment[f,x,i] \in S[i]
+    #           Note that x \in X[f]
     #
-    # w[i,j]: the log-probability of factor i in configuration j
-    #           Note that j \in J[i]
+    # w[f,x]: the log-probability of factor f in configuration x
+    #           Note that x \in X[f]
     #
-    # var_index_map[hr]: a dictionary that maps hashable value hr to variable name X_r
+    # var_index_map[hr]: a dictionary that maps hashable value hr to variable name X_i
     #
     # omit_c5: If True, the c5 constraints are not created.  Instead, the data
     #           needed to generate them is stored in model._c5_data, and the
@@ -56,24 +61,24 @@ def _create_pyomo_map_query_model_strictly_feasible(
     if timing:  # pragma:nocover
         timer = TicTocTimer()
         timer.tic("create_MN_map_query_model_from_factorial - START")
-    R = list(S.keys())
-    RS = [(r, s) for r, values in S.items() for s in values]
+    I = list(S.keys())
+    IV = [(i, v) for i, values in S.items() for v in values]
 
-    J_keys = list(J.keys())
-    IJ = sorted((i, j) for i in J for j in J[i])
+    F = list(X.keys())
+    FX = sorted((f, x) for f in X for x in X[f])
 
-    # IRS[i, r, s]: the rows j of factor i in which variable r has value s
-    IRS: defaultdict[tuple[Any, Any, Any], set[int]] = defaultdict(set)
-    for i, j, r in v:
-        IRS[i, r, v[i, j, r]].add(j)
+    # FIV[f, i, v]: the rows x of factor f in which variable i has value v
+    FIV: defaultdict[tuple[Any, Any, Any], set[int]] = defaultdict(set)
+    for f, x, i in assignment:
+        FIV[f, i, assignment[f, x, i]].add(x)
 
     # The rows of probability 0 (they have no weight)
-    zero_rows = [(i, j) for i, j in IJ if (i, j) not in w]
+    zero_rows = [(f, x) for f, x in FX if (f, x) not in w]
     has_zero_factor_values = bool(zero_rows)
 
     # TODO: consistency checks on inputs
-    #   v[i,j,r] in S[r]
-    #   {(i,j) in w} == IJ
+    #   assignment[f,x,i] in S[i]
+    #   {(f,x) in w} == FX
     if timing:  # pragma:nocover
         timer.toc("DATA")
 
@@ -85,43 +90,43 @@ def _create_pyomo_map_query_model_strictly_feasible(
     # an infeasible IP means that the constraints exclude every assignment.
     model.strictly_feasible = True
 
-    # x[r,s] is 1 iff variable X_r = s
-    model.x = pe.Var(RS, within=pe.Binary)
-    # y[i,j] is 1 iff factor i is in configuration (row) j
-    model.y = pe.Var(IJ, within=pe.Binary)
+    # q[i,v] is 1 iff variable X_i = v
+    model.q = pe.Var(IV, within=pe.Binary)
+    # r[f,x] is 1 iff factor f is in configuration (row) x
+    model.r = pe.Var(FX, within=pe.Binary)
     if has_zero_factor_values:
         # infinite_loglikelihood is 1 iff a row of probability 0 is selected
         # (c3 and c4)
         model.infinite_loglikelihood = pe.Var(within=pe.Binary)
 
     if var_index_map is None:
-        model.V = PyomoVarWrapper({rs: model.x[rs] for rs in RS})
+        model.V = PyomoVarWrapper({iv: model.q[iv] for iv in IV})
     else:
         model.V = PyomoVarWrapper(
             {
-                (r, s): model.x[index, s]
-                for r, index in var_index_map.items()
-                for s in S.get(index, [])
+                (i, v): model.q[index, v]
+                for i, index in var_index_map.items()
+                for v in S.get(index, [])
             }
         )
 
     if timing:  # pragma:nocover
         timer.toc("VARIABLES")
 
-    # Each variable X_r only assumes one value
-    def c1_(M: Any, r: Any) -> Any:
-        return sum(M.x[r, s] for s in S[r]) == 1
+    # Each variable X_i only assumes one value
+    def c1_(M: Any, i: Any) -> Any:
+        return sum(M.q[i, v] for v in S[i]) == 1
 
-    model.c1 = pe.Constraint(R, rule=c1_)
+    model.c1 = pe.Constraint(I, rule=c1_)
 
     if timing:  # pragma:nocover
         timer.toc("c1")
 
-    # Each factor i can only be in one configration for the joint distribution
-    def c2_(M: Any, i: Any) -> Any:
-        return sum(M.y[i, j] for j in J[i]) == 1
+    # Each factor f can only be in one configration for the joint distribution
+    def c2_(M: Any, f: Any) -> Any:
+        return sum(M.r[f, x] for x in X[f]) == 1
 
-    model.c2 = pe.Constraint(J_keys, rule=c2_)
+    model.c2 = pe.Constraint(F, rule=c2_)
 
     if timing:  # pragma:nocover
         timer.toc("c2")
@@ -129,14 +134,14 @@ def _create_pyomo_map_query_model_strictly_feasible(
     if has_zero_factor_values:
 
         def c3_(M: Any) -> Any:
-            return M.infinite_loglikelihood <= sum(M.y[i, j] for i, j in zero_rows)
+            return M.infinite_loglikelihood <= sum(M.r[f, x] for f, x in zero_rows)
 
         model.c3 = pe.Constraint(rule=c3_)
 
         # At most one row per factor is selected (c2)
         def c4_(M: Any) -> Any:
-            return len(J_keys) * M.infinite_loglikelihood >= sum(
-                M.y[i, j] for i, j in zero_rows
+            return len(F) * M.infinite_loglikelihood >= sum(
+                M.r[f, x] for f, x in zero_rows
             )
 
         model.c4 = pe.Constraint(rule=c4_)
@@ -146,29 +151,29 @@ def _create_pyomo_map_query_model_strictly_feasible(
 
     if omit_c5:
         # The c5 constraints are generated with cut generation when solving
-        model._c5_data = munch.Munch(IRS=IRS)
+        model._c5_data = munch.Munch(FIV=FIV)
         model.c5_cuts = pe.ConstraintList()
         model.has_omitted_c5 = True
     else:
-        add_c5_constraints(model, IRS)
+        add_c5_constraints(model, FIV)
         model.has_omitted_c5 = False
 
     if timing:  # pragma:nocover
         timer.toc("c5")
 
-    # The weight of a row of probability 0.  Each w[i, j] is at most 0, so an
+    # The weight of a row of probability 0.  Each w[f, x] is at most 0, so an
     # assignment of positive probability scores at least min_score (the sum
     # of the factors' smallest weights), and one with a row of probability 0
     # at most zero_weight.  zero_weight is below min_score by |min_score| + 1,
     # a relative gap of more than 1/2, so a MIP gap tolerance (far smaller)
     # cannot accept an assignment of probability 0 when one of positive
     # probability exists.
-    min_score = sum(min((w[i, j] for j in J[i] if (i, j) in w), default=0.0) for i in J)
+    min_score = sum(min((w[f, x] for x in X[f] if (f, x) in w), default=0.0) for f in X)
     zero_weight = 2 * min_score - 1
 
     # Maximize the sum of log-values of all posible factors and configurations
     model.o = pe.Objective(
-        expr=sum(w.get((i, j), zero_weight) * model.y[i, j] for i, j in IJ),
+        expr=sum(w.get((f, x), zero_weight) * model.r[f, x] for f, x in FX),
         sense=pe.maximize,
     )
 
@@ -187,14 +192,14 @@ class PyomoStrictlyFeasibleFactorRepresentation(Representation):
     constraints and evidence are.
 
     The representation holds only evidence-independent data: the factor
-    representation ``(S, J, v, w)`` of the (unrolled) Markov network, the
+    representation ``(S, X, assignment, w)`` of the (unrolled) Markov network, the
     variable-name map and the constraints.
     :meth:`create_model` builds a fresh Pyomo model on every call, fixes the
     evidence and then applies the constraints.
 
     Attributes
     ----------
-    S, J, v, w : dict
+    S, X, assignment, w : dict
         The factor representation (see
         :func:`_create_pyomo_map_query_model_strictly_feasible`).
     var_index_map : dict or None
@@ -222,8 +227,8 @@ class PyomoStrictlyFeasibleFactorRepresentation(Representation):
         self,
         *,
         S: SDict,
-        J: JDict,
-        v: VDict,
+        X: XDict,
+        assignment: AssignmentDict,
         w: WDict,
         var_index_map: dict[Any, Any] | None,
         pgm: Any,
@@ -232,8 +237,8 @@ class PyomoStrictlyFeasibleFactorRepresentation(Representation):
         data: Any = None,
     ) -> None:
         self.S = S
-        self.J = J
-        self.v = v
+        self.X = X
+        self.assignment = assignment
         self.w = w
         self.var_index_map = var_index_map
         self.pgm = pgm
@@ -289,8 +294,8 @@ class PyomoStrictlyFeasibleFactorRepresentation(Representation):
         """
         model = _create_pyomo_map_query_model_strictly_feasible(
             S=self.S,
-            J=self.J,
-            v=self.v,
+            X=self.X,
+            assignment=self.assignment,
             w=self.w,
             var_index_map=self.var_index_map,
             variables=variables,

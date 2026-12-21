@@ -67,13 +67,13 @@ class _AosSolution:
 
 
 def _set_mn_assignment(model, assignment):
-    """Set model.x and model.y to the 0/1 values of a total assignment."""
+    """Set model.q and model.r to the 0/1 values of a total assignment."""
     if hasattr(model, "infinite_loglikelihood"):
         model.infinite_loglikelihood.set_value(0)
     for (r, s), var in model.V.items():
         if not var.is_fixed():
             var.set_value(1 if assignment[r] == s.value else 0)
-    for var in model.y.values():
+    for var in model.r.values():
         var.set_value(0)
 
 
@@ -146,7 +146,7 @@ def test_map_query_keeps_a_node_fixed_by_a_pyomo_constraint(with_evidence):
 
 def test_parse_model_solution_missing_value_raises():
     model = _abc_model()
-    for var in model.x.values():
+    for var in model.q.values():
         var.set_value(0)
     with pytest.raises(AssertionError, match="do not have values"):
         parse_model_solution_pyomo_map_query(model)

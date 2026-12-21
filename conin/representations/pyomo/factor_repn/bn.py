@@ -37,8 +37,8 @@ def build_pyomo_bn_representation(
     base = build_pyomo_mn_representation(skeleton_mn_of_bn(bn))
     return cls(
         S=base.S,
-        J=base.J,
-        v=base.v,
+        X=base.X,
+        assignment=base.assignment,
         w=base.w,
         var_index_map=base.var_index_map,
         pgm=kwds.pop("pgm", bn),
