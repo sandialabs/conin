@@ -61,7 +61,7 @@ def _create_pyomo_map_query_model_strictly_feasible(
     if timing:  # pragma:nocover
         timer = TicTocTimer()
         timer.tic("create_MN_map_query_model_from_factorial - START")
-    I = list(S.keys())
+    Q_indices = list(S.keys())
     IV = [(i, v) for i, values in S.items() for v in values]
 
     F = list(X.keys())
@@ -117,7 +117,7 @@ def _create_pyomo_map_query_model_strictly_feasible(
     def c1_(M: Any, i: Any) -> Any:
         return sum(M.q[i, v] for v in S[i]) == 1
 
-    model.c1 = pe.Constraint(I, rule=c1_)
+    model.c1 = pe.Constraint(Q_indices, rule=c1_)
 
     if timing:  # pragma:nocover
         timer.toc("c1")
