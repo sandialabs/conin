@@ -512,6 +512,15 @@ Representations (new)
   representation("pyomo_network_flow") a PyomoNetworkFlowHMMRepresentation
   whose create_model(observed=) returns (model, data); their .chmm, .hmm,
   .data and generate_* attributes are gone.
+- The factor representation (S, J, v, w) is now (S, X, assignment, w):
+  variables are indexed by i in Q with values v in S[i], factors by f in F
+  and their configurations by x in X[f], and assignment[f, x, i] is the
+  value of variable i in row x of factor f. The IP variables are
+  model.q[i, v] and model.r[f, x].
+  The "pyomo" and "pyomo_strictly_feasible" representations take X= and
+  assignment= and have .X and .assignment attributes (were J and v), JDict
+  is XDict, VDict is AssignmentDict, and model._c5_data.IRS is
+  model._c5_data.FIV (no aliases).
 - On network-flow models, M.V is a PyomoVarWrapper: a missing variable raises
   KeyError and a wrong number of arguments ValueError (they returned None and
   a KeyError).
