@@ -39,7 +39,7 @@ def _create_pyomo_map_query_model_strictly_feasible(
     omit_c5: bool = False,
 ) -> Any:
     #
-    # S[i]: the (finite) set of possible values of variable X_i
+    # S[i]: the (finite) set of possible values of variable Q_i
     #           Variable values v can be integers or strings
     #
     # X[f]: the (finite) set of possible configurations (rows) of factor f
@@ -52,7 +52,7 @@ def _create_pyomo_map_query_model_strictly_feasible(
     # w[f,x]: the log-probability of factor f in configuration x
     #           Note that x \in X[f]
     #
-    # var_index_map[hr]: a dictionary that maps hashable value hr to variable name X_i
+    # var_index_map[hr]: a dictionary that maps hashable value hr to variable name Q_i
     #
     # omit_c5: If True, the c5 constraints are not created.  Instead, the data
     #           needed to generate them is stored in model._c5_data, and the
@@ -90,7 +90,7 @@ def _create_pyomo_map_query_model_strictly_feasible(
     # an infeasible IP means that the constraints exclude every assignment.
     model.strictly_feasible = True
 
-    # q[i,v] is 1 iff variable X_i = v
+    # q[i,v] is 1 iff variable Q_i = v
     model.q = pe.Var(IV, within=pe.Binary)
     # r[f,x] is 1 iff factor f is in configuration (row) x
     model.r = pe.Var(FX, within=pe.Binary)
@@ -113,7 +113,7 @@ def _create_pyomo_map_query_model_strictly_feasible(
     if timing:  # pragma:nocover
         timer.toc("VARIABLES")
 
-    # Each variable X_i only assumes one value
+    # Each variable Q_i only assumes one value
     def c1_(M: Any, i: Any) -> Any:
         return sum(M.q[i, v] for v in S[i]) == 1
 
