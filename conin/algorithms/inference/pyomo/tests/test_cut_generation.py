@@ -164,7 +164,7 @@ def test_omit_c5_fallback():
 
 # ---------------------------------------------------------------------
 # C5LazyCutGenerator without Gurobi: the callback is called with a fake
-# gurobipy, a fake callback interface and the x/y values set by hand or
+# gurobipy, a fake callback interface and the q/r values set by hand or
 # by another MIP solver.
 # ---------------------------------------------------------------------
 
@@ -215,49 +215,49 @@ def _abc_model_without_c5():
     )
 
 
-def _set_values(model, x_ones, y_values):
-    """Set x[r, s] to 1 for (r, s) in x_ones and y[i, j] to y_values.get((i, j), 0)."""
-    for key, var in model.x.items():
-        var.set_value(1 if key in x_ones else 0)
-    for key, var in model.y.items():
-        var.set_value(y_values.get(key, 0))
+def _set_values(model, q_ones, r_values):
+    """Set q[i, v] to 1 for (i, v) in q_ones and r[f, x] to r_values.get((f, x), 0)."""
+    for key, var in model.q.items():
+        var.set_value(1 if key in q_ones else 0)
+    for key, var in model.r.items():
+        var.set_value(r_values.get(key, 0))
 
 
 def _c5_row_values(model, cut_key):
-    i, r, s, _ = cut_key
-    IRS = model._c5_data.IRS
-    return sum(model.y[i, j].value for j in IRS[i, r, s]), model.x[r, s].value
+    f, i, v, _ = cut_key
+    FIV = model._c5_data.FIV
+    return sum(model.r[f, x].value for x in FIV[f, i, v]), model.q[i, v].value
 
 
 def test_c5_generator_finds_the_violated_rows():
     model = _abc_model_without_c5()
-    IRS = model._c5_data.IRS
-    # One factor row chosen (y = 1) for x = 0 everywhere: each of its
-    # variables' c5 rows has sum y = 1 > x = 0.
-    i, r, s = next(key for key in sorted(IRS) if len(IRS[key]) > 0)
-    j = sorted(IRS[i, r, s])[0]
-    _set_values(model, x_ones=set(), y_values={(i, j): 1})
+    FIV = model._c5_data.FIV
+    # One factor row chosen (r = 1) for q = 0 everywhere: each of its
+    # variables' c5 rows has sum r = 1 > q = 0.
+    f, i, v = next(key for key in sorted(FIV) if len(FIV[key]) > 0)
+    x = sorted(FIV[f, i, v])[0]
+    _set_values(model, q_ones=set(), r_values={(f, x): 1})
 
     gen = common.C5LazyCutGenerator(model)
     violated = list(gen._violated_rows(0.5))
     assert violated
     for violation, cut_key in violated:
-        assert cut_key[0] == i and cut_key[3] == 1
-        total, x = _c5_row_values(model, cut_key)
-        assert violation == pytest.approx(total - x) and total > x
+        assert cut_key[0] == f and cut_key[3] == 1
+        total, q_value = _c5_row_values(model, cut_key)
+        assert violation == pytest.approx(total - q_value) and total > q_value
     # Every c5 row that is violated is found.
     expected = {
         key + (1,)
-        for key in IRS
-        if sum(model.y[key[0], jj].value for jj in IRS[key]) > model.x[key[1:]].value
+        for key in FIV
+        if sum(model.r[key[0], xx].value for xx in FIV[key]) > model.q[key[1:]].value
     }
     assert {cut_key for _, cut_key in violated} == expected
 
-    # x = 1 with no row chosen violates the other side (sum y < x).
-    _set_values(model, x_ones={(r, s)}, y_values={})
+    # q = 1 with no row chosen violates the other side (sum r < q).
+    _set_values(model, q_ones={(i, v)}, r_values={})
     violated = list(gen._violated_rows(0.5))
     assert {cut_key[3] for _, cut_key in violated} == {-1}
-    assert all(cut_key[1:3] == (r, s) for _, cut_key in violated)
+    assert all(cut_key[1:3] == (i, v) for _, cut_key in violated)
 
 
 def _satisfied(con):
@@ -270,34 +270,34 @@ def _satisfied(con):
 
 def test_c5_generator_adds_each_cut_once():
     model = _abc_model_without_c5()
-    IRS = model._c5_data.IRS
+    FIV = model._c5_data.FIV
     gen = common.C5LazyCutGenerator(model)
-    i, r, s = key = sorted(IRS)[0]
+    f, i, v = key = sorted(FIV)[0]
     upper = gen._get_cut(key + (1,))
     assert gen._get_cut(key + (1,)) is upper
     lower = gen._get_cut(key + (-1,))
     assert lower is not upper
     assert len(model.c5_cuts) == 2
 
-    # The two cuts are the two sides of sum_j y[i, j] == x[r, s].
-    j = sorted(IRS[key])[0]
-    _set_values(model, x_ones=set(), y_values={(i, j): 1})
+    # The two cuts are the two sides of sum_x r[f, x] == q[i, v].
+    x = sorted(FIV[key])[0]
+    _set_values(model, q_ones=set(), r_values={(f, x): 1})
     assert not _satisfied(upper) and _satisfied(lower)
-    _set_values(model, x_ones={(r, s)}, y_values={})
+    _set_values(model, q_ones={(i, v)}, r_values={})
     assert _satisfied(upper) and not _satisfied(lower)
-    _set_values(model, x_ones={(r, s)}, y_values={(i, j): 1})
+    _set_values(model, q_ones={(i, v)}, r_values={(f, x): 1})
     assert _satisfied(upper) and _satisfied(lower)
 
 
 @pytest.mark.usefixtures("fake_gurobipy")
 def test_c5_generator_mipnode_adds_the_most_violated_new_rows():
     model = _abc_model_without_c5()
-    IRS = model._c5_data.IRS
-    # A fractional relaxation: every y is 0.3 and every x is 0, so all the
-    # rows with more y terms are more violated.
-    for var in model.x.values():
+    FIV = model._c5_data.FIV
+    # A fractional relaxation: every r is 0.3 and every q is 0, so all the
+    # rows with more r terms are more violated.
+    for var in model.q.values():
         var.set_value(0)
-    for var in model.y.values():
+    for var in model.r.values():
         var.set_value(0.3)
 
     gen = common.C5LazyCutGenerator(model, user_cuts=True, max_cuts_per_node=3)
@@ -308,10 +308,10 @@ def test_c5_generator_mipnode_adds_the_most_violated_new_rows():
     cb = FakeCallback()
     gen(None, cb, FAKE_GRB.Callback.MIPNODE)
     assert len(cb.cuts) == 3 and gen.num_user_cuts == 3
-    violations = sorted((0.3 * len(rows) for rows in IRS.values()), reverse=True)
+    violations = sorted((0.3 * len(rows) for rows in FIV.values()), reverse=True)
     added = [key for key, con in gen.cuts.items() if con in cb.cuts]
     assert sorted(
-        (0.3 * len(IRS[key[:3]]) for key in added), reverse=True
+        (0.3 * len(FIV[key[:3]]) for key in added), reverse=True
     ) == pytest.approx(violations[:3])
 
     # The next node skips the rows already added.

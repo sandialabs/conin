@@ -26,11 +26,11 @@ def build_pyomo_strictly_feasible_mn_representation(
     data: Any = None,
 ) -> PyomoStrictlyFeasibleMNRepresentation:
     """Build the ``"pyomo_strictly_feasible"`` representation of a :class:`DiscreteMarkovNetwork`."""
-    S, J, v, w, var_index_map = factor_representation_of_mn(mn)
+    S, X, assignment, w, var_index_map = factor_representation_of_mn(mn)
     return PyomoStrictlyFeasibleMNRepresentation(
         S=S,
-        J=J,
-        v=v,
+        X=X,
+        assignment=assignment,
         w=w,
         var_index_map=var_index_map,
         pgm=mn,

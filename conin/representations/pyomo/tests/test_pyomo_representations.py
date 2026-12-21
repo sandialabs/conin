@@ -146,10 +146,10 @@ def test_strictly_feasible_ip_has_every_factor_configuration(cmodel, params):
     # "pyomo" drops the factor rows without a weight (probability 0);
     # "pyomo_strictly_feasible" keeps every row of every factor.
     repn = cmodel.representation("pyomo", **params)
-    assert set(repn.create_model().y) == set(repn.w)
+    assert set(repn.create_model().r) == set(repn.w)
     sf_repn = cmodel.representation("pyomo_strictly_feasible", **params)
-    assert set(sf_repn.create_model().y) == {
-        (i, j) for i in sf_repn.J for j in sf_repn.J[i]
+    assert set(sf_repn.create_model().r) == {
+        (f, x) for f in sf_repn.X for x in sf_repn.X[f]
     }
 
 
@@ -171,7 +171,7 @@ def test_mutating_a_returned_model_does_not_affect_the_next_one(kind):
     assert M2 is not M1
     assert M2.nconstraints() == n_constraints
     assert not hasattr(M2, "extra")
-    assert not any(var.is_fixed() for var in M2.x.values())
+    assert not any(var.is_fixed() for var in M2.q.values())
 
 
 @pytest.mark.parametrize("kind", FACTOR_KINDS)
@@ -182,7 +182,7 @@ def test_evidence_does_not_change_the_representation(kind):
     M1 = repn.create_model(evidence={"B": 0})
     assert M1.V("B", 0).is_fixed()
     M2 = repn.create_model()
-    assert not any(var.is_fixed() for var in M2.x.values())
+    assert not any(var.is_fixed() for var in M2.q.values())
     assert repn.S == S_before
 
 
@@ -388,9 +388,9 @@ def test_pyomo_constraints_cannot_reuse_a_name(kind):
 @pytest.mark.parametrize(
     "kind, name",
     [
-        ("pyomo", "x"),
+        ("pyomo", "q"),
         ("pyomo", "o"),
-        ("pyomo_strictly_feasible", "x"),
+        ("pyomo_strictly_feasible", "q"),
         ("pyomo_strictly_feasible", "o"),
         ("pyomo_network_flow", "hmm"),
     ],
