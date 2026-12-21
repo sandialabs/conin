@@ -6,8 +6,6 @@ from typing import Any, ClassVar, cast
 import numpy as np
 import torch
 
-from conin.constrained_models import ConstrainedGraphicalModel
-from conin.graphical_models import HiddenMarkovModel
 from conin.constraints.mvr import BaseMVR, HomMVR
 from conin.exceptions import InfeasibleQueryError
 from conin.representations.matvec import MatVecHMMRepresentation
@@ -15,12 +13,9 @@ from conin.representations.mvr import MVRHMMRepresentation
 
 from conin.algorithms.results import TerminationCondition
 from conin.algorithms.inference.results import (
-    MapQueryResults,
     MapSolution,
     RawMapResults,
     RawSolution,
-    finish,
-    hmm_scorer,
 )
 from conin.algorithms.util.mvr_kernels import (
     ACCUM_DTYPE,
@@ -61,75 +56,6 @@ class MvrViterbiSolution(MapSolution):
     augmented: list[Any] | None = None
 
 
-def mvr_viterbi(
-    model: HiddenMarkovModel | ConstrainedGraphicalModel,
-    observed: list[Any] | dict[int, Any],
-    *,
-    time_horizon: int | None = None,
-    dtype: Any = torch.float32,
-    device: Any = "cpu",
-    return_augmented: bool = True,
-) -> MapQueryResults:
-    """Most likely hidden path satisfying every MVR constraint.
-
-    Each MVR is enforced over ``[a_i, b_i]``, taken from its ``time_range`` and
-    defaulting to ``[0, T - 1]``: initialized at ``a_i``, evaluated at ``b_i``,
-    and absent otherwise.
-
-    Parameters
-    ----------
-    model : HiddenMarkovModel or ConstrainedGraphicalModel (of an HMM)
-        Hidden Markov model with ``"mvr"`` constraints (a bare HMM has none).
-        The MVRs come from its ``"mvr"`` representation.
-    observed : list or dict
-        Observed sequence in external observed-state labels, either a dense
-        list timed by position or a sparse ``{time: label}`` map. A time with
-        no observation stays in the chain, scored by its transition alone.
-    time_horizon : int, optional
-        Number of time steps to infer over. Defaults to ``len(observed)`` for a
-        dense list and is required for a map. It may exceed the number of
-        observations -- but an MVR with no ``time_range`` then defaults to
-        ``[0, time_horizon - 1]``, so it is enforced over the extended horizon
-        rather than merely the observed span.
-    dtype : torch.dtype, optional
-        Floating dtype for torch tensors. ``float32`` is ample in log space.
-    device : str or torch.device, optional
-        Torch device. On the CPU, when every MVR is homogeneous and enforced
-        over the whole horizon, the search runs in NumPy (in ``float64``,
-        whatever ``dtype``) over the reachable augmented states only, which is
-        much faster; otherwise it runs in torch over the full product of the
-        mediation spaces.
-    return_augmented : bool, optional
-        If ``True``, decode the augmented path into the solution's
-        ``augmented``; otherwise it is ``None``.
-
-    Returns
-    -------
-    MapQueryResults
-        As for :func:`~conin.algorithms.inference.map_query` (see
-        :mod:`conin.algorithms.inference.results`).  The solution is an
-        :class:`MvrViterbiSolution`: ``states`` is the hidden path (a list
-        over ``0..T-1``, in external labels), ``log_potential`` its
-        ``log P(hidden, observed)`` (an unobserved time contributes its
-        transition only) and ``augmented`` the augmented path.  If no path
-        satisfies the MVRs with positive probability, there is no solution
-        and ``termination_condition`` is ``"infeasible_or_zero_probability"``;
-        ``termination_message`` names the time at which the lattice died.
-    """
-    repn = ConstrainedGraphicalModel.ensure(model, HiddenMarkovModel).representation(
-        "mvr"
-    )
-    raw = _mvr_viterbi(
-        repn,
-        observed,
-        time_horizon=time_horizon,
-        dtype=dtype,
-        device=device,
-        return_augmented=return_augmented,
-    )
-    return finish(raw, hmm_scorer(repn.model, observed))
-
-
 def _mvr_viterbi(
     repn: MVRHMMRepresentation,
     observed: list[Any] | dict[int, Any],
@@ -139,10 +65,10 @@ def _mvr_viterbi(
     device: Any = "cpu",
     return_augmented: bool = True,
 ) -> RawMapResults:
-    """:func:`mvr_viterbi` on an ``"mvr"`` representation, before scoring.
+    """``map_query(method="mvr_viterbi")`` on an ``"mvr"`` representation, before scoring.
 
     The solution's ``log_potential`` is the search's own score (in
-    ``dtype``); :func:`mvr_viterbi` and ``map_query`` rescore it on the
+    ``dtype``); ``map_query`` rescores it on the
     model.
     """
     matvec, constraints = repn.matvec, list(repn.mvrs)

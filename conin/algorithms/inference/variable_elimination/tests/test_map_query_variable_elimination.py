@@ -22,9 +22,7 @@ from conin.graphical_models import (
     DiscreteMarkovNetwork,
     HiddenMarkovModel,
 )
-from conin.algorithms.inference.variable_elimination import (
-    solve_variable_elimination_map_query_model,
-)
+from conin.algorithms.inference.variable_elimination.solve import _max_product
 from conin.examples.tests.builders import in_family
 
 
@@ -232,22 +230,19 @@ def test_queries_do_not_rematerialise_the_constraints():
     repn = cmodel.representation("variable_elimination")
     assert len(seen) == 1
     # Queries on the representation use the materialised factors
-    solve_variable_elimination_map_query_model(repn.ve_model, evidence={"Smoker": 0})
-    solve_variable_elimination_map_query_model(repn.ve_model)
+    _max_product(repn.ve_model, variables=None, evidence={"Smoker": 0})
+    _max_product(repn.ve_model, variables=None, evidence=None)
     assert len(seen) == 1
 
 
 def test_one_repn_serves_several_queries():
-    repn = in_family(
-        bex.cancer_dyspnoea_xray_differ_bn(), "factor_oracle"
-    ).representation("variable_elimination")
+    cmodel = in_family(bex.cancer_dyspnoea_xray_differ_bn(), "factor_oracle")
+    repn = cmodel.representation("variable_elimination")
     n_factors = len(repn.ve_model.factors)
-    r1 = solve_variable_elimination_map_query_model(
-        repn.ve_model, evidence={"Smoker": 0}
-    )
-    r2 = solve_variable_elimination_map_query_model(repn.ve_model)
-    assert "Smoker" not in r1.solution.states
-    assert r2.solution.states["Smoker"] == 1
+    r1 = _max_product(repn.ve_model, variables=None, evidence={"Smoker": 0})
+    r2 = _max_product(repn.ve_model, variables=None, evidence=None)
+    assert "Smoker" not in r1.solutions[0].states
+    assert r2.solutions[0].states["Smoker"] == 1
     assert len(repn.ve_model.factors) == n_factors
 
 

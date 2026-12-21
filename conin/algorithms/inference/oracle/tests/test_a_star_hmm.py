@@ -5,12 +5,12 @@ import itertools
 import pytest
 
 import conin.examples.hidden_markov_model as tc
+from conin.algorithms.inference import map_query
 from conin.algorithms.feasibility import is_feasible
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints import OracleConstraint
 from conin.constraints.library import occurs_in_window, occurs_only_in_window
 from conin.exceptions import InvalidInputError
-from conin.algorithms.inference.oracle import a_star
 from conin.algorithms.inference.oracle.a_star_hmm import a_star_
 from conin.algorithms.scoring import log_probability
 from conin.examples.tests.builders import in_family
@@ -76,7 +76,7 @@ def test_pruning_rejects_the_extended_prefix_not_its_parent():
     )
     cmodel = ConstrainedGraphicalModel(tc.sticky_hmm(), counter.constraint)
     observed = ["o0"] * 6
-    results = a_star(observed=observed, hmm=cmodel)
+    results = map_query(cmodel, method="a_star", evidence=observed)
     assert results.termination_condition == "optimal"
     assert results.solution.states == ["h1"] * 6
 
@@ -93,11 +93,13 @@ def test_pruning_reduces_the_search_without_changing_the_optimum():
     # Without the pruning (it used to never fire) this search needs 983
     # iterations; with it, 506.
     assert (
-        a_star(observed=observed, hmm=cmodel, max_iterations=506).solution.states
+        map_query(
+            cmodel, method="a_star", evidence=observed, max_iterations=506
+        ).solution.states
         == expected
     )
     # One iteration fewer finds no solution.
-    results = a_star(observed=observed, hmm=cmodel, max_iterations=505)
+    results = map_query(cmodel, method="a_star", evidence=observed, max_iterations=505)
     assert results.solution is None and results.solutions == ()
 
 
@@ -111,7 +113,9 @@ def test_no_solution_within_max_iterations_is_reported():
     # termination_condition says why the search stopped (it was overwritten
     # with "infeasible").
     cmodel = in_family(tc.sticky_h0_count_hmm(), "oracle")
-    results = a_star(observed=["o0"] * 20, hmm=cmodel, max_iterations=505)
+    results = map_query(
+        cmodel, method="a_star", evidence=["o0"] * 20, max_iterations=505
+    )
     assert results.solution is None
     assert results.solutions == ()
     assert results.termination_condition == "max_iterations"
@@ -123,7 +127,7 @@ def test_no_solution_within_max_iterations_is_reported():
 
 def test_max_time_stops_the_search():
     cmodel = in_family(tc.sticky_h0_count_hmm(), "oracle")
-    results = a_star(observed=["o0"] * 20, hmm=cmodel, max_time=0)
+    results = map_query(cmodel, method="a_star", evidence=["o0"] * 20, max_time=0)
     assert results.solution is None
     assert results.termination_condition == "max_time"
     assert results.status == "aborted"
@@ -131,7 +135,7 @@ def test_max_time_stops_the_search():
 
 def test_max_prefixes_stops_the_search():
     cmodel = in_family(tc.sticky_h0_count_hmm(), "oracle")
-    results = a_star(observed=["o0"] * 20, hmm=cmodel, max_prefixes=50)
+    results = map_query(cmodel, method="a_star", evidence=["o0"] * 20, max_prefixes=50)
     assert results.solution is None
     assert results.termination_condition == "max_prefixes"
 
@@ -161,8 +165,12 @@ def test_a_partial_check_prunes_without_changing_the_result():
 
     plain = oracle_constraint_fn()(at_most_two_h1)
     observed = ["o1"] * 8
-    expected = a_star(observed=observed, hmm=ConstrainedGraphicalModel(hmm, plain))
-    results = a_star(observed=observed, hmm=ConstrainedGraphicalModel(hmm, pruned))
+    expected = map_query(
+        ConstrainedGraphicalModel(hmm, plain), method="a_star", evidence=observed
+    )
+    results = map_query(
+        ConstrainedGraphicalModel(hmm, pruned), method="a_star", evidence=observed
+    )
     assert results.solutions == expected.solutions
     assert calls and set(calls) == {8}
 
@@ -170,10 +178,11 @@ def test_a_partial_check_prunes_without_changing_the_result():
 def test_limits_that_are_not_reached_do_not_change_the_result():
     cmodel = in_family(tc.sticky_h0_count_hmm(), "oracle")
     observed = ["o0"] * 12
-    expected = a_star(observed=observed, hmm=cmodel)
-    results = a_star(
-        observed=observed,
-        hmm=cmodel,
+    expected = map_query(cmodel, method="a_star", evidence=observed)
+    results = map_query(
+        cmodel,
+        method="a_star",
+        evidence=observed,
         max_iterations=10**6,
         max_time=10**6,
         max_prefixes=10**6,
@@ -184,7 +193,9 @@ def test_limits_that_are_not_reached_do_not_change_the_result():
 
 def test_debug_prints_progress(capsys):
     cmodel = in_family(tc.sticky_h0_count_hmm(), "oracle")
-    a_star(observed=["o0"] * 20, hmm=cmodel, max_iterations=250, debug=True)
+    map_query(
+        cmodel, method="a_star", evidence=["o0"] * 20, max_iterations=250, debug=True
+    )
     out = capsys.readouterr().out
     assert "Iteration: 100" in out and "Iteration: 200" in out
 
@@ -192,7 +203,7 @@ def test_debug_prints_progress(capsys):
 def test_infeasible_model_is_reported():
     # At least 10 "h0" states cannot fit in 5 time steps: the heap empties.
     cmodel = in_family(tc.sticky_h0_count_hmm(), "oracle")
-    results = a_star(observed=["o0"] * 5, hmm=cmodel)
+    results = map_query(cmodel, method="a_star", evidence=["o0"] * 5)
     assert results.solution is None
     assert results.solutions == ()
     assert results.termination_condition == "infeasible_or_zero_probability"
@@ -203,7 +214,9 @@ def test_no_solution_is_an_error_for_any_num_solutions(num_solutions):
     # It was "ok" for num_solutions > 1 (recursive A* said "error" when its
     # first step was already infeasible, and "ok" otherwise).
     cmodel = in_family(tc.sticky_h0_count_hmm(), "oracle")
-    results = a_star(observed=["o0"] * 5, hmm=cmodel, num_solutions=num_solutions)
+    results = map_query(
+        cmodel, method="a_star", evidence=["o0"] * 5, num_solutions=num_solutions
+    )
     assert results.solutions == ()
     assert results.termination_condition == "infeasible_or_zero_probability"
 
@@ -212,7 +225,7 @@ def test_fewer_solutions_than_asked_for_are_returned():
     hmm = tc.sticky_hmm()
     never_h1 = OracleConstraint(func=lambda states: "h1" not in states.values())
     cmodel = ConstrainedGraphicalModel(hmm, never_h1)
-    results = a_star(observed=["o0"] * 3, hmm=cmodel, num_solutions=3)
+    results = map_query(cmodel, method="a_star", evidence=["o0"] * 3, num_solutions=3)
     assert [s.states for s in results.solutions] == [["h0"] * 3]
     assert results.solution == results.solutions[0]
     assert results.termination_condition == "insufficient_solutions"
@@ -239,7 +252,9 @@ def test_map_query_a_star_without_a_solution():
 def test_sticky_h0_count_hmm_oracle_matches_brute_force(T, num_solutions):
     cmodel = in_family(tc.sticky_h0_count_hmm(), "oracle")
     observed = (["o1", "o0", "o1"] * 5)[:T]
-    results = a_star(observed=observed, hmm=cmodel, num_solutions=num_solutions)
+    results = map_query(
+        cmodel, method="a_star", evidence=observed, num_solutions=num_solutions
+    )
     expected = _brute_force(cmodel, observed, num_solutions)
     assert [s.states for s in results.solutions] == [seq for _, seq in expected]
     for sol, (p, _) in zip(results.solutions, expected):
@@ -268,7 +283,7 @@ def test_time_frame_constraints_match_brute_force(constraint):
     # would cut the optimum.
     cmodel = ConstrainedGraphicalModel(tc.sticky_hmm(), constraint)
     observed = ["o0", "o1", "o0", "o0", "o1", "o0"]
-    results = a_star(observed=observed, hmm=cmodel, num_solutions=2)
+    results = map_query(cmodel, method="a_star", evidence=observed, num_solutions=2)
     expected = _brute_force(cmodel, observed, 2)
     assert [s.states for s in results.solutions] == [seq for _, seq in expected]
 
@@ -294,21 +309,24 @@ def test_time_frame_partial_functions_accept_completable_prefixes():
 
 def test_a_star_bare_and_empty_constrained_models_agree():
     observed = ["o0", "o1", "o0", "o0"]
-    bare = a_star(observed=observed, hmm=tc.sticky_hmm(), num_solutions=3)
-    empty = a_star(
-        observed=observed,
-        hmm=ConstrainedGraphicalModel(tc.sticky_hmm()),
+    bare = map_query(
+        tc.sticky_hmm(), method="a_star", evidence=observed, num_solutions=3
+    )
+    empty = map_query(
+        ConstrainedGraphicalModel(tc.sticky_hmm()),
+        method="a_star",
+        evidence=observed,
         num_solutions=3,
     )
     assert [s.states for s in bare.solutions] == [s.states for s in empty.solutions]
 
 
-def test_a_star_rejects_families_without_an_oracle_representation():
+def test_a_star_rejects_families_without_a_search_representation():
+    # map_query(method="a_star") runs the oracle or the recursive search;
+    # other families have neither.
     with pytest.raises(InvalidInputError):
-        a_star(observed=["o0"] * 3, hmm=tc.sticky_h0_count_hmm(family="pyomo"))
-    with pytest.raises(InvalidInputError):
-        a_star(
-            observed=["o0"] * 3, hmm=in_family(tc.sticky_h0_count_hmm(), "recursive")
+        map_query(
+            tc.sticky_h0_count_hmm(family="pyomo"), method="a_star", evidence=["o0"] * 3
         )
 
 

@@ -1,5 +1,5 @@
-"""The A* search shared by :func:`conin.algorithms.inference.oracle.a_star` and
-:func:`conin.algorithms.inference.recursive.recursive_a_star`.
+"""The A* search of ``map_query(method="a_star")``, shared by the oracle and
+the recursive constraint representations.
 
 The search extends prefixes of hidden states (internal indices) one time step
 at a time.  The cost of a prefix is its negative log-probability with the
@@ -124,7 +124,7 @@ def hmm_a_star(
         Merge prefixes with equal ``(last state, length, state)`` (the state
         must then be hashable).  See the module docstring.
     num_solutions, max_iterations, max_time, max_prefixes, debug
-        As for :func:`conin.algorithms.inference.oracle.a_star`.
+        As for ``map_query(method="a_star")``.
 
     Returns
     -------

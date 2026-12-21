@@ -20,13 +20,7 @@ import pytest
 
 import conin.examples.hidden_markov_model as hex_
 import conin.examples.markov_network as mex
-from conin.constrained_models import ConstrainedGraphicalModel
-
-from conin.algorithms.inference.pyomo import (
-    ip_inference,
-    lp_inference,
-    solve_pyomo_map_query_model,
-)
+from conin.algorithms.inference import map_query
 
 solve_module = importlib.import_module("conin.algorithms.inference.pyomo.solve")
 network_flow_module = importlib.import_module(
@@ -53,19 +47,22 @@ def _stub_aos(calls):
 
 
 def _solve_mn(solver_options, tee=False):
-    model = (
-        ConstrainedGraphicalModel(mex.abc_mn()).representation("pyomo").create_model()
-    )
-    return solve_pyomo_map_query_model(
-        model, solver="or_topas", solver_options=solver_options, tee=tee
+    return map_query(
+        mex.abc_mn(),
+        method="integer_program",
+        solver="or_topas",
+        solver_options=solver_options,
+        tee=tee,
     )
 
 
 def _solve_network_flow(solver_options, tee=False):
     chmm = hex_.sticky_h0_count_hmm(family="pyomo")
-    ip_inference(
-        hmm=chmm,
-        observed=["o0"] * 5,
+    map_query(
+        chmm,
+        method="integer_program",
+        ip_formulation="network_flow",
+        evidence=["o0"] * 5,
         solver="or_topas",
         solver_options=solver_options,
         quiet=not tee,
@@ -75,7 +72,7 @@ def _solve_network_flow(solver_options, tee=False):
 SOLVES = pytest.mark.parametrize(
     "solve",
     [_solve_mn, _solve_network_flow],
-    ids=["solve_pyomo_map_query_model", "ip_inference"],
+    ids=["markov_network", "network_flow"],
 )
 
 
@@ -130,14 +127,11 @@ def test_or_topas_gets_tee(monkeypatch, solve, topas_method, tee):
     reason="glpk not installed",
 )
 @pytest.mark.parametrize(
-    "infer,make",
-    [
-        (lp_inference, hex_.sticky_hmm),
-        (ip_inference, functools.partial(hex_.sticky_h0_count_hmm, family="pyomo")),
-    ],
-    ids=["lp_inference", "ip_inference"],
+    "make",
+    [hex_.sticky_hmm, functools.partial(hex_.sticky_h0_count_hmm, family="pyomo")],
+    ids=["lp", "ip"],
 )
-def test_network_flow_solver_options_reach_the_solver(monkeypatch, infer, make):
+def test_network_flow_solver_options_reach_the_solver(monkeypatch, make):
     # They were ignored for every solver except or_topas.
     solvers = []
     factory = pyo.SolverFactory
@@ -148,9 +142,11 @@ def test_network_flow_solver_options_reach_the_solver(monkeypatch, infer, make):
         return opt
 
     monkeypatch.setattr(network_flow_module.pyo, "SolverFactory", recording_factory)
-    results = infer(
-        hmm=make(),
-        observed=["o0"] * 12,
+    results = map_query(
+        make(),
+        method="integer_program",
+        ip_formulation="network_flow",
+        evidence=["o0"] * 12,
         solver="glpk",
         solver_options={"tmlim": 100},
     )

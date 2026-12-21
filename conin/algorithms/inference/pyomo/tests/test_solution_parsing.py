@@ -22,11 +22,6 @@ from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints.pyomo import PyomoConstraint
 from conin.exceptions import InvalidInputError
 from conin.algorithms.inference import map_query
-from conin.algorithms.inference.pyomo import (
-    ip_inference,
-    lp_inference,
-    solve_pyomo_map_query_model,
-)
 from conin.algorithms.inference.pyomo.solve import (
     parse_aos_solution_pyomo_map_query,
     parse_model_solution_pyomo_map_query,
@@ -111,7 +106,7 @@ def test_parse_model_solution_reads_the_assignment():
 
 
 def test_parse_model_solution_includes_the_evidence():
-    # solve_pyomo_map_query_model leaves it out unless solution_with_evidence.
+    # The integer program leaves it out unless solution_with_evidence.
     model = _abc_model(evidence={"B": 2})
     _set_mn_assignment(model, abc_mn)
     soln = parse_model_solution_pyomo_map_query(model)
@@ -248,10 +243,16 @@ def _network_flow_solutions(paths):
 PATHS = [["h0", "h0", "h1"], ["h1", "h1", "h1"]]
 
 
-def test_ip_inference_or_topas_solutions(monkeypatch):
+def test_network_flow_or_topas_solutions(monkeypatch):
     _use_aos(monkeypatch, _network_flow_solutions(PATHS))
     chmm = hex_.sticky_h0_count_hmm(family="pyomo")
-    results = ip_inference(hmm=chmm, observed=["o0", "o1", "o1"], solver="or_topas")
+    results = map_query(
+        chmm,
+        method="integer_program",
+        ip_formulation="network_flow",
+        evidence=["o0", "o1", "o1"],
+        solver="or_topas",
+    )
     assert [s.states for s in results.solutions] == PATHS
     assert results.solution is results.solutions[0]
     assert [s.solver_objective for s in results.solutions] == [0.0, -1.0]
@@ -278,7 +279,7 @@ def test_map_query_network_flow_or_topas_with_dict_evidence(monkeypatch):
     assert results.solution.states == {0: "h0", 1: "h0", 2: "h1"}
 
 
-def test_solve_pyomo_map_query_model_or_topas_solutions(monkeypatch):
+def test_integer_program_or_topas_solutions(monkeypatch):
     assignments = [abc_mn, {"A": 0, "B": 0, "C": 0}]
 
     def solutions_for(model):
@@ -289,25 +290,30 @@ def test_solve_pyomo_map_query_model_or_topas_solutions(monkeypatch):
         return result
 
     _use_aos(monkeypatch, solutions_for)
-    results = solve_pyomo_map_query_model(_abc_model(), solver="or_topas")
+    results = map_query(mex.abc_mn(), method="integer_program", solver="or_topas")
     assert [s.states for s in results.solutions] == assignments
     assert results.solution is results.solutions[0]
     assert [s.solver_objective for s in results.solutions] == [0.0, -1.0]
-    assert [s.log_potential for s in results.solutions] == [None, None]
+    # map_query scores each solution on the model.
+    assert [s.log_potential for s in results.solutions] == [
+        pytest.approx(log_potential(mex.abc_mn(), a)) for a in assignments
+    ]
     assert results.termination_condition == "optimal"
 
 
 @pytest.mark.parametrize(
     "solve",
     [
-        lambda: solve_pyomo_map_query_model(_abc_model(), solver="or_topas"),
-        lambda: ip_inference(
-            hmm=hex_.sticky_h0_count_hmm(family="pyomo"),
-            observed=["o0"],
+        lambda: map_query(mex.abc_mn(), method="integer_program", solver="or_topas"),
+        lambda: map_query(
+            hex_.sticky_h0_count_hmm(family="pyomo"),
+            method="integer_program",
+            ip_formulation="network_flow",
+            evidence=["o0"],
             solver="or_topas",
         ),
     ],
-    ids=["solve_pyomo_map_query_model", "ip_inference"],
+    ids=["markov_network", "network_flow"],
 )
 def test_or_topas_without_solutions_has_no_solution(monkeypatch, solve):
     # No solution is a result, as for every other method.
@@ -321,9 +327,11 @@ def test_or_topas_without_solutions_has_no_solution(monkeypatch, solve):
 def test_or_topas_not_installed_raises_import_error(monkeypatch):
     monkeypatch.setattr(solve_module, "or_topas_available", False)
     with pytest.raises(ImportError, match="needs or_topas"):
-        ip_inference(
-            hmm=hex_.sticky_h0_count_hmm(family="pyomo"),
-            observed=["o0"],
+        map_query(
+            hex_.sticky_h0_count_hmm(family="pyomo"),
+            method="integer_program",
+            ip_formulation="network_flow",
+            evidence=["o0"],
             solver="or_topas",
         )
 
@@ -331,19 +339,27 @@ def test_or_topas_not_installed_raises_import_error(monkeypatch):
 def test_unknown_topas_method_raises(monkeypatch):
     _use_aos(monkeypatch, lambda model: [])
     with pytest.raises(InvalidInputError, match="not supported"):
-        ip_inference(
-            hmm=hex_.sticky_h0_count_hmm(family="pyomo"),
-            observed=["o0"],
+        map_query(
+            hex_.sticky_h0_count_hmm(family="pyomo"),
+            method="integer_program",
+            ip_formulation="network_flow",
+            evidence=["o0"],
             solver="or_topas",
             solver_options=munch.Munch(topas_method="nope"),
         )
 
 
-def test_lp_inference_finds_one_solution():
+def test_network_flow_lp_finds_one_solution():
     from conin.exceptions import InvalidInputError
 
     with pytest.raises(InvalidInputError, match="num_solutions must be 1, got 2"):
-        lp_inference(hmm=hex_.sticky_hmm(), observed=["o0"], num_solutions=2)
+        map_query(
+            hex_.sticky_hmm(),
+            method="integer_program",
+            ip_formulation="network_flow",
+            evidence=["o0"],
+            num_solutions=2,
+        )
 
 
 class _StoppingSolver:
@@ -377,14 +393,17 @@ def test_a_mip_solver_that_stops_gives_a_result(
     stub = _StoppingSolver(SolverStatus(status), PTC(termination))
     if formulation == "factor":
         monkeypatch.setattr(solve_module.pe, "SolverFactory", lambda name: stub)
-        results = solve_pyomo_map_query_model(_abc_model(), solver="glpk")
+        results = map_query(mex.abc_mn(), method="integer_program", solver="glpk")
     else:
         flow = importlib.import_module(
             "conin.algorithms.inference.pyomo.hmm_network_flow"
         )
         monkeypatch.setattr(flow, "_solver_factory", lambda *args: stub)
-        results = ip_inference(
-            hmm=hex_.sticky_h0_count_hmm(family="pyomo"), observed=["o0"] * 15
+        results = map_query(
+            hex_.sticky_h0_count_hmm(family="pyomo"),
+            method="integer_program",
+            ip_formulation="network_flow",
+            evidence=["o0"] * 15,
         )
     assert results.solutions == () and results.solution is None
     assert results.termination_condition == condition
@@ -397,11 +416,16 @@ def test_a_mip_solver_that_stops_gives_a_result(
         assert termination in results.termination_message
 
 
-def test_lp_inference_that_stops_gives_a_result(monkeypatch):
+def test_network_flow_lp_that_stops_gives_a_result(monkeypatch):
     flow = importlib.import_module("conin.algorithms.inference.pyomo.hmm_network_flow")
     stub = _StoppingSolver(SolverStatus.aborted, PTC.maxTimeLimit)
     monkeypatch.setattr(flow, "_solver_factory", lambda *args: stub)
-    results = lp_inference(hmm=hex_.sticky_hmm(), observed=["o0", "o1"])
+    results = map_query(
+        hex_.sticky_hmm(),
+        method="integer_program",
+        ip_formulation="network_flow",
+        evidence=["o0", "o1"],
+    )
     assert results.solutions == () and results.termination_condition == "max_time"
     assert results.status == "aborted"
 
@@ -412,8 +436,11 @@ def test_or_topas_with_fewer_solutions_than_asked_for(monkeypatch):
         return [_AosSolution(model, objective=0.0)]
 
     _use_aos(monkeypatch, solutions_for)
-    results = solve_pyomo_map_query_model(
-        _abc_model(), solver="or_topas", solver_options={"num_solutions": 3}
+    results = map_query(
+        mex.abc_mn(),
+        method="integer_program",
+        solver="or_topas",
+        solver_options={"num_solutions": 3},
     )
     assert len(results.solutions) == 1
     assert results.termination_condition == "insufficient_solutions"

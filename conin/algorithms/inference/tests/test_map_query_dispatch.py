@@ -17,9 +17,6 @@ from conin.constrained_models import ConstrainedGraphicalModel
 from conin.exceptions import InvalidInputError
 from conin.graphical_models.assignments import as_sequence
 from conin.algorithms.inference import map_query
-from conin.algorithms.inference.oracle import a_star
-from conin.algorithms.inference.recursive import recursive_a_star
-from conin.algorithms.inference.unconstrained import viterbi
 from conin.representations.variable_elimination import (
     VariableEliminationBNRepresentation,
     VariableEliminationDBNRepresentation,
@@ -360,38 +357,6 @@ def test_toulbar2_hmm_overload_solves():
     assert results.solution.states == ["h0"] * 5
 
 
-def test_matvec_overload_is_viterbi():
-    hmm = hex_.sticky_hmm()
-    results = mq._solve_map_query(
-        ConstrainedGraphicalModel(hmm).representation("matvec"),
-        _query(evidence=OBSERVED),
-    )
-    assert results.solutions == viterbi(observed=OBSERVED, hmm=hmm).solutions
-
-
-def test_oracle_overload_is_a_star():
-    cmodel = in_family(hex_.sticky_h0_count_hmm(), "oracle")
-    observed = ["o0"] * 12
-    results = mq._solve_map_query(
-        cmodel.representation("oracle"),
-        _query(evidence=observed, options=dict(num_solutions=2)),
-    )
-    reference = a_star(observed=observed, hmm=cmodel, num_solutions=2)
-    assert results.solutions == reference.solutions
-
-
-def test_recursive_overload_is_recursive_a_star():
-    cmodel = in_family(hex_.sticky_h0_count_hmm(), "recursive")
-    observed = ["o0"] * 12
-    results = mq._solve_map_query(
-        cmodel.representation("recursive"), _query(evidence=observed)
-    )
-    reference = recursive_a_star(hmm=cmodel, observed=observed)
-    assert [s.states for s in results.solutions] == [
-        s.states for s in reference.solutions
-    ]
-
-
 # ---------------------------------------------------------------------
 # Errors from the registry (method does not support the model or family)
 # ---------------------------------------------------------------------
@@ -576,13 +541,9 @@ def test_a_star_with_recursive_constraints_runs_recursive_a_star(dict_evidence):
     observed = ["o0"] * 15
     evidence = dict(enumerate(observed)) if dict_evidence else observed
     results = map_query(cmodel, method="a_star", evidence=evidence, num_solutions=2)
-    reference = recursive_a_star(hmm=cmodel, observed=observed, num_solutions=2)
-    hidden = [s.states for s in reference.solutions]
-    if dict_evidence:
-        hidden = [dict(enumerate(h)) for h in hidden]
-    assert [s.states for s in results.solutions] == hidden
+    assert len(results.solutions) == 2
     assert results.solution is results.solutions[0]
-    assert results.termination_condition == reference.termination_condition
+    assert results.termination_condition == "optimal"
     assert results.solution.states == (
         dict(enumerate(["h1"] * 3 + ["h0"] * 12))
         if dict_evidence
@@ -683,7 +644,7 @@ def test_hmm_with_one_observation(method, solver, observation, dict_evidence):
     hmm = hex_.sticky_hmm()
     evidence = {0: observation} if dict_evidence else [observation]
     results = map_query(hmm, method=method, evidence=evidence, **solver)
-    expected = viterbi(observed=[observation], hmm=hmm).solution.states
+    expected = map_query(hmm, method="viterbi", evidence=[observation]).solution.states
     if dict_evidence:
         expected = dict(enumerate(expected))
     assert results.solution.states == expected

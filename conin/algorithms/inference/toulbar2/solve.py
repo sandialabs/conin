@@ -11,10 +11,8 @@ from pyomo.common.timing import TicTocTimer
 
 from conin.algorithms.inference.query_checks import reject_partial_query
 from conin.algorithms.inference.results import (
-    MapQueryResults,
     RawMapResults,
     RawSolution,
-    finish,
 )
 from conin.util import try_import
 
@@ -37,7 +35,7 @@ def _solve_toulbar2(
     ``evidence``, ``timing`` and ``options``).  The options are ``verbose``
     (the toulbar2 verbosity, default ``-1``), ``write_uai_file`` (write the
     UAI file that toulbar2 reads to this path), and the options of
-    :func:`solve_toulbar2_map_query_model`.  An HMM is solved as its unrolled
+    :func:`_solve_cfn`.  An HMM is solved as its unrolled
     DBN (:func:`~conin.algorithms.inference.hmm_results.solve_unrolled_hmm`).
 
     Raises
@@ -51,7 +49,7 @@ def _solve_toulbar2(
     verbose = options.pop("verbose", -1)
     write_uai_file = options.pop("write_uai_file", None)
     reject_options_not_taken(
-        solve_toulbar2_map_query_model,
+        _solve_cfn,
         options,
         "map_query(method='toulbar2')",
         passed=("timing",),
@@ -77,46 +75,16 @@ def _solve_toulbar2(
     return _solve_cfn(model, timing=q.timing, **options)
 
 
-def solve_toulbar2_map_query_model(
-    model: Any,
-    *,
-    solution_with_evidence: bool = False,
-    timing: bool = False,
-) -> MapQueryResults:
-    """Solve a toulbar2 MAP query model.
-
-    Parameters
-    ----------
-    model : pytoulbar2.CFN
-        A model built by the ``create_model()`` method of a ``"toulbar2"``
-        representation (it has the ``V``, ``states`` and ``V_evidence``
-        attributes that map the CFN variables back to the model's nodes).
-    solution_with_evidence : bool, optional
-        Include the evidence variables in the solution.
-    timing : bool, optional
-        Print timing information.
-
-    Returns
-    -------
-    MapQueryResults
-        ``solution`` (``states``, ``{node: state}``; ``solver_objective``,
-        the CFN's primal bound, an integer cost; ``log_potential`` is
-        ``None``), ``solutions`` (``(solution,)``), ``status``,
-        ``termination_condition`` (``"optimal"``), ``termination_message`` and
-        ``solve_time``; see :mod:`conin.algorithms.inference.results`.
-        If the CFN has no solution (the constraints or the evidence exclude
-        every assignment), ``solution`` is ``None``, ``solutions`` is empty
-        and ``termination_condition`` is ``"infeasible_or_zero_probability"``.
-    """
-    return finish(
-        _solve_cfn(model, solution_with_evidence=solution_with_evidence, timing=timing)
-    )
-
-
 def _solve_cfn(
     model: Any, *, solution_with_evidence: bool = False, timing: bool = False
 ) -> RawMapResults:
-    """:func:`solve_toulbar2_map_query_model`, unfinished."""
+    """Solve a model built by a ``"toulbar2"`` representation (unfinished results).
+
+    The model is a ``pytoulbar2.CFN`` with the ``V``, ``states`` and
+    ``V_evidence`` attributes that map its variables back to the nodes.  The
+    solution's ``solver_objective`` is the CFN's primal bound; a CFN without
+    a solution gives ``infeasible_or_zero_probability``.
+    """
     if timing:  # pragma:nocover
         timer = TicTocTimer()
         timer.tic("CFN_map_query - START")

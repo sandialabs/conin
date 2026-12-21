@@ -1,15 +1,9 @@
 from typing import Any
 
 
-from conin.constrained_models import ConstrainedGraphicalModel
-from conin.graphical_models import HiddenMarkovModel
-from conin.graphical_models.assignments import TimeSequence, as_sequence
 from conin.algorithms.inference.hmm_a_star import hmm_a_star
 from conin.algorithms.inference.results import (
-    MapQueryResults,
     RawMapResults,
-    finish,
-    hmm_scorer,
 )
 from conin.representations.matvec import MatVecHMMRepresentation
 from conin.representations.oracle import OracleHMMRepresentation
@@ -72,55 +66,6 @@ def a_star_(
     )
 
 
-def a_star(
-    *,
-    observed: TimeSequence,
-    hmm: HiddenMarkovModel | ConstrainedGraphicalModel,
-    **kwargs: Any,
-) -> MapQueryResults:
-    """A* search for the most likely hidden states of an (oracle-)constrained HMM.
-
-    Parameters
-    ----------
-    observed : list
-        Observed labels: a non-empty list or tuple (or a dict keyed by
-        ``0..T-1``); anything else raises ``InvalidInputError``.
-    hmm : HiddenMarkovModel or ConstrainedGraphicalModel (of an HMM)
-        The model. Constraints must have an ``"oracle"`` representation (no
-        constraints, ``"oracle"`` or ``"smoek"`` constraints); others raise
-        ``InvalidInputError``.  smoek constraints are only checked on
-        complete sequences (they have no partial check).
-    **kwargs
-        ``num_solutions``, ``max_iterations``, ``max_time``, ``max_prefixes``
-        and ``debug``.  ``max_iterations`` limits the number of prefixes
-        expanded, ``max_time`` the time in seconds, and ``max_prefixes`` the
-        number of prefixes kept in the open set, which bounds the memory the
-        search uses; ``termination_condition`` names the limit that stopped
-        the search (e.g. ``"max_prefixes"``, status ``"aborted"``), and
-        ``termination_message`` its value and the solutions found.
-
-    Returns
-    -------
-    MapQueryResults
-        ``solution``, ``solutions``, ``status``, ``termination_condition``,
-        ``termination_message`` and
-        ``solve_time``; each solution has ``states`` (the hidden states),
-        ``log_potential`` (``log P(hidden, observed)``) and
-        ``solver_objective`` (``None``).  See :mod:`conin.algorithms.inference.results`.
-        If no feasible sequence is found (the constraints exclude every
-        sequence, or ``max_iterations``, ``max_time`` or ``max_prefixes``
-        stops the search first),
-        ``solution`` is ``None`` and ``solutions`` holds what was found.
-    """
-    cmodel = ConstrainedGraphicalModel.ensure(hmm, HiddenMarkovModel)
-    # Raises InvalidInputError for constraint families without an "oracle"
-    # representation (anything other than no constraints/"oracle"/"smoek").
-    oracle = cmodel.representation("oracle")
-    observed = as_sequence(observed, "observed sequence")
-    raw = _a_star(oracle, observed=observed, **kwargs)
-    return finish(raw, hmm_scorer(oracle.model, observed))
-
-
 def _a_star(
     oracle: OracleHMMRepresentation,
     *,
@@ -131,7 +76,13 @@ def _a_star(
     max_prefixes: int | None = None,
     debug: bool = False,
 ) -> RawMapResults:
-    """:func:`a_star` on an ``"oracle"`` representation (external labels, unscored)."""
+    """``map_query(method="a_star")`` on an ``"oracle"`` representation (external labels, unscored).
+
+    ``max_iterations`` limits the number of prefixes expanded, ``max_time``
+    the time in seconds, and ``max_prefixes`` the number of prefixes kept in
+    the open set (which bounds the memory); ``termination_condition`` names
+    the limit that stopped the search.
+    """
     matvec = oracle.hmm
     oracle_checks = oracle if oracle.constraints else None
 

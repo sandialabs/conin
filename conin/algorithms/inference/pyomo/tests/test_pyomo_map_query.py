@@ -16,9 +16,7 @@ from conin.graphical_models import (
     HiddenMarkovModel,
 )
 from conin.algorithms.inference import map_query
-from conin.algorithms.inference.pyomo import solve_pyomo_map_query_model
 import conin.examples.hidden_markov_model as tc
-from conin.algorithms.inference.pyomo import ip_inference
 from conin.tests.optional import needs_mip
 from conin.examples.tests.builders import in_family
 
@@ -245,9 +243,11 @@ def test_pyomo_constraints_with_distinct_names_all_apply():
 
 @needs_mip
 def test_ip_inference_uses_the_pyomo_network_flow_representation():
-    results = ip_inference(
-        hmm=tc.sticky_h0_count_hmm(family="pyomo"),
-        observed=["o0"] * 15,
+    results = map_query(
+        tc.sticky_h0_count_hmm(family="pyomo"),
+        method="integer_program",
+        ip_formulation="network_flow",
+        evidence=["o0"] * 15,
         solver=default_mip_solver,
     )
     assert results.solution.states == ["h1"] * 3 + ["h0"] * 12
@@ -278,8 +278,6 @@ def test_network_flow_constraint_reads_the_application_data():
     # ConstrainedGraphicalModel(..., data=...).
     import pyomo.environ as pyo
 
-    from conin.algorithms.inference.pyomo import ip_inference
-
     @pyomo_constraint_fn()
     def num_zeros(M, data):
         T = list(list(M.hmm.x.index_set().subsets())[0])
@@ -290,7 +288,13 @@ def test_network_flow_constraint_reads_the_application_data():
     chmm = ConstrainedGraphicalModel(
         _num_zeros_hmm(), num_zeros, data=munch.Munch(num_zeros=3)
     )
-    results = ip_inference(hmm=chmm, observed=[0] * 8, solver=default_mip_solver)
+    results = map_query(
+        chmm,
+        method="integer_program",
+        ip_formulation="network_flow",
+        evidence=[0] * 8,
+        solver=default_mip_solver,
+    )
     assert results.solution.states.count(0) == 3
 
 
@@ -317,10 +321,7 @@ def test_factors_over_the_same_nodes_map_query():
 @needs_mip
 def test_two_nodes_mn():
     # Obbens, p.18: two_nodes_mn documents no solution states
-    model = (
-        ConstrainedGraphicalModel(mex.two_nodes_mn())
-        .representation("pyomo")
-        .create_model()
+    results = map_query(
+        mex.two_nodes_mn(), method="integer_program", solver=default_mip_solver
     )
-    results = solve_pyomo_map_query_model(model, solver=default_mip_solver)
     assert results.solution.states == {"A": 0, "B": 1}

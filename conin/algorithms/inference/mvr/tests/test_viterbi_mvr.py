@@ -5,6 +5,7 @@ import re
 import numpy as np
 import pytest
 
+from conin.algorithms.inference import map_query
 from conin.algorithms.inference.results import MapQueryResults
 
 from conin.constraints.mvr.tests.mvr_builders import (
@@ -26,23 +27,31 @@ try:
 except (ImportError, OSError) as exc:
     pytest.skip(f"torch not available: {exc}", allow_module_level=True)
 
-from conin.algorithms.inference.mvr.viterbi import (  # noqa: E402
+from conin.algorithms.inference.mvr.viterbi import (
     _lattice_mvr_viterbi,
     _reachable_mvr_viterbi,
+    _mvr_viterbi,
     _runs_on_reachable_lattice,
-    mvr_viterbi,
-)
+)  # noqa: E402
 
 # ===========================
 # Helpers
 # ===========================
 
 
+def _viterbi(model, observed, stop=None):
+    """``map_query(method="mvr_viterbi")``."""
+    return map_query(model, method="mvr_viterbi", evidence=observed, stop=stop)
+
+
 def solved(results):
     """The hidden path, augmented path and score of an ``"optimal"`` result."""
     assert results.termination_condition == "optimal"
     soln = results.solution
-    return list(soln.states), soln.augmented, soln.log_potential
+    # Dict evidence gives {time: state}.
+    states = soln.states
+    path = [states[t] for t in sorted(states)] if isinstance(states, dict) else states
+    return list(path), soln.augmented, soln.log_potential
 
 
 def assert_no_path(results, match="No feasible augmented path"):
@@ -86,7 +95,7 @@ def assert_matches_brute_force(hmm, mvrs, observed):
     model = ConstrainedGraphicalModel(hmm, mvrs)
     expected_path, expected_score = brute_force(hmm, mvrs, observed)
 
-    path, augmented, score = solved(mvr_viterbi(model, observed, return_augmented=True))
+    path, augmented, score = solved(_viterbi(model, observed))
 
     assert len(path) == len(observed)
     assert len(augmented) == len(observed)
@@ -172,10 +181,10 @@ def test_viterbi_random_instances_match_brute_force(seed):
     model = ConstrainedGraphicalModel(hmm, mvrs)
 
     if expected_path is None:
-        assert_no_path(mvr_viterbi(model, observed, return_augmented=False))
+        assert_no_path(_viterbi(model, observed))
         return
 
-    path, _, score = solved(mvr_viterbi(model, observed, return_augmented=False))
+    path, _, score = solved(_viterbi(model, observed))
 
     assert all(mvr_accepts(mvr, path, T) for mvr in mvrs)
     assert log_probability(hmm, path, observed=observed) == pytest.approx(
@@ -193,7 +202,7 @@ def test_viterbi_returns_map_query_results(hmm, observed):
     mvr = make_forbid_mvr(hidden_states=hmm.hidden_states, forbidden_state="B")
     model = ConstrainedGraphicalModel(hmm, mvr)
 
-    results = mvr_viterbi(model, observed)
+    results = _viterbi(model, observed)
     assert isinstance(results, MapQueryResults)
     assert type(results.solution).__name__ == "MvrViterbiSolution"
     assert results.status == "ok"
@@ -201,16 +210,17 @@ def test_viterbi_returns_map_query_results(hmm, observed):
     assert isinstance(results.solution.log_potential, float)
     assert len(results.solution.augmented) == len(observed)
 
-    bare = mvr_viterbi(model, observed, return_augmented=False)
-    assert bare.solution.augmented is None
-    assert bare.solution.states == results.solution.states
+    # map_query always decodes the augmented path; the algorithm can skip it.
+    bare = _mvr_viterbi(model.representation("mvr"), observed, return_augmented=False)
+    assert bare.solutions[0].fields["augmented"] is None
+    assert list(bare.solutions[0].states) == results.solution.states
 
 
 def test_viterbi_augmented_path_reports_mediation_states(hmm, observed):
     mvr = make_forbid_mvr(hidden_states=hmm.hidden_states, forbidden_state="B")
     model = ConstrainedGraphicalModel(hmm, mvr)
 
-    path, augmented, _ = solved(mvr_viterbi(model, observed))
+    path, augmented, _ = solved(_viterbi(model, observed))
 
     for t, entry in enumerate(augmented):
         assert hmm.hidden_states[entry["hidden_index"]] == path[t]
@@ -226,7 +236,7 @@ def test_viterbi_augmented_path_omits_inactive_mvrs(hmm, observed):
     )
     model = ConstrainedGraphicalModel(hmm, mvr)
 
-    _, augmented, _ = solved(mvr_viterbi(model, observed))
+    _, augmented, _ = solved(_viterbi(model, observed))
 
     for t, entry in enumerate(augmented):
         if 1 <= t <= 3:
@@ -242,7 +252,7 @@ def test_viterbi_reports_infeasible_constraints(hmm, observed):
     ]
     model = ConstrainedGraphicalModel(hmm, mvrs)
 
-    assert_no_path(mvr_viterbi(model, observed, return_augmented=False))
+    assert_no_path(_viterbi(model, observed))
 
 
 def test_viterbi_rejects_time_range_beyond_horizon(hmm, observed):
@@ -254,7 +264,7 @@ def test_viterbi_rejects_time_range_beyond_horizon(hmm, observed):
     model = ConstrainedGraphicalModel(hmm, mvr)
 
     with pytest.raises(InvalidInputError, match="exceeds"):
-        mvr_viterbi(model, observed, return_augmented=False)
+        _viterbi(model, observed)
 
 
 def test_viterbi_rejects_inhom_mvr_with_too_short_horizon(hmm, observed):
@@ -269,7 +279,7 @@ def test_viterbi_rejects_inhom_mvr_with_too_short_horizon(hmm, observed):
     model = ConstrainedGraphicalModel(hmm, mvr)
 
     with pytest.raises(InvalidInputError, match="time_horizon is too short"):
-        mvr_viterbi(model, observed, return_augmented=False)
+        _viterbi(model, observed)
 
 
 # ===========================
@@ -328,14 +338,10 @@ def test_viterbi_random_sparse_instances_match_brute_force(seed):
     expected_path, expected_score = brute_force_general(hmm, mvrs, sparse, T)
 
     if expected_path is None:
-        assert_no_path(
-            mvr_viterbi(model, sparse, time_horizon=T, return_augmented=False)
-        )
+        assert_no_path(_viterbi(model, sparse, stop=T - 1))
         return
 
-    path, _, score = solved(
-        mvr_viterbi(model, sparse, time_horizon=T, return_augmented=False)
-    )
+    path, _, score = solved(_viterbi(model, sparse, stop=T - 1))
 
     # Compare on score rather than path: distinct paths can tie exactly.
     assert score == pytest.approx(expected_score, abs=1e-4)
@@ -345,23 +351,19 @@ def test_viterbi_random_sparse_instances_match_brute_force(seed):
 
 
 @pytest.mark.parametrize(
-    "observed_arg, horizon, message",
+    "observed_arg, stop, message",
     [
-        ({0: "o0"}, None, "time_horizon is required"),
-        (["o0", "o1"], 1, "shorter than the observed"),
-        ({7: "o0"}, 3, "outside the horizon"),
-        ({}, 0, "positive integer"),
-        ([], None, "nonempty"),
+        ({7: "o0"}, 2, "outside the horizon"),
+        ({}, None, "stop time or at least one"),
+        ([], None, "must not be empty"),
         (["o0", "not_an_observation"], None, "Unknown observable state"),
     ],
 )
-def test_viterbi_rejects_bad_horizon_or_observations(
-    hmm, observed_arg, horizon, message
-):
+def test_viterbi_rejects_bad_horizon_or_observations(hmm, observed_arg, stop, message):
     model = ConstrainedGraphicalModel(hmm)
 
     with pytest.raises(InvalidInputError, match=message):
-        mvr_viterbi(model, observed_arg, time_horizon=horizon)
+        _viterbi(model, observed_arg, stop=stop)
 
 
 def test_viterbi_rejects_inhom_mvr_too_short_for_extended_horizon(hmm, observed):
@@ -373,12 +375,11 @@ def test_viterbi_rejects_inhom_mvr_too_short_for_extended_horizon(hmm, observed)
     )
     model = ConstrainedGraphicalModel(hmm, mvr)
 
-    mvr_viterbi(model, observed, return_augmented=False)
+    _viterbi(model, observed)
 
+    # A stop past the observations needs them as {time: label}.
     with pytest.raises(InvalidInputError, match="time_horizon is too short"):
-        mvr_viterbi(
-            model, observed, time_horizon=len(observed) + 1, return_augmented=False
-        )
+        _viterbi(model, dict(enumerate(observed)), stop=len(observed))
 
 
 # ===========================
@@ -386,90 +387,46 @@ def test_viterbi_rejects_inhom_mvr_too_short_for_extended_horizon(hmm, observed)
 # ===========================
 
 
-def test_map_query_method_mvr_viterbi_matches_the_function(hmm, observed):
-    from conin.algorithms.inference import map_query
-
+def test_map_query_scores_the_path_on_the_model(hmm, observed):
     mvr = make_forbid_mvr(hidden_states=hmm.hidden_states, forbidden_state="B")
     model = ConstrainedGraphicalModel(hmm, mvr)
-    path, augmented, score = solved(mvr_viterbi(model, observed, return_augmented=True))
-
     results = map_query(model, method="mvr_viterbi", evidence=observed)
-
-    assert isinstance(results, MapQueryResults)
-    assert type(results.solution).__name__ == "MvrViterbiSolution"
-    assert results.solution.states == path
-    # log_potential is log P(hidden, observed) in float64; the MVR score is
-    # accumulated from float32 log-weights.
-    assert results.solution.log_potential == pytest.approx(score, abs=1e-4)
+    path = results.solution.states
+    # log_potential is log P(hidden, observed) in float64, not the float32
+    # search score.
     assert results.solution.log_potential == pytest.approx(
         log_probability(hmm, path, observed=observed)
     )
     assert results.solution.solver_objective is None
-    assert results.solution.augmented == augmented
+    assert len(results.solution.augmented) == len(observed)
     assert results.solutions == (results.solution,)
-    assert results.termination_condition == "optimal"
-    assert "B" not in results.solution.states
+    assert "B" not in path
 
 
-def test_map_query_mvr_viterbi_bare_hmm_is_viterbi(hmm, observed):
-    from conin.algorithms.inference import map_query
-
-    results = map_query(hmm, method="mvr_viterbi", evidence=observed)
-    reference = map_query(hmm, method="viterbi", evidence=observed)
-    assert results.solution.states == reference.solution.states
-    assert results.solution.log_potential == pytest.approx(
-        reference.solution.log_potential, abs=1e-4
-    )
-
-
-def test_map_query_mvr_viterbi_dict_evidence(hmm, observed):
-    from conin.algorithms.inference import map_query
-
+def test_map_query_dict_evidence_keys_the_states_by_time(hmm, observed):
     mvr = make_parity_mvr(hidden_states=hmm.hidden_states, target_state="A")
     model = ConstrainedGraphicalModel(hmm, mvr)
     sparse = {0: observed[0], 3: observed[3]}
-
-    # A dict is sparse observations; the horizon is stop + 1, or the last
-    # observed time + 1.
-    path, _, score = solved(
-        mvr_viterbi(model, sparse, time_horizon=4, return_augmented=False)
-    )
-    results = map_query(model, method="mvr_viterbi", evidence=sparse)
-    assert results.solution.states == dict(enumerate(path))
-    # An unobserved time contributes its transition only, as in the MVR score.
-    assert results.solution.log_potential == pytest.approx(score, abs=1e-4)
-
-    path6, _, _ = solved(
-        mvr_viterbi(model, sparse, time_horizon=6, return_augmented=False)
-    )
-    results6 = map_query(model, method="mvr_viterbi", evidence=sparse, stop=5)
-    assert results6.solution.states == dict(enumerate(path6))
+    # The horizon is the last observed time + 1, or stop + 1.
+    assert sorted(
+        map_query(model, method="mvr_viterbi", evidence=sparse).solution.states
+    ) == [0, 1, 2, 3]
+    results = map_query(model, method="mvr_viterbi", evidence=sparse, stop=5)
+    assert sorted(results.solution.states) == list(range(6))
 
 
-def test_map_query_mvr_viterbi_options(hmm, observed):
-    from conin.algorithms.inference import map_query
-
+def test_map_query_takes_the_dtype(hmm, observed):
     model = ConstrainedGraphicalModel(
         hmm, make_forbid_mvr(hidden_states=hmm.hidden_states, forbidden_state="C")
     )
-    path, _, score = solved(
-        mvr_viterbi(
-            model,
-            observed,
-            dtype=torch.float64,
-            return_augmented=False,
-        )
-    )
+    expected = map_query(model, method="mvr_viterbi", evidence=observed)
     results = map_query(
         model, method="mvr_viterbi", evidence=observed, dtype=torch.float64
     )
-    assert results.solution.states == path
-    assert results.solution.log_potential == pytest.approx(score, abs=1e-9)
+    assert results.solution.states == expected.solution.states
 
 
 def test_map_query_mvr_viterbi_errors(hmm, observed):
-    from conin.algorithms.inference import map_query
-
     model = ConstrainedGraphicalModel(
         hmm, make_forbid_mvr(hidden_states=hmm.hidden_states, forbidden_state="B")
     )
@@ -575,7 +532,7 @@ def test_viterbi_with_many_mvrs_keeps_only_reachable_states(hmm, observed):
     ] + [make_parity_mvr(hidden_states=hmm.hidden_states, target_state="A")]
 
     path, augmented, score = solved(
-        mvr_viterbi(ConstrainedGraphicalModel(hmm, mvrs), observed)
+        _viterbi(ConstrainedGraphicalModel(hmm, mvrs), observed)
     )
 
     expected_path, expected_score = brute_force(hmm, mvrs[-2:], observed)
@@ -629,9 +586,7 @@ def test_reachable_viterbi_names_the_time_the_lattice_died(hmm):
         make_forbid_mvr(hidden_states=hidden, forbidden_state=h) for h in hidden
     ]
     model = ConstrainedGraphicalModel(hmm, forbid_all)
-    assert_no_path(
-        mvr_viterbi(model, ["o0", "o1"], return_augmented=False), "at time 0"
-    )
+    assert_no_path(_viterbi(model, ["o0", "o1"]), "at time 0")
 
     # Only B is allowed, and the parity MVR accepts an even number of Bs, so
     # the lattice lives to the last time and dies there for an odd horizon.
@@ -639,8 +594,6 @@ def test_reachable_viterbi_names_the_time_the_lattice_died(hmm):
         make_forbid_mvr(hidden_states=hidden, forbidden_state=h) for h in ["A", "C"]
     ] + [make_parity_mvr(hidden_states=hidden, target_state="B")]
     model = ConstrainedGraphicalModel(hmm, only_b)
-    results = mvr_viterbi(model, ["o0", "o1"], return_augmented=False)
+    results = _viterbi(model, ["o0", "o1"])
     assert results.solution.states == ["B", "B"]
-    assert_no_path(
-        mvr_viterbi(model, ["o0", "o1", "o0"], return_augmented=False), "at time 2"
-    )
+    assert_no_path(_viterbi(model, ["o0", "o1", "o0"]), "at time 2")

@@ -15,10 +15,6 @@ from conin.config import default_mip_solver
 from conin.exceptions import InvalidInputError
 from conin.graphical_models import DiscreteFactor, DiscreteMarkovNetwork
 from conin.algorithms.inference import map_query
-from conin.algorithms.inference.oracle import a_star
-from conin.algorithms.inference.pyomo import ip_inference, lp_inference
-from conin.algorithms.inference.recursive import recursive_a_star
-from conin.algorithms.inference.unconstrained import viterbi
 from conin.algorithms.scoring import log_probability_query
 from conin.tests.optional import needs_mip, needs_torch
 from conin.util import try_import
@@ -188,31 +184,6 @@ def test_solution_with_fixed_is_removed(method, kwds):
         map_query(
             _mn(), method=method, evidence={"A": 0}, solution_with_fixed=True, **kwds
         )
-
-
-# ---------------------------------------------------------------------
-# Empty observations
-# ---------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    "search,make",
-    [
-        (viterbi, hex_.sticky_hmm),
-        (a_star, hex_.sticky_hmm),
-        (
-            recursive_a_star,
-            functools.partial(in_family_of, hex_.sticky_h0_count_hmm, "recursive"),
-        ),
-        (lp_inference, hex_.sticky_hmm),
-        (ip_inference, functools.partial(hex_.sticky_h0_count_hmm, family="pyomo")),
-    ],
-    ids=["viterbi", "a_star", "recursive_a_star", "lp_inference", "ip_inference"],
-)
-def test_hmm_functions_reject_empty_observations(search, make):
-    # viterbi, a_star and recursive_a_star raised IndexError.
-    with pytest.raises(InvalidInputError, match="must not be empty"):
-        search(hmm=make(), observed=[])
 
 
 # ---------------------------------------------------------------------

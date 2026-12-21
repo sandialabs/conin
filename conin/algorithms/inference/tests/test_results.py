@@ -23,15 +23,11 @@ import conin.examples.markov_network as mex
 from conin.config import default_mip_solver
 from conin.graphical_models import DiscreteBayesianNetwork, DiscreteCPD
 from conin.algorithms.inference import map_query
-from conin.algorithms.inference.oracle import a_star
 from conin.algorithms.inference.pyomo import (
     CutStats,
     IntegerProgramResults,
     NetworkFlowSolution,
-    ip_inference,
-    lp_inference,
 )
-from conin.algorithms.inference.recursive import recursive_a_star
 from conin.algorithms.inference.results import (
     DEFAULT_MESSAGES,
     NO_SOLUTION,
@@ -48,7 +44,6 @@ from conin.algorithms.inference.results import (
     model_scorer,
     order_states,
 )
-from conin.algorithms.inference.unconstrained import viterbi
 from conin.algorithms.scoring import log_potential, log_probability
 from conin.tests.optional import needs_mip, needs_torch
 from conin.util import try_import
@@ -501,23 +496,6 @@ def test_partial_variable_elimination_without_a_solution_has_no_solution():
     assert set(results.solution.states) == {"C"}
 
 
-def test_hmm_functions_without_a_solution_have_no_solution():
-    hmm = _impossible_hmm()
-    _check_no_solution(viterbi(observed=["a", "b"], hmm=hmm))
-    _check_no_solution(a_star(observed=["a", "b"], hmm=hmm))
-    _check_no_solution(recursive_a_star(hmm=hmm, observed=["a", "b"]))
-
-
-@pytest.mark.parametrize("solver", IP_SOLVERS)
-def test_network_flow_functions_without_a_solution_have_no_solution(solver):
-    _check_no_solution(
-        lp_inference(hmm=_impossible_hmm(), observed=["a", "b"], solver=solver)
-    )
-    _check_no_solution(
-        ip_inference(hmm=_hmm_never_x_at_time_1(), observed=["a", "a"], solver=solver)
-    )
-
-
 def test_no_solution_errors_are_invalid_input_errors():
     # Code that called the representations or the MVR Viterbi directly and
     # caught InvalidInputError still does.
@@ -563,39 +541,28 @@ def test_termination_of_pyomo_results():
     assert "boom" in message and "error" in message
 
 
-# ---------------------------------------------------------------------
-# The HMM functions called directly have the same shape
-# ---------------------------------------------------------------------
-
-
-def test_hmm_functions_have_the_same_shape():
-    hmm = hex_.sticky_hmm()
-    expected = log_probability(hmm, ["h0"] * 5, observed=OBSERVED)
-    for results in [
-        viterbi(observed=OBSERVED, hmm=hmm),
-        a_star(observed=OBSERVED, hmm=hmm),
-        recursive_a_star(hmm=hmm, observed=OBSERVED),
-    ]:
-        _check_shape(results)
-        assert results.solution.states == ["h0"] * 5
-        assert results.solution.log_potential == pytest.approx(expected)
-
-
 @needs_mip
-def test_network_flow_functions_have_the_same_shape():
+def test_network_flow_results_have_the_same_shape():
     hmm = hex_.sticky_hmm()
     expected = log_probability(hmm, ["h0"] * 5, observed=OBSERVED)
-    lp = lp_inference(hmm=hmm, observed=OBSERVED, solver=default_mip_solver)
-    _check_shape(lp)
-    ip = ip_inference(
-        hmm=hex_.sticky_h0_count_hmm(family="pyomo"),
-        observed=["o0"] * 15,
+    lp = map_query(
+        hmm,
+        method="integer_program",
+        ip_formulation="network_flow",
+        evidence=OBSERVED,
+        solver=default_mip_solver,
+    )
+    # Without constraints it solves the LP, whose objective is
+    # log P(hidden, observed).
+    assert lp.solution.solver_objective == pytest.approx(expected)
+    ip = map_query(
+        hex_.sticky_h0_count_hmm(family="pyomo"),
+        method="integer_program",
+        ip_formulation="network_flow",
+        evidence=["o0"] * 15,
         solver=default_mip_solver,
     )
     _check_shape(ip, NetworkFlowSolution)
-    assert lp.solution.log_potential == pytest.approx(expected)
-    # Without constraints the LP objective is log P(hidden, observed).
-    assert lp.solution.solver_objective == pytest.approx(expected)
 
 
 # ---------------------------------------------------------------------

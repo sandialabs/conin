@@ -7,12 +7,10 @@ with try_import() as or_topas_available:
     import or_topas.aos as aos  # noqa: F401
 
 from conin import HiddenMarkovModel, map_query
-from conin.algorithms.inference.oracle import a_star
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.algorithms.inference.results import NO_SOLUTION
 from conin.constraints.library import state_count
 
-from conin.algorithms.inference.pyomo import ip_inference
 
 import conin.examples.hidden_markov_model as tc
 from conin.tests.optional import needs_mip
@@ -72,12 +70,16 @@ class Test_Inference_ip:
     def test_ip(self, chmm, chmm1_pyomo):
         observed = ["o1", "o0", "o0", "o0", "o0", "o0", "o0", "o0", "o0", "o0"]
 
-        inferred1 = a_star(hmm=chmm, observed=observed).solutions[0].states
+        inferred1 = (
+            map_query(chmm, method="a_star", evidence=observed).solutions[0].states
+        )
 
         inferred2 = (
-            ip_inference(
-                hmm=chmm1_pyomo,
-                observed=observed,
+            map_query(
+                chmm1_pyomo,
+                method="integer_program",
+                ip_formulation="network_flow",
+                evidence=observed,
                 solver=mip_solver,
             )
             .solutions[0]
@@ -114,9 +116,11 @@ class Test_Inference_ip:
         solver = "or_topas"
 
         inferred2 = (
-            ip_inference(
-                hmm=chmm1_pyomo,
-                observed=observed,
+            map_query(
+                chmm1_pyomo,
+                method="integer_program",
+                ip_formulation="network_flow",
+                evidence=observed,
                 solver=solver,
                 solver_options=solver_options,
             )
@@ -152,9 +156,11 @@ class Test_Inference_ip:
             topas_method="balas",
         )
         solver = "or_topas"
-        ip_results = ip_inference(
-            hmm=chmm1_pyomo_aos,
-            observed=observed,
+        ip_results = map_query(
+            chmm1_pyomo_aos,
+            method="integer_program",
+            ip_formulation="network_flow",
+            evidence=observed,
             solver=solver,
             solver_options=solver_options,
         )
@@ -217,9 +223,11 @@ class Test_Inference_ip:
             topas_method="balas",
         )
         solver = "or_topas"
-        ip_results = ip_inference(
-            hmm=chmm1_pyomo_aos,
-            observed=observed,
+        ip_results = map_query(
+            chmm1_pyomo_aos,
+            method="integer_program",
+            ip_formulation="network_flow",
+            evidence=observed,
             solver=solver,
             solver_options=solver_options,
         )
@@ -263,9 +271,11 @@ class Test_Inference_ip:
             topas_method="balas",
         )
         solver = "or_topas"
-        ip_results = ip_inference(
-            hmm=chmm2_pyomo_aos,
-            observed=observed,
+        ip_results = map_query(
+            chmm2_pyomo_aos,
+            method="integer_program",
+            ip_formulation="network_flow",
+            evidence=observed,
             solver=solver,
             solver_options=solver_options,
         )
@@ -362,9 +372,11 @@ class Test_Inference_ip:
             topas_method="balas",
         )
         solver = "or_topas"
-        ip_results = ip_inference(
-            hmm=chmm2_pyomo_aos,
-            observed=observed,
+        ip_results = map_query(
+            chmm2_pyomo_aos,
+            method="integer_program",
+            ip_formulation="network_flow",
+            evidence=observed,
             solver=solver,
             solver_options=solver_options,
         )
@@ -427,12 +439,16 @@ class Test_Inference_ip:
     def test_ip2(self, chmm, chmm1_pyomo):
         observed = ["o1", "o1", "o1", "o1", "o1", "o1", "o1", "o1", "o1", "o1"]
 
-        inferred1 = a_star(hmm=chmm, observed=observed).solutions[0].states
+        inferred1 = (
+            map_query(chmm, method="a_star", evidence=observed).solutions[0].states
+        )
 
         inferred2 = (
-            ip_inference(
-                hmm=chmm1_pyomo,
-                observed=observed,
+            map_query(
+                chmm1_pyomo,
+                method="integer_program",
+                ip_formulation="network_flow",
+                evidence=observed,
                 solver=mip_solver,
             )
             .solutions[0]
@@ -460,7 +476,13 @@ class Test_Inference_ip:
 
         observed = ["o0"] + ["o1"] * 14
         hidden = (
-            ip_inference(hmm=hmm, observed=observed, solver=mip_solver)
+            map_query(
+                hmm,
+                method="integer_program",
+                ip_formulation="network_flow",
+                evidence=observed,
+                solver=mip_solver,
+            )
             .solutions[0]
             .states
         )

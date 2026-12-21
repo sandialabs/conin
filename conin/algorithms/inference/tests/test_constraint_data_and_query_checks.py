@@ -20,7 +20,6 @@ from conin.constraints import (
     toulbar2_constraint_fn,
 )
 from conin.algorithms.inference import map_query
-from conin.algorithms.inference.oracle import a_star
 from conin.util import try_import
 from conin.tests.optional import needs_mip
 
@@ -175,10 +174,15 @@ def test_oracle_predicates_see_the_application_data():
         hex_.sticky_hmm(), constraint, data=munch.Munch(k=2)
     )
     observed = ["o0"] * 6
-    results = a_star(observed=observed, hmm=cmodel)
+    results = map_query(cmodel, method="a_star", evidence=observed)
     assert results.solution.states.count("h0") <= 2
     # The unconstrained optimum has more "h0" states.
-    assert a_star(observed=observed, hmm=cmodel.model).solution.states.count("h0") > 2
+    assert (
+        map_query(
+            cmodel.model, method="a_star", evidence=observed
+        ).solution.states.count("h0")
+        > 2
+    )
     assert is_feasible(cmodel, results.solution.states)
     assert not is_feasible(cmodel, ["h0"] * 6)
     assert cmodel.data == munch.Munch(k=2)

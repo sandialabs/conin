@@ -4,16 +4,10 @@ from typing import Any
 import numpy as np
 from pyomo.common.timing import TicTocTimer
 
-from conin.constrained_models import ConstrainedGraphicalModel
-from conin.graphical_models import HiddenMarkovModel
-from conin.graphical_models.assignments import TimeSequence, as_sequence
 from conin.algorithms.inference.results import (
-    MapQueryResults,
     RawMapResults,
     RawSolution,
     TerminationCondition,
-    finish,
-    hmm_scorer,
 )
 from conin.representations.matvec import MatVecHMMRepresentation
 
@@ -95,41 +89,8 @@ def viterbi_(*, observed: Sequence[int], hmm: MatVecHMMRepresentation) -> RawMap
     return RawMapResults(solutions=[soln], solve_time=timer.toc(None))
 
 
-def viterbi(
-    *,
-    observed: TimeSequence,
-    hmm: HiddenMarkovModel | ConstrainedGraphicalModel,
-) -> MapQueryResults:
-    """
-    Performs the Viterbi algorithm to find the most likely sequence of hidden states.
-
-    Parameters:
-        observed (list): The sequence of observed labels to perform inference on
-            (not empty; a tuple or a dict keyed by ``0..T-1`` is accepted too).
-            Anything else raises ``InvalidInputError``.
-        hmm (HiddenMarkovModel or ConstrainedGraphicalModel of one): The HMM to use
-            for inference.  A constrained model must have no constraints
-            (otherwise ``InvalidInputError`` is raised).
-
-    Returns:
-        MapQueryResults: ``solution``, ``solutions``, ``status``, ``termination_condition``,
-        ``termination_message`` and ``solve_time``; the solution has ``states``
-        (the hidden states),
-        ``log_potential`` (``log P(hidden, observed)``) and
-        ``solver_objective`` (``None``).  See :mod:`conin.algorithms.inference.results`.
-        If the observations have probability zero, ``solution`` is ``None``,
-        ``solutions`` is empty and ``termination_condition`` is
-        ``"zero_probability"``.
-    """
-    cmodel = ConstrainedGraphicalModel.ensure(hmm, HiddenMarkovModel)
-    # Raises InvalidInputError if there are constraints.
-    repn = cmodel.representation("matvec")
-    observed = as_sequence(observed, "observed sequence")
-    return finish(_viterbi(repn, observed=observed), hmm_scorer(repn.model, observed))
-
-
 def _viterbi(repn: MatVecHMMRepresentation, *, observed: list[Any]) -> RawMapResults:
-    """:func:`viterbi` on a ``"matvec"`` representation (external labels, unscored)."""
+    """``map_query(method="viterbi")`` on a ``"matvec"`` representation (external labels, unscored)."""
     observed_ = [repn.observable_to_internal[o] for o in observed]
     raw = viterbi_(observed=observed_, hmm=repn)
     # Convert internal indices back to external labels

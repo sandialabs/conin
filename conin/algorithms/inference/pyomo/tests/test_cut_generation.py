@@ -13,7 +13,8 @@ from conin.config import default_mip_solver
 from conin.examples import markov_network as examples
 from conin.graphical_models import random_mn
 from conin.constrained_models import ConstrainedGraphicalModel
-from conin.algorithms.inference.pyomo import solve_pyomo_map_query_model
+from conin.algorithms.inference.pyomo.solve import _solve_ip_model
+from conin.algorithms.inference.results import finish
 from conin.representations.pyomo.factor_repn import common
 from conin.representations.pyomo import build_pyomo_mn_representation
 from conin.algorithms.inference.pyomo.solve import solve_model
@@ -39,6 +40,11 @@ skipif_gurobi_not_available = pytest.mark.skipif(
 )
 
 GUROBI_QUIET = {"OutputFlag": 0}
+
+
+def _solve(model, **options):
+    """Solve a model built here (e.g. with ``omit_c5=True``), as map_query does."""
+    return finish(_solve_ip_model(model, **options))
 
 
 def test_omit_c5_model():
@@ -126,12 +132,12 @@ def test_random_gurobi_cut_generation(density, user_cuts):
             rng=seed,
         )
         repn = ConstrainedGraphicalModel(pgm).representation("pyomo")
-        ref = solve_pyomo_map_query_model(repn.create_model(), solver=other_mip_solver)
+        ref = _solve(repn.create_model(), solver=other_mip_solver)
 
         model = repn.create_model(omit_c5=True)
         # MIPGap=0: with Gurobi's default gap (1e-4) it may stop at a
         # solution just below the optimum (seed 6, density 1.0, user cuts).
-        results = solve_pyomo_map_query_model(
+        results = _solve(
             model,
             solver="gurobi",
             c5_user_cuts=user_cuts,
@@ -345,7 +351,7 @@ def test_c5_lazy_cut_loop_reaches_the_full_model_optimum(seed, density):
         rng=seed,
     )
     repn = build_pyomo_mn_representation(full)
-    ref = solve_pyomo_map_query_model(repn.create_model(), solver=other_mip_solver)
+    ref = _solve(repn.create_model(), solver=other_mip_solver)
 
     model = repn.create_model(omit_c5=True)
     gen = common.C5LazyCutGenerator(model)
