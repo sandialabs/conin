@@ -334,7 +334,7 @@ Recursive constraints
 ^^^^^^^^^^^^^^^^^^^^^
 
 A ``RecursiveConstraint`` summarises a prefix of the hidden sequence in a
-hashable state, updated one hidden state at a time. ``recursive_a_star`` merges
+hashable state, updated one hidden state at a time. A* on recursive constraints merges
 prefixes with the same state, which can make it much faster than A* with an
 oracle constraint. The condition as a recursive constraint:
 
@@ -343,7 +343,7 @@ oracle constraint. The condition as a recursive constraint:
    from conin import ConstrainedGraphicalModel
    from conin.constraints import RecursiveConstraint
    from conin.examples.hidden_markov_model import sticky_hmm
-   from conin.algorithms.inference.recursive import recursive_a_star
+   from conin.algorithms.inference import map_query
 
    lb, ub = 10, 12
    num_zeros = RecursiveConstraint(
@@ -354,21 +354,20 @@ oracle constraint. The condition as a recursive constraint:
    )
    chmm = ConstrainedGraphicalModel(sticky_hmm(), num_zeros)
 
-   results = recursive_a_star(hmm=chmm, observed=["o0"] * 15)
+   results = map_query(chmm, method="a_star", evidence=["o0"] * 15)
    print(results.solution.states.count("h0"))
 
 .. testoutput::
 
    12
 
-``map_query(chmm, method="a_star", evidence=observed)`` runs
-``recursive_a_star`` when the constraints are recursive, and A* with the oracle
-representation otherwise. Both calls return the usual result (see
-:doc:`inference`); through ``map_query`` the ``states`` are keyed by time for
-dict evidence.
+``map_query(chmm, method="a_star", evidence=observed)`` runs the recursive
+search when the constraints are recursive, and A* with the oracle
+representation otherwise; both return the usual result (see
+:doc:`inference`).
 
 Prefixes with the same ``(last hidden state, length, constraint state)``
-have the same completions, so ``recursive_a_star`` treats them as one search
+have the same completions, so the recursive search treats them as one search
 node and expands it at most ``num_solutions`` times. Its solutions are still
 the ``num_solutions`` most likely feasible sequences, as for ``a_star``.
 

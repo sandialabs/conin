@@ -21,6 +21,8 @@ Highlights
   each model type accepts.
 - map_query normalises every model (bare or constrained) and dispatches on
   the representation, for every method; new method="mvr_viterbi".
+- map_query is the one public MAP function: the per-algorithm functions
+  (viterbi, a_star, lp_inference, ...) are now its methods only.
 - Variable elimination is CONIN's own (numpy, in log space), so
   map_query(method="variable_elimination") and log_probability_query no
   longer need pgmpy. BIF files are read and written by CONIN's own
@@ -198,7 +200,8 @@ Migration table (old -> new)
   conin.algorithms.mvr (namespace of the MVR algorithms)
                                     -> their packages:
                                        conin.algorithms.inference.mvr
-                                       (mvr_viterbi, mvr_marginal_map),
+                                       (mvr_marginal_map; MVR Viterbi is
+                                       map_query(method="mvr_viterbi")),
                                        .other_queries.mvr
                                        (mvr_satisfaction_probability,
                                        mvr_satisfaction_time),
@@ -229,18 +232,25 @@ Migration table (old -> new)
                                        .partial_is_feasible(chmm, T=T, seq=seq)
   conin.sampling.dbn.DBNSampler     -> conin.algorithms.sampling.unconstrained
                                        .DBNSampler
-  viterbi                           -> conin.algorithms.inference.unconstrained
-                                       .viterbi
-  a_star                            -> conin.algorithms.inference.oracle.a_star
-  recursive_a_star(hmm_app=...)     -> conin.algorithms.inference.recursive
-                                       .recursive_a_star(hmm=...)
+  viterbi(observed=o, hmm=h)        -> map_query(h, method="viterbi",
+                                       evidence=o)
+  a_star(observed=o, hmm=h, ...)    -> map_query(h, method="a_star",
+                                       evidence=o, ...)
+  recursive_a_star(hmm_app=h, observed=o, ...)
+                                    -> map_query(h, method="a_star",
+                                       evidence=o, ...) (with
+                                       RecursiveConstraints)
   HMMApplication                    -> ConstrainedGraphicalModel with
                                        RecursiveConstraint or data=...
   supervised_learning, mcem, add_unknowns, convert_to_simulations
                                     -> conin.algorithms.learning
-  inference.viterbi_mvr, inference.marginal_map_mvr
-                                    -> conin.algorithms.inference.mvr
-                                       (mvr_viterbi, mvr_marginal_map)
+  inference.viterbi_mvr(m, o, time_horizon=T)
+                                    -> map_query(m, method="mvr_viterbi",
+                                       evidence=o, stop=T - 1) (a stop past
+                                       the observations needs them as a
+                                       {time: label} dict)
+  inference.marginal_map_mvr        -> conin.algorithms.inference.mvr
+                                       .mvr_marginal_map
   other_queries.sat_prob_mvr, other_queries.sat_time_mvr
                                     -> conin.algorithms.other_queries.mvr
                                        (mvr_satisfaction_probability,
@@ -252,8 +262,11 @@ Migration table (old -> new)
   sampling.ffbs_mvr, sampling.stopped_sampling_mvr
                                     -> conin.algorithms.sampling.mvr
                                        (mvr_sample, mvr_stopped_sample)
-  hidden_markov_model lp_inference/ip_inference
-                                    -> conin.algorithms.inference.pyomo
+  hidden_markov_model lp_inference/ip_inference(hmm=h, observed=o, ...)
+                                    -> map_query(h, method="integer_program",
+                                       ip_formulation="network_flow",
+                                       evidence=o, ...) (the LP without
+                                       constraints, else the IP)
   inference_pyomo_map_query_{MN,BN,DDBN,HMM}(pgm=m, ...)
                                     -> map_query(m, method="integer_program",
                                        ...)
@@ -570,8 +583,6 @@ Inference
   check, so A* rejects a sequence that violates them only when it is
   complete. smoek constraints on the observations ("E", t) raise
   NotImplementedError there.
-  recursive_a_star takes hmm= (a constrained HMM with RecursiveConstraints or
-  a bare HMM); a_star_(..., chmm=) is a_star_(..., oracle=).
 - A* prunes with the oracle constraints' partial_func (it never did), so it
   needs fewer iterations; with no solution it returns solution=None and
   termination_condition="infeasible" (it raised IndexError).
@@ -591,9 +602,9 @@ Inference
   mvr_viterbi with sparse dict observations infers past the last
   observation. log_probability_query accepts stop == start (one time step),
   as map_query does (it raised InvalidInputError).
-- viterbi accepts a constrained HMM without constraints; viterbi and
-  a_star no longer accept an HMM_MatVecRepn. viterbi/a_star on an MN, BN or
-  DBN raise InvalidInputError (was TypeError).
+- method="viterbi" accepts a constrained HMM without constraints; viterbi
+  and a_star no longer accept an HMM_MatVecRepn. viterbi/a_star on an MN,
+  BN or DBN raise InvalidInputError (was TypeError).
 - integer_program: ip_formulation is understood for every model type;
   network flow refuses
   unsupported evidence with InvalidInputError (it returned None) and uses
@@ -665,12 +676,11 @@ Inference
   integer_program with solver="or_topas" still raises for an infeasible
   model. The network-flow representation's create_model still raises, now
   InfeasibleQueryError (conin.exceptions), a subclass of InvalidInputError.
-- conin.algorithms.inference.mvr.mvr_viterbi and mvr_marginal_map return
-  MapQueryResults, as map_query does, instead of a path or a (path,
-  augmented, score) tuple; return_score is gone (the solution's
-  log_potential is the score). The MVR Viterbi's solution is an
-  MvrViterbiSolution (states is the hidden path, augmented the augmented
-  path or None for return_augmented=False); marginal MAP's is an
+- map_query(method="mvr_viterbi") and mvr_marginal_map return
+  MapQueryResults instead of a path or a (path, augmented, score) tuple;
+  return_score is gone (the solution's log_potential is the score). The MVR
+  Viterbi's solution is an MvrViterbiSolution (states is the hidden path,
+  augmented the augmented path); marginal MAP's is an
   MvrMarginalMapSolution whose states maps each query time to its hidden
   state and whose log_potential is the log of the maximized marginal. With
   no feasible path both return no solution, with termination_condition
@@ -731,9 +741,19 @@ Inference
 - The per-backend inference_pyomo_map_query_*, inference_toulbar2_map_query_*
   and inference_variable_elimination_map_query_* functions (MN, BN, DDBN,
   HMM) are removed; call map_query(pgm, method=...) instead (see the
-  migration table). The model-solving functions solve_pyomo_map_query_model,
-  solve_toulbar2_map_query_model, solve_variable_elimination_map_query_model,
-  lp_inference and ip_inference stay.
+  migration table).
+- map_query is the only public MAP function: the per-algorithm functions
+  (viterbi, a_star, recursive_a_star, lp_inference, ip_inference,
+  mvr_viterbi) and the model-solving functions solve_pyomo_map_query_model,
+  solve_toulbar2_map_query_model and
+  solve_variable_elimination_map_query_model are removed. Each was the
+  algorithm behind a map_query method, with its own argument checks;
+  map_query(pgm, method=...) runs the same algorithm with the same results
+  and the same checks for every method (see the migration table). To work
+  with a backend's model, build it with
+  cmodel.representation(kind).create_model(...) and solve it yourself.
+  mvr_marginal_map, a different query, stays public until it has a query
+  function of its own.
 - Every MAP result has the same keys for every method
   (conin.algorithms.inference.results): solution, solutions, status,
   termination_condition, termination_message and solve_time (viterbi, a_star, recursive_a_star and
