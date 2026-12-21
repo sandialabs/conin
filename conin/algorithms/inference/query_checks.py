@@ -4,7 +4,7 @@ Neither backend can run a partial MAP query (summing out the other variables
 needs variable elimination).
 """
 
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Collection, Iterable
 from typing import Any
 
 import munch
@@ -19,14 +19,14 @@ def map_query_args(
     timing: bool = False,
     start: int = 0,
     stop: int | None = None,
-    options: Mapping[str, Any] | None = None,
+    options: Any = None,
 ) -> munch.Munch:
     """The query that :func:`~conin.algorithms.inference.map_query` passes to the solvers.
 
     ``model`` is the queried model without its constraints (the solutions are
     scored on it).  ``evidence`` is the evidence as given; for an HMM,
     ``observed`` is the list of observations.  ``options`` are the method
-    options (a new dict).
+    options (:mod:`conin.options`).
     """
     return munch.Munch(
         model=model,
@@ -36,7 +36,7 @@ def map_query_args(
         timing=timing,
         start=start,
         stop=stop,
-        options=dict(options or {}),
+        options=options,
     )
 
 

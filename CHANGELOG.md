@@ -726,16 +726,43 @@ Inference
   backend for MN, BN and DBN, and solve an HMM as its unrolled DBN, so the
   options mean the same for every model type: timing=True is
   honoured by the integer program on DBNs and HMMs (it was ignored).
-- Every method raises TypeError for an option it does not take, so a
-  misspelt option is not silently ignored: variable_elimination and viterbi
-  ignored unknown options (e.g. solver=). The message is the same for every
-  method ("Unexpected options for map_query(method=...): ..."); for
+- Method options are validated by one pydantic class per (task, method),
+  in the new conin.options (pydantic is a new dependency); the docs list
+  each method's options and when each applies. Every method raises
+  TypeError for an option it does not take, so a misspelt option is not
+  silently ignored: variable_elimination and viterbi ignored unknown options
+  (e.g. solver=). The message is the same for every method ("Unexpected
+  options for map_query(method=...): ... (it takes: ...)"); for
   integer_program, toulbar2, a_star and mvr_viterbi it was Python's message,
-  which named an internal function.
+  which named an internal function. An option of the wrong type raises
+  InvalidInputError, with no conversion (num_solutions="3" and tee="no" or
+  tee=1 are errors; numpy integers and bools are taken), and an option that does not apply to the query raises
+  InvalidInputError before it runs: e.g. use_cut_generation or tee with
+  ip_formulation="network_flow" (use_cut_generation was ignored with a
+  warning), the c5_* cut options without solver="gurobi" and
+  use_cut_generation=True, write_lp_file with solver="or_topas", and
+  topas_method without solver="or_topas" (they were ignored).
+- integer_program takes num_solutions and topas_method as options, as
+  a_star takes num_solutions; they were or_topas entries of solver_options.
+  num_solutions (1 by default, at least 1) is the number of solutions for
+  every formulation; above 1 it needs solver="or_topas" (InvalidInputError
+  otherwise), and solver="or_topas" without it finds one solution (it found
+  up to or_topas's default of 10). topas_method is "balas" (the default) or
+  "gurobi_solution_pool". ip_inference and solve_pyomo_map_query_model take
+  them as keywords too. solver_options are passed to the solver as they
+  are, and raise InvalidInputError if they set an option CONIN sets itself:
+  num_solutions, tee or topas_method for or_topas, and with cut generation
+  on Gurobi LazyConstraints (and PreCrush with c5_user_cuts) to another
+  value than 1, compared without case as Gurobi does (CONIN overwrote them,
+  or or_topas got the option twice).
+  map_query and log_probability_query also take the options as one object,
+  options=conin.options.<Method>Options(...). CONIN raises
+  conin.options.OptionsBugError if its code reads an option that does not
+  apply, or never reads one that does.
 - The option solution_with_fixed is removed; use solution_with_evidence,
   which integer_program, toulbar2 and variable_elimination take (it adds the
   evidence to solution.states). On an HMM, whose solutions hold only the
-  hidden states, solution_with_evidence raises TypeError (it was accepted,
+  hidden states, solution_with_evidence raises InvalidInputError (it was accepted,
   and the integer program raised AttributeError with list evidence).
   toulbar2 took the two as synonyms and variable_elimination ignored
   solution_with_fixed; the integer program returned the nodes with a fixed

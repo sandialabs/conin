@@ -11,6 +11,7 @@ dependencies = [
     "numpy",
     "pyomo",
     "ovld",
+    "pydantic>=2",
     "smoek",
     ]
 readme = {file = "README.md", content-type = "text/markdown"}

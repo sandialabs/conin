@@ -63,7 +63,7 @@ Package layout
 Layering
 --------
 
-- ``util``, ``exceptions`` and ``config`` are the bottom layer: they import
+- ``util``, ``exceptions``, ``config`` and ``options`` are the bottom layer: they import
   nothing from the packages above them.
 - ``graphical_models`` and ``constraints`` sit above them and do not import
   each other (``constraints`` does not import the models).

@@ -21,7 +21,7 @@ PACKAGE_DIR = pathlib.Path(conin.__file__).parent
 # packages refer to each other at package level, though not in a module-level
 # cycle (see test_no_module_level_import_cycles).
 LAYERS = [
-    {"exceptions", "util", "config", "__about__"},
+    {"exceptions", "util", "config", "options", "__about__"},
     {"graphical_models", "constraints"},
     {"constrained_models", "representations", "io"},
     {"algorithms.util"},

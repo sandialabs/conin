@@ -26,7 +26,9 @@ from ovld import ovld
 
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.exceptions import InvalidInputError
+import conin.config
 from conin.graphical_models import (
+    DiscreteBayesianNetwork,
     DynamicDiscreteBayesianNetwork,
     GraphicalModel,
     HiddenMarkovModel,
@@ -66,9 +68,15 @@ from .results import (
 from conin.representations.methods import (
     MAP_METHODS,
     check_method,
-    reject_options_not_taken,
-    reject_unexpected_options,
     representation_kind,
+)
+from conin.options import (
+    Context,
+    Options,
+    finish as finish_options,
+    parse,
+    start as start_options,
+    with_default,
 )
 from .oracle.a_star_hmm import _a_star
 from .pyomo.hmm_network_flow import _solve_network_flow
@@ -87,8 +95,22 @@ METHODS = MAP_METHODS
 # ---------------------------------------------------------------------
 
 
+def _context(cmodel: ConstrainedGraphicalModel) -> Context:
+    """The facts about the query that decide which options apply."""
+    model = cmodel.model
+    if isinstance(model, HiddenMarkovModel):
+        kind = "hmm"
+    elif isinstance(model, DynamicDiscreteBayesianNetwork):
+        kind = "dbn"
+    elif isinstance(model, DiscreteBayesianNetwork):
+        kind = "bn"
+    else:
+        kind = "mn"
+    return Context(model=kind, constrained=bool(cmodel.constraints))
+
+
 def _representation_kind(
-    method: str, cmodel: ConstrainedGraphicalModel, options: dict[str, Any]
+    method: str, cmodel: ConstrainedGraphicalModel, options: Options
 ) -> str:
     """Return the representation kind that ``method`` solves on ``cmodel``.
 
@@ -213,7 +235,8 @@ def map_query(
     timing: bool = False,
     start: int = 0,
     stop: int | None = None,
-    **options: Any,
+    options: Options | None = None,
+    **option_keywords: Any,
 ) -> MapQueryResults:
     """Compute a MAP assignment
 
@@ -273,22 +296,20 @@ def map_query(
         ``InvalidInputError``).  With sparse ``{time: label}`` observations,
         ``mvr_viterbi`` infers over ``0..stop``, where ``stop`` defaults to
         the last observed time and may be after it.
-    options : dict, optional
-        Additional keyword arguments forwarded to the selected
-        inference helper, such as solver options or output-file settings.
-        ``integer_program`` takes ``ip_formulation`` (``None``,
-        ``"markov_network"``, ``"strictly_feasible"`` or ``"network_flow"``;
-        ``"strictly_feasible"`` keeps the factor configurations of
-        probability zero in the integer program, at a large penalty, so that
-        it is feasible whenever the constraints and evidence are, and tells
-        ``"infeasible"`` from ``"zero_probability"``); ``mvr_viterbi`` takes
-        ``dtype`` and ``device``.  ``integer_program`` (but not its network
-        flow formulation), ``toulbar2`` and ``variable_elimination`` take
-        ``solution_with_evidence``: if ``True``, the ``states`` of every
-        solution include the evidence (by default they leave it out); for an
-        HMM, whose solutions hold only the hidden states, it raises
-        ``TypeError``.  Every method raises ``TypeError`` for an
-        option it does not take (``viterbi`` takes none).
+    options : conin.options.Options, optional
+        The method options as one object (see below); not with keywords.
+    **option_keywords
+        The method options (``solver="glpk"``, ...), listed per method with
+        when each applies in the "Method options" section of the inference
+        API docs (:mod:`conin.options`).  An unknown option raises
+        ``TypeError``; an option that does not apply to this query (e.g.
+        ``solution_with_evidence`` on an HMM, whose solutions hold only the
+        hidden states) raises ``InvalidInputError``.  ``ip_formulation``
+        (``"markov_network"``, the default, ``"strictly_feasible"`` or
+        ``"network_flow"``) selects the integer program; ``"strictly_feasible"``
+        keeps the factor configurations of probability zero, at a large
+        penalty, so that it is feasible whenever the constraints and evidence
+        are, and tells ``"infeasible"`` from ``"zero_probability"``.
 
     Returns
     -------
@@ -317,7 +338,8 @@ def map_query(
     Raises
     ------
     InvalidInputError
-        For an unknown ``method`` or ``ip_formulation``, if ``method`` does
+        For an unknown ``method``, an invalid option value or an option that
+        does not apply to the query, if ``method`` does
         not support the model type or its constraint family (no such
         representation is registered), if the evidence of an HMM is not a
         list, tuple or dict keyed by ``0..T-1``, if ``start`` is not ``0``
@@ -325,6 +347,8 @@ def map_query(
     TypeError
         If ``pgm`` is not a supported model type, or for an option that the
         method does not take.
+    conin.options.OptionsBugError
+        If CONIN's code and its option table disagree (a bug in CONIN).
     NotImplementedError
         For a partial MAP query (``variables``) with a method other than
         ``variable_elimination``.
@@ -349,14 +373,24 @@ def map_query(
     >>> results = map_query(pgm, method="integer_program", evidence=["o0", "o1"], solver="glpk")  # doctest: +SKIP
     """
     check_method(method, METHODS, "inference type")
+    what = f"map_query(method={method!r})"
+    opts = parse("map", method, options, option_keywords, what)
+    if method == "integer_program" and opts._peek("solver") is None:
+        # The conditions depend on the solver that runs (e.g. gurobi for
+        # cuts).  Without any MIP solver, the solve raises later, after the
+        # checks of the model and evidence.
+        found = conin.config.default_mip_solver
+        if found is not None:
+            opts = with_default(opts, solver=found)
     cmodel = ConstrainedGraphicalModel.ensure(pgm)
+    start_options(opts, _context(cmodel), what)
     observed = None
     if isinstance(cmodel.model, (DynamicDiscreteBayesianNetwork, HiddenMarkovModel)):
         check_unroll_start(start)
     if isinstance(cmodel.model, HiddenMarkovModel):
         observed = _hmm_observations(method, evidence)
         start, stop, observed = _hmm_time_range(observed, start, stop)
-    kind = _representation_kind(method, cmodel, options)
+    kind = _representation_kind(method, cmodel, opts)
     repn = cmodel.representation(
         kind,
         **_structure_params(
@@ -378,9 +412,11 @@ def map_query(
         timing=timing,
         start=start,
         stop=stop,
-        options=options,
+        options=opts,
     )
-    return _solve_map_query(repn, query)
+    results = _solve_map_query(repn, query)
+    finish_options(opts, what)
+    return results
 
 
 # ---------------------------------------------------------------------
@@ -412,13 +448,9 @@ def _unrolled_hmm_solve(
 ) -> MapQueryResults:
     """Solve an HMM query as its unrolled DBN; score the solutions on the HMM.
 
-    ``solution_with_evidence`` raises ``TypeError``: the solutions hold only
-    the hidden states.
+    (``solution_with_evidence`` does not apply to an HMM: the solutions hold
+    only the hidden states.)
     """
-    reject_unexpected_options(
-        [name for name in q.options if name == "solution_with_evidence"],
-        f"map_query(method={method!r}) on an HMM",
-    )
     raw = solve_unrolled_hmm(solve, repn, q)
     return finish(raw, hmm_scorer(q.model, q.observed))
 
@@ -475,9 +507,6 @@ def _hmm_search(
     search: Callable[..., RawMapResults], repn: Any, q: munch.Munch, **options: Any
 ) -> MapQueryResults:
     """Run an HMM search on the observations; key the solutions by time for dict evidence."""
-    reject_options_not_taken(
-        search, options, "map_query(method='a_star')", passed=("observed",)
-    )
     raw = search(repn, observed=q.observed, **options)
     if isinstance(q.evidence, dict):
         key_solutions_by_time(raw)
@@ -486,18 +515,28 @@ def _hmm_search(
 
 @ovld
 def _solve_map_query(repn: MatVecHMMRepresentation, q):
-    reject_unexpected_options(q.options, "map_query(method='viterbi')")
     return _hmm_search(_viterbi, repn, q)
 
 
 @ovld
 def _solve_map_query(repn: OracleHMMRepresentation, q):
-    return _hmm_search(_a_star, repn, q, **q.options)
+    return _hmm_search(_a_star, repn, q, **_a_star_options(q.options))
 
 
 @ovld
 def _solve_map_query(repn: RecursiveHMMRepresentation, q):
-    return _hmm_search(_recursive_a_star, repn, q, **q.options)
+    return _hmm_search(_recursive_a_star, repn, q, **_a_star_options(q.options))
+
+
+def _a_star_options(o: Any) -> dict[str, Any]:
+    """The keyword arguments of both A* searches."""
+    return dict(
+        num_solutions=o.num_solutions,
+        max_iterations=o.max_iterations,
+        max_time=o.max_time,
+        max_prefixes=o.max_prefixes,
+        debug=o.debug,
+    )
 
 
 @ovld
@@ -517,18 +556,13 @@ def _solve_map_query(repn: MVRHMMRepresentation, q):
     # Imported here so that importing conin does not import torch.
     from conin.algorithms.inference.mvr.viterbi import _mvr_viterbi
 
-    reject_options_not_taken(
-        _mvr_viterbi,
-        q.options,
-        "map_query(method='mvr_viterbi')",
-        passed=("time_horizon", "return_augmented"),
-    )
     raw = _mvr_viterbi(
         repn,
         evidence,
         time_horizon=time_horizon,
         return_augmented=True,
-        **q.options,
+        device=q.options.device,
+        **({} if q.options.dtype is None else dict(dtype=q.options.dtype)),
     )
     if isinstance(evidence, dict):
         raw.map_states(lambda s: dict(enumerate(s.states)))

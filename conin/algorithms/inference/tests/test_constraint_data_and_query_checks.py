@@ -13,6 +13,7 @@ import conin.examples.markov_network as mex
 from conin.algorithms.feasibility import is_feasible
 from conin.config import default_mip_solver
 from conin.constrained_models import ConstrainedGraphicalModel
+from conin.exceptions import InvalidInputError
 from conin.constraints import (
     FactorOracleConstraint,
     OracleConstraint,
@@ -304,13 +305,13 @@ def test_toulbar2_all_variables_is_a_full_query():
         pytest.param("variable_elimination", {}),
     ],
 )
-def test_hmm_solution_with_evidence_raises_type_error(method, kwds):
+def test_hmm_solution_with_evidence_raises(method, kwds):
     # The solutions of an HMM hold only the hidden states, so the option
     # would have no effect.
     with pytest.raises(
-        TypeError,
-        match=rf"^Unexpected options for map_query\(method='{method}'\) on an HMM: "
-        "solution_with_evidence$",
+        InvalidInputError,
+        match=rf"^Option 'solution_with_evidence' of map_query\(method='{method}'\) "
+        "applies only when model is not 'hmm'",
     ):
         map_query(
             hex_.sticky_hmm(),

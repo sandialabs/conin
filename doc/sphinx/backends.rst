@@ -84,9 +84,14 @@ but optimization-based inference will not be able to solve the model.
 
 ``solver="or_topas"`` enumerates several optimal solutions with the
 `or_topas <https://github.com/sandialabs/or_topas>`_ package, which is not
-on PyPI; the conda environment files install it from GitHub. Its
-``solver_options`` may include ``topas_method`` (``"balas"``, the default, or
-``"gurobi_solution_pool"``).
+on PyPI; the conda environment files install it from GitHub. The options
+``num_solutions`` (the number of solutions, 1 by default) and
+``topas_method`` (``"balas"``, the default, or ``"gurobi_solution_pool"``)
+choose what it enumerates; ``solver_options`` are passed to or_topas as
+they are (e.g. ``rel_opt_gap``)::
+
+   results = map_query(pgm, method="integer_program", solver="or_topas",
+                       num_solutions=3)
 
 Toulbar2
 --------

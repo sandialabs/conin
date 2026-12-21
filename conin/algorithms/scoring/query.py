@@ -28,10 +28,10 @@ from conin.graphical_models import (
     GraphicalModel,
     HiddenMarkovModel,
 )
+from conin.options import Options, parse
 from conin.representations.methods import (
     LOG_PROBABILITY_METHODS,
     check_method,
-    reject_unexpected_options,
     representation_kind,
 )
 from conin.representations.unrolled import last_time
@@ -103,7 +103,8 @@ def log_probability_query(
     method: str = "variable_elimination",
     start: int = 0,
     stop: int | None = None,
-    **options: Any,
+    options: Options | None = None,
+    **option_keywords: Any,
 ) -> float:
     """Log-probability of a (partial) assignment, given evidence and the constraints
 
@@ -142,8 +143,11 @@ def log_probability_query(
         ``evidence``, and at least ``start + 1``.  Without constraints a later
         ``stop`` gives the same result; with constraints it sets the horizon
         the constraints see (e.g. the time steps of an HMM constraint).
-    options : dict, optional
-        Options of the method; ``variable_elimination`` takes none.
+    options : conin.options.Options, optional
+        The method options as one object; not with keywords.
+    **option_keywords
+        Options of the method (:mod:`conin.options`); ``variable_elimination``
+        takes none, so any option raises ``TypeError``.
 
     Returns
     -------
@@ -196,6 +200,8 @@ def log_probability_query(
         raise InvalidInputError(
             f"Variables cannot be in both the assignment and the evidence: {both}"
         )
+    what = f"log_probability_query(method={method!r})"
+    opts = parse("log_probability", method, options, option_keywords, what)
     kind = _representation_kind(method)
     repn = cmodel.representation(
         kind,
@@ -203,7 +209,7 @@ def log_probability_query(
             cmodel, variables=[*assignment, *evidence], start=start, stop=stop
         ),
     )
-    query = munch.Munch(assignment=assignment, evidence=evidence, options=options)
+    query = munch.Munch(assignment=assignment, evidence=evidence, options=opts)
     return _solve_log_probability(repn, query)
 
 
@@ -227,9 +233,6 @@ def _check_variables(
 def _variable_elimination(
     repn: VariableEliminationRepresentation, q: munch.Munch
 ) -> float:
-    reject_unexpected_options(
-        q.options, "log_probability_query(method='variable_elimination')"
-    )
     _check_variables(repn.pgm.states, q.assignment, "assignment")
     _check_variables(repn.pgm.states, q.evidence, "evidence")
     return _log_probability_variable_elimination(

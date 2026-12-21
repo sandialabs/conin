@@ -16,7 +16,6 @@ from conin.algorithms.inference.results import (
 from conin.algorithms.util.variable_elimination import max_product
 from conin.io import save_model
 from conin.graphical_models import DiscreteMarkovNetwork
-from conin.representations.methods import reject_unexpected_options
 from conin.representations.variable_elimination import (
     VariableEliminationRepresentation,
 )
@@ -76,14 +75,13 @@ def _solve_variable_elimination(
     ``evidence``, ``timing`` and ``options``).  The options are
     ``write_uai_file`` (save the factor model, with the constraint factors,
     to this file) and ``solution_with_evidence`` (add the evidence to
-    ``solution.states``, as for the integer program and toulbar2).  Other options raise ``TypeError``.  An HMM is
+    ``solution.states``, as for the integer program and toulbar2).  An HMM is
     solved as its unrolled DBN
     (:func:`~conin.algorithms.inference.hmm_results.solve_unrolled_hmm`).
     """
-    options = dict(q.options)
-    write_uai_file = options.pop("write_uai_file", None)
-    solution_with_evidence = options.pop("solution_with_evidence", False)
-    reject_unexpected_options(options, "map_query(method='variable_elimination')")
+    o = q.options
+    write_uai_file = o.write_uai_file
+    solution_with_evidence = o.get("solution_with_evidence")
 
     def _execute() -> RawMapResults:
         if write_uai_file:

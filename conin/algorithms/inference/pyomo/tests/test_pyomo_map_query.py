@@ -57,7 +57,8 @@ def test_network_flow_smoek_constraints():
 
 def test_hmm_unknown_ip_formulation_raises():
     with pytest.raises(
-        InvalidInputError, match="Unexpected ip_formulation value: 'bogus'"
+        InvalidInputError,
+        match="ip_formulation.*'markov_network', 'strictly_feasible' or 'network_flow'",
     ):
         map_query(
             hex_.sticky_hmm(),
@@ -208,8 +209,13 @@ def test_factor_of_probability_zero_has_no_solution(ip_formulation, condition):
 
 
 @needs_mip
-def test_network_flow_warns_about_cut_generation(caplog):
-    with caplog.at_level("WARNING", logger="conin"):
+def test_network_flow_rejects_cut_generation():
+    # Cut generation applies only to the factor formulations (it used to be
+    # ignored with a warning).
+    with pytest.raises(
+        InvalidInputError,
+        match="'use_cut_generation' .* applies only when ip_formulation",
+    ):
         map_query(
             hex_.sticky_hmm(),
             method="integer_program",
@@ -218,7 +224,6 @@ def test_network_flow_warns_about_cut_generation(caplog):
             use_cut_generation=True,
             solver=default_mip_solver,
         )
-    assert "Cut generation is not supported" in caplog.text
 
 
 def _count_constraint(name, state):

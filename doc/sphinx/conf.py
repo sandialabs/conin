@@ -126,3 +126,28 @@ exclude_patterns = ["_build", "Thumbs.db", ".DS_Store"]
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#options-for-html-output
 
 html_theme = "sphinx_rtd_theme"
+
+
+# ``.. options-table:: conin.options.IntegerProgramMapOptions`` renders the
+# options of a class with conin.options.options_table.
+from docutils.parsers.rst import Directive  # noqa: E402
+
+
+class OptionsTable(Directive):
+    required_arguments = 1
+
+    def run(self):
+        import importlib
+
+        from conin.options import options_table
+
+        module, _, name = self.arguments[0].rpartition(".")
+        cls = getattr(importlib.import_module(module), name)
+        self.state_machine.insert_input(
+            options_table(cls).splitlines(), self.state_machine.input_lines.source(0)
+        )
+        return []
+
+
+def setup(app):
+    app.add_directive("options-table", OptionsTable)

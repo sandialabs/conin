@@ -16,7 +16,6 @@ from conin.algorithms.inference.results import (
 )
 from conin.util import try_import
 
-from conin.representations.methods import reject_options_not_taken
 from conin.representations.toulbar2.common import (
     Contradiction,
     Toulbar2FactorRepresentation,
@@ -45,15 +44,10 @@ def _solve_toulbar2(
     """
     if not pytoulbar2_available:
         raise ImportError("method='toulbar2' needs pytoulbar2, which is not installed")
-    options = dict(q.options)
-    verbose = options.pop("verbose", -1)
-    write_uai_file = options.pop("write_uai_file", None)
-    reject_options_not_taken(
-        _solve_cfn,
-        options,
-        "map_query(method='toulbar2')",
-        passed=("timing",),
-    )
+    o = q.options
+    verbose = o.verbose
+    write_uai_file = o.write_uai_file
+    with_evidence = o.get("solution_with_evidence")
     reject_partial_query(q.variables, repn.nodes)
     solver_timer = TicTocTimer()
     solver_timer.tic(None)
@@ -72,7 +66,7 @@ def _solve_toulbar2(
             termination_message="toulbar2 found a contradiction while building the "
             "model: the evidence or the constraints exclude every assignment.",
         )
-    return _solve_cfn(model, timing=q.timing, **options)
+    return _solve_cfn(model, timing=q.timing, solution_with_evidence=with_evidence)
 
 
 def _solve_cfn(

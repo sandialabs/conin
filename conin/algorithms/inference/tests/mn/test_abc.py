@@ -163,19 +163,19 @@ def test_abc_mn_topas_balas_ask_1_solution():
     q = expected_states("abc_mn")
 
     solver_options = dict(
-        num_solutions=1,
         rel_opt_gap=None,
         abs_opt_gap=None,
         solver=mip_solver,
         solver_options={},
         pool_manager=None,
-        topas_method="balas",
     )
     results = map_query(
         example,
         method="integer_program",
         tee=False,
         solver="or_topas",
+        num_solutions=1,
+        topas_method="balas",
         solver_options=solver_options,
     )
     assert len(results.solutions) == 1
@@ -189,18 +189,18 @@ def test_abc_mn_topas_gurobi_ask_1_solution():
     q = expected_states("abc_mn")
 
     solver_options = dict(
-        num_solutions=1,
         rel_opt_gap=None,
         abs_opt_gap=None,
         solver_options={},
         pool_manager=None,
-        topas_method="gurobi_solution_pool",
     )
     results = map_query(
         example,
         method="integer_program",
         tee=False,
         solver="or_topas",
+        num_solutions=1,
+        topas_method="gurobi_solution_pool",
         solver_options=solver_options,
     )
     assert len(results.solutions) == 1
@@ -214,19 +214,19 @@ def test_abc_ranked_mn_topas_balas_ask_2_solution():
     q = expected_states("abc_ranked_mn")
 
     solver_options = dict(
-        num_solutions=2,
         rel_opt_gap=None,
         abs_opt_gap=None,
         solver=mip_solver,
         solver_options={},
         pool_manager=None,
-        topas_method="balas",
     )
     results = map_query(
         example,
         method="integer_program",
         tee=False,
         solver="or_topas",
+        num_solutions=2,
+        topas_method="balas",
         solver_options=solver_options,
     )
     assert len(results.solutions) == 2
@@ -240,18 +240,18 @@ def test_abc_ranked_mn_topas_balas_ask_2_solution():
 def test_abc_ranked_mn_topas_gurobi_ask_2_solution():
     example = examples.abc_ranked_mn()
     solver_options = dict(
-        num_solutions=2,
         rel_opt_gap=None,
         abs_opt_gap=None,
         solver_options={},
         pool_manager=None,
-        topas_method="gurobi_solution_pool",
     )
     results = map_query(
         example,
         method="integer_program",
         tee=False,
         solver="or_topas",
+        num_solutions=2,
+        topas_method="gurobi_solution_pool",
         solver_options=solver_options,
     )
     assert len(results.solutions) == 2
@@ -265,18 +265,18 @@ def test_abc_ranked_mn_topas_gurobi_ask_2_solution():
 def test_abc_ranked_mn_topas_gurobi_ask_2_with_opt_gap_solution():
     example = examples.abc_ranked_mn()
     solver_options = dict(
-        num_solutions=2,
         rel_opt_gap=None,
         abs_opt_gap=0,
         solver_options={},
         pool_manager=None,
-        topas_method="gurobi_solution_pool",
     )
     results = map_query(
         example,
         method="integer_program",
         tee=False,
         solver="or_topas",
+        num_solutions=2,
+        topas_method="gurobi_solution_pool",
         solver_options=solver_options,
     )
     assert len(results.solutions) == 1
@@ -289,19 +289,19 @@ def test_abc_ranked_mn_topas_gurobi_ask_2_with_opt_gap_solution():
 def test_abc_ranked_all_different_mn_topas_balas_ask_1_solution():
     example = examples.abc_ranked_all_different_mn(family="pyomo")
     solver_options = dict(
-        num_solutions=1,
         rel_opt_gap=None,
         abs_opt_gap=None,
         solver=mip_solver,
         solver_options={},
         pool_manager=None,
-        topas_method="balas",
     )
     results = map_query(
         example,
         method="integer_program",
         tee=False,
         solver="or_topas",
+        num_solutions=1,
+        topas_method="balas",
         solver_options=solver_options,
     )
     assert len(results.solutions) == 1
@@ -313,18 +313,18 @@ def test_abc_ranked_all_different_mn_topas_balas_ask_1_solution():
 def test_abc_ranked_all_different_mn_topas_balas_ask_2_solution():
     example = examples.abc_ranked_all_different_mn(family="pyomo")
     solver_options = dict(
-        num_solutions=2,
         rel_opt_gap=None,
         abs_opt_gap=None,
         solver_options={},
         pool_manager=None,
-        topas_method="balas",
     )
     results = map_query(
         example,
         method="integer_program",
         tee=False,
         solver="or_topas",
+        num_solutions=2,
+        topas_method="balas",
         solver_options=solver_options,
     )
     assert len(results.solutions) == 2
@@ -338,18 +338,18 @@ def test_abc_ranked_all_different_mn_topas_balas_ask_2_solution():
 def test_abc_ranked_all_different_mn_topas_gurobi_ask_1_solution():
     example = examples.abc_ranked_all_different_mn(family="pyomo")
     solver_options = dict(
-        num_solutions=1,
         rel_opt_gap=None,
         abs_opt_gap=None,
         solver_options={},
         pool_manager=None,
-        topas_method="gurobi_solution_pool",
     )
     results = map_query(
         example,
         method="integer_program",
         tee=False,
         solver="or_topas",
+        num_solutions=1,
+        topas_method="gurobi_solution_pool",
         solver_options=solver_options,
     )
     assert len(results.solutions) == 1
@@ -362,18 +362,18 @@ def test_abc_ranked_all_different_mn_topas_gurobi_ask_1_solution():
 def test_abc_ranked_all_different_mn_topas_gurobi_ask_2_solution():
     example = examples.abc_ranked_all_different_mn(family="pyomo")
     solver_options = dict(
-        num_solutions=2,
         rel_opt_gap=None,
         abs_opt_gap=None,
         solver_options={},
         pool_manager=None,
-        topas_method="gurobi_solution_pool",
     )
     results = map_query(
         example,
         method="integer_program",
         tee=False,
         solver="or_topas",
+        num_solutions=2,
+        topas_method="gurobi_solution_pool",
         solver_options=solver_options,
     )
     assert len(results.solutions) == 2
