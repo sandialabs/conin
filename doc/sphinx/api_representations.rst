@@ -16,9 +16,10 @@ Builders are registered per ``(kind, model_type, constraint_family)``. The
 registry also decides which constraint families a constrained model accepts:
 a family is accepted for a model type if some builder is registered for it,
 and constraints of several families can be combined if one builder is
-registered for all of them (``smoek`` with ``pyomo`` for ``"pyomo"`` and
-``"pyomo_network_flow"``, with ``toulbar2`` for ``"toulbar2"``, and with
-``factor_oracle`` for ``"variable_elimination"``). The builder then applies
+registered for all of them (``smoek`` with ``pyomo`` for ``"pyomo"``,
+``"pyomo_strictly_feasible"`` and ``"pyomo_network_flow"``, with
+``toulbar2`` for ``"toulbar2"``, and with ``factor_oracle`` for
+``"variable_elimination"``). The builder then applies
 the constraints family by family.
 
 .. list-table:: Registered kinds and constraint families
@@ -32,6 +33,10 @@ the constraints family by family.
      - MN, BN, DBN, HMM
      - ``pyomo``, ``smoek``
      - ``integer_program``
+   * - ``"pyomo_strictly_feasible"``
+     - MN, BN, DBN, HMM
+     - ``pyomo``, ``smoek``
+     - ``integer_program`` with ``ip_formulation="strictly_feasible"``
    * - ``"pyomo_network_flow"``
      - HMM
      - ``pyomo``, ``smoek``
@@ -115,6 +120,22 @@ Pyomo
 .. autoclass:: conin.representations.pyomo.PyomoHMMRepresentation
    :show-inheritance:
 
+.. autoclass:: conin.representations.pyomo.PyomoStrictlyFeasibleFactorRepresentation
+   :members:
+   :show-inheritance:
+
+.. autoclass:: conin.representations.pyomo.PyomoStrictlyFeasibleMNRepresentation
+   :show-inheritance:
+
+.. autoclass:: conin.representations.pyomo.PyomoStrictlyFeasibleBNRepresentation
+   :show-inheritance:
+
+.. autoclass:: conin.representations.pyomo.PyomoStrictlyFeasibleDBNRepresentation
+   :show-inheritance:
+
+.. autoclass:: conin.representations.pyomo.PyomoStrictlyFeasibleHMMRepresentation
+   :show-inheritance:
+
 .. autoclass:: conin.representations.pyomo.PyomoNetworkFlowHMMRepresentation
    :members:
    :show-inheritance:
@@ -122,8 +143,6 @@ Pyomo
 .. autoclass:: conin.representations.pyomo.PyomoVarWrapper
    :members:
    :show-inheritance:
-
-.. autofunction:: conin.representations.pyomo.common.apply_pyomo_constraints
 
 Toulbar2
 --------

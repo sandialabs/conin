@@ -122,7 +122,7 @@ def test_apply_constraints_checks_every_family_before_applying_any():
 
 
 def test_pyomo_applier_rejects_other_families():
-    common = importlib.import_module("conin.representations.pyomo.common")
+    common = importlib.import_module("conin.representations.pyomo.factor_repn.common")
     with pytest.raises(TypeError, match="pyomo backend does not apply .* 'toulbar2'"):
         common.apply_pyomo_constraints(
             pgm=None, constraints=(_tb2_con,), model=object(), data=None
@@ -134,7 +134,7 @@ def test_pyomo_applier_rejects_other_families():
 
 
 def test_pyomo_applier_without_constraints_returns_the_model():
-    common = importlib.import_module("conin.representations.pyomo.common")
+    common = importlib.import_module("conin.representations.pyomo.factor_repn.common")
     model = object()
     assert (
         common.apply_pyomo_constraints(pgm=None, constraints=(), model=model, data=1)

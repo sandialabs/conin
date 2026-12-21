@@ -1,7 +1,7 @@
 """Generic solve and solution parsing for the Pyomo MAP query models.
 
-The models are built by the ``"pyomo"`` representations
-(:mod:`conin.representations.pyomo`); this module only solves them.
+The models are built by the ``"pyomo"`` and ``"pyomo_strictly_feasible"``
+representations (:mod:`conin.representations.pyomo`); this module only solves them.
 """
 
 from collections.abc import Mapping
@@ -23,10 +23,10 @@ from conin.algorithms.inference.results import (
     finish,
 )
 from conin.representations.methods import reject_options_not_taken
-from conin.representations.pyomo.common import (
+from conin.representations.pyomo import (
     C5LazyCutGenerator,
     PyomoFactorRepresentation,
-    has_omitted_c5,
+    PyomoStrictlyFeasibleFactorRepresentation,
 )
 from conin.util import try_import
 
@@ -68,6 +68,23 @@ def termination_of(res: Any) -> tuple[TerminationCondition, str | None]:
     return TerminationCondition.solver_error, (
         f"The MIP solver failed ({detail})" + (f": {message}" if message else ".")
     )
+
+
+def infeasible_condition(model: Any, tc: TerminationCondition) -> TerminationCondition:
+    """Return ``infeasible`` for an infeasible strictly feasible ``model``, else ``tc``.
+
+    :func:`termination_of` cannot tell an infeasible MAP integer program
+    from one whose zero-probability rows were left out
+    (``infeasible_or_zero_probability``).  A ``"pyomo_strictly_feasible"``
+    model keeps those rows (``model.strictly_feasible``), so when it is
+    infeasible the evidence or the constraints exclude every assignment.
+    """
+    if (
+        tc == TerminationCondition.infeasible_or_zero_probability
+        and model.strictly_feasible
+    ):
+        return TerminationCondition.infeasible
+    return tc
 
 
 def solve_model(
@@ -206,8 +223,11 @@ def requested_solutions(
     return (solver_options or {}).get("num_solutions")
 
 
-def _solve_pyomo(repn: PyomoFactorRepresentation, q: munch.Munch) -> RawMapResults:
-    """Solve a MAP query on a ``"pyomo"`` representation of an MN, BN or DBN.
+def _solve_pyomo(
+    repn: PyomoFactorRepresentation | PyomoStrictlyFeasibleFactorRepresentation,
+    q: munch.Munch,
+) -> RawMapResults:
+    """Solve a MAP query on a ``"pyomo"`` or ``"pyomo_strictly_feasible"`` representation of an MN, BN or DBN.
 
     ``q`` is the query of :func:`~conin.algorithms.inference.map_query` (``variables``,
     ``evidence``, ``timing`` and ``options``).  The options are
@@ -262,7 +282,11 @@ def solve_pyomo_map_query_model(
     If the solver proves the model infeasible (the evidence or the
     constraints exclude every assignment, or leave only zero-probability
     rows of the factors), the result has no solution and the termination
-    condition ``infeasible_or_zero_probability``.  A solver limit or failure
+    condition ``infeasible_or_zero_probability``.  A model of the
+    ``"pyomo_strictly_feasible"`` representation keeps the zero-probability
+    rows, so it is infeasible only if the evidence or the constraints
+    exclude every assignment: the termination condition is then
+    ``infeasible`` (:func:`infeasible_condition`).  A solver limit or failure
     gives no solution either, with ``status`` ``"aborted"`` or ``"error"``
     and the solver's termination in ``termination_message``
     (:func:`termination_of`).
@@ -309,7 +333,7 @@ def _solve_ip_model(
         timer.tic("optimize_map_query_model - START")
 
     cut_stats = None
-    if has_omitted_c5(model) and solver != "gurobi":
+    if model.has_omitted_c5 and solver != "gurobi":
         raise NotImplementedError(
             f"The c5 constraints were omitted, but cut generation is not supported for solver={solver}."
         )
@@ -324,6 +348,7 @@ def _solve_ip_model(
         aos_solutions, solve_time, tc, message = solve_with_or_topas(
             model, solver_options, tee=tee
         )
+        tc = infeasible_condition(model, tc)
 
         if timing:  # pragma:nocover
             timer.toc("Completed optimization")
@@ -347,7 +372,7 @@ def _solve_ip_model(
                 opt.set_gurobi_param(key, val)
 
         cut_generator = None
-        if has_omitted_c5(model):
+        if model.has_omitted_c5:
             cut_generator = C5LazyCutGenerator(
                 model,
                 user_cuts=c5_user_cuts,
@@ -369,6 +394,7 @@ def _solve_ip_model(
         res = opt.solve(tee=tee, save_results=False)
         solve_time = solver_timer.toc(None)
         tc, message = termination_of(res)
+        tc = infeasible_condition(model, tc)
 
         if timing:  # pragma:nocover
             timer.toc("Completed optimization")
@@ -401,6 +427,7 @@ def _solve_ip_model(
         solver_timer = TicTocTimer()
         solver_timer.tic(None)
         res, tc, message = solve_model(opt, model, tee=tee)
+        tc = infeasible_condition(model, tc)
         solve_time = solver_timer.toc(None)
 
         if timing:  # pragma:nocover

@@ -50,6 +50,12 @@ TOL = 1e-6
 # (name, method, options, constraint families; None is no constraint)
 STATIC_METHODS = [
     ("integer_program", "integer_program", {}, [None, "pyomo", "smoek"]),
+    (
+        "strictly_feasible",
+        "integer_program",
+        {"ip_formulation": "strictly_feasible"},
+        [None, "pyomo", "smoek"],
+    ),
     ("toulbar2", "toulbar2", {}, [None, "toulbar2", "smoek"]),
     (
         "variable_elimination",
@@ -71,8 +77,11 @@ HMM_METHODS = STATIC_METHODS + [
 ]
 
 
+MIP_METHODS = ("integer_program", "strictly_feasible", "network_flow")
+
+
 def _available(name):
-    if name in ("integer_program", "network_flow"):
+    if name in MIP_METHODS:
         return default_mip_solver is not None
     if name == "toulbar2":
         return bool(pytoulbar2_available)
@@ -264,9 +273,6 @@ def _ids(kinds):
         for kind in kinds
         for i in range(NUM_CASES)
     ]
-
-
-MIP_METHODS = ("integer_program", "network_flow")
 
 
 @pytest.mark.parametrize("kind,i", _ids(KINDS))
@@ -529,6 +535,8 @@ def _set_pyomo_assignment(repn, model, x):
         rows.setdefault((i, j), []).append(internal[r] == state)
     for (i, j), var in model.y.items():
         var.set_value(int(all(rows[i, j])))
+    if hasattr(model, "infinite_loglikelihood"):
+        model.infinite_loglikelihood.fix(0)
 
 
 def _pyomo_constraints_hold(model):

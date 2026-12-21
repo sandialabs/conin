@@ -66,19 +66,23 @@ METHODS = {
         ("toulbar2", {}),
         ("integer_program", {}),
         ("integer_program", dict(use_cut_generation=True)),
+        ("integer_program", dict(ip_formulation="strictly_feasible")),
     ],
     "pyomo": [
         ("integer_program", {}),
         ("integer_program", dict(use_cut_generation=True)),
+        ("integer_program", dict(ip_formulation="strictly_feasible")),
     ],
     "smoek": [
         ("integer_program", {}),
+        ("integer_program", dict(ip_formulation="strictly_feasible")),
         ("toulbar2", {}),
         ("variable_elimination", {}),
     ],
     "toulbar2": [("toulbar2", {})],
     "library": [
         ("integer_program", {}),
+        ("integer_program", dict(ip_formulation="strictly_feasible")),
         ("toulbar2", {}),
         ("variable_elimination", {}),
     ],

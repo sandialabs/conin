@@ -134,40 +134,35 @@ def extract_factor_representation_(
         if isinstance(factor.values, dict):
             indices = list(sorted(factor.values.keys()))
 
-        # Compute values of assignments, normalizing if all values are zero
+        # The values of the assignments.  A factor whose values are all zero
+        # gets no weights: every assignment has probability zero.
         if isinstance(factor.values, dict):
             values = [factor.values[index] for index in indices]
         else:
             values = factor.values
         total = sum(values)
-        if total == 0.0:
-            values = [1 / len(values)] * size
-            total = 1.0
 
         # v
         if isinstance(factor.values, dict):
             if len(vars) == 1:
                 for j, assignment in enumerate(indices):
                     value = factor.values[assignment]
-                    if values[j] > 0:
-                        for key in vars:
-                            value = assignment
-                            key = var_index_map.get(key, key)
-                            v[i, j, key] = State(value)
+                    for key in vars:
+                        value = assignment
+                        key = var_index_map.get(key, key)
+                        v[i, j, key] = State(value)
             else:
                 for j, assignment in enumerate(indices):
                     value = factor.values[assignment]
-                    if values[j] > 0:
-                        for k, key in enumerate(vars):
-                            value = assignment[k]
-                            key = var_index_map.get(key, key)
-                            v[i, j, key] = State(value)
-        else:
-            for j, assignment in enumerate(factor.assignments(pgm_states)):
-                if values[j] > 0:
-                    for key, value in assignment:
+                    for k, key in enumerate(vars):
+                        value = assignment[k]
                         key = var_index_map.get(key, key)
                         v[i, j, key] = State(value)
+        else:
+            for j, assignment in enumerate(factor.assignments(pgm_states)):
+                for key, value in assignment:
+                    key = var_index_map.get(key, key)
+                    v[i, j, key] = State(value)
 
         # w
         for j in range(size):

@@ -125,7 +125,7 @@ Representations and dispatch
   model type needs a ``GraphicalModel`` subclass and registered builders,
   and no list to edit.
 - Each backend has one function that applies the constraints of a family
-  (``apply_pyomo_constraints``, ``apply_toulbar2_constraints``,
+  (e.g. ``apply_toulbar2_constraints`` and
   ``apply_variable_elimination_constraints``). Each passes ``apply_constraints``
   (``conin.representations.base``) a table from family to applier;
   ``apply_constraints`` applies the constraints family by family and

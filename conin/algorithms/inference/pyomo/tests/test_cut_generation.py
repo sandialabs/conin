@@ -14,9 +14,8 @@ from conin.examples import markov_network as examples
 from conin.graphical_models import random_mn
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.algorithms.inference.pyomo import solve_pyomo_map_query_model
-from conin.representations.pyomo import common
-from conin.representations.pyomo.mn import build_pyomo_mn_representation
-from conin.representations.pyomo.common import has_omitted_c5
+from conin.representations.pyomo.factor_repn import common
+from conin.representations.pyomo import build_pyomo_mn_representation
 from conin.algorithms.inference.pyomo.solve import solve_model
 from conin.algorithms.inference import map_query
 from conin.algorithms.inference.pyomo import CutStats
@@ -48,9 +47,9 @@ def test_omit_c5_model():
     full = repn.create_model()
     small = repn.create_model(omit_c5=True)
 
-    assert not has_omitted_c5(full)
+    assert not full.has_omitted_c5
     assert hasattr(full, "c5")
-    assert has_omitted_c5(small)
+    assert small.has_omitted_c5
     assert not hasattr(small, "c5")
     assert len(small.c5_cuts) == 0
     assert small.nconstraints() < full.nconstraints()

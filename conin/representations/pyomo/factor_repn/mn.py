@@ -7,7 +7,7 @@ from conin.constraints.base import Constraint
 from conin.graphical_models import DiscreteMarkovNetwork
 from conin.representations.base import ConstrainedModel, register_representation
 
-from .factor_repn import factor_representation_of_mn
+from .extract import factor_representation_of_mn
 
 from .common import PyomoFactorRepresentation
 

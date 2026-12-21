@@ -29,7 +29,8 @@ from conin.representations.matvec.hmm import MatVecHMMRepresentation
 from conin.util import State
 from conin.util.constraint_data import merge_constraint_data
 
-from .common import PyomoVarWrapper, apply_pyomo_constraints
+from .factor_repn.common import PyomoVarWrapper
+from .constraints import apply_pyomo_constraints
 
 
 def _create_index_sets(

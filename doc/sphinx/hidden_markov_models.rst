@@ -182,7 +182,10 @@ for A* and rejection sampling; no constraints, oracle or smoek constraints),
 ``"variable_elimination"`` (the factors of the unrolled model; no constraints,
 factor-oracle or smoek constraints), ``"pyomo"`` (the integer program of the
 unrolled model; no constraints, Pyomo or smoek constraints),
-``"pyomo_network_flow"`` (the network-flow integer program; no constraints,
+``"pyomo_strictly_feasible"`` (the same integer program, keeping the
+factor configurations with probability 0 at a large penalty so that it is
+feasible whenever the constraints and evidence are; no constraints, Pyomo
+or smoek constraints), ``"pyomo_network_flow"`` (the network-flow integer program; no constraints,
 Pyomo or smoek constraints), ``"toulbar2"`` (the cost function network of
 the unrolled model; no constraints, Toulbar2 or smoek constraints) and
 ``"mvr"`` (no constraints or MVR constraints; the built MVRs, aligned to the
