@@ -352,19 +352,6 @@ def test_unknown_topas_method_raises(monkeypatch):
         )
 
 
-def test_network_flow_lp_finds_one_solution():
-    from conin.exceptions import InvalidInputError
-
-    with pytest.raises(InvalidInputError, match="num_solutions must be 1, got 2"):
-        map_query(
-            hex_.sticky_hmm(),
-            method="integer_program",
-            ip_formulation="network_flow",
-            evidence=["o0"],
-            num_solutions=2,
-        )
-
-
 class _StoppingSolver:
     """A Pyomo solver stand-in whose solve stops with ``termination``."""
 

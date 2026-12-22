@@ -13,14 +13,10 @@ from typing import Any, ClassVar
 import munch
 
 from conin.config import mip_solver
-from conin.exceptions import (
-    InfeasibleQueryError,
-    InvalidInputError,
-)
+from conin.exceptions import InfeasibleQueryError
 from conin.graphical_models import HiddenMarkovModel
 from conin.algorithms.inference.hmm_results import key_solutions_by_time
 from conin.algorithms.inference.pyomo.solve import (
-    check_num_solutions,
     requested_solutions,
     solve_model,
     solve_with_or_topas,
@@ -87,9 +83,9 @@ def _solve_network_flow(
             **options,
         )
     else:
-        raw = _lp_inference(
-            repn, observed=q.observed, num_solutions=o.num_solutions, **options
-        )
+        # The options allow num_solutions > 1 only with or_topas.
+        assert o.num_solutions == 1
+        raw = _lp_inference(repn, observed=q.observed, **options)
     if isinstance(q.evidence, dict):
         key_solutions_by_time(raw)
     return raw
@@ -99,19 +95,12 @@ def _lp_inference(
     repn: PyomoNetworkFlowHMMRepresentation,
     *,
     observed: list[Any],
-    num_solutions: int = 1,
     solver: str | None = None,
     solver_options: Mapping[str, Any] | None = None,
     debug: bool = False,
     quiet: bool = True,
 ) -> RawMapResults:
-    """Solve the network-flow LP of an unconstrained HMM (``num_solutions`` must be 1)."""
-    if num_solutions != 1:
-        raise InvalidInputError(
-            "lp_inference finds one solution; num_solutions must be 1, got "
-            f"{num_solutions}"
-        )
-
+    """Solve the network-flow LP of an unconstrained HMM (one solution)."""
     if debug:
         tic("Generating Model - START")
     timer = TicTocTimer()
@@ -179,7 +168,6 @@ def _ip_inference(
     topas_method: str = "balas",
 ) -> RawMapResults:
     """Solve the network-flow integer program of a constrained HMM (or with ``solver="or_topas"``)."""
-    check_num_solutions(solver, num_solutions)
     hmm = repn.hidden_markov_model
     if debug:
         tic("Generating Model - START")

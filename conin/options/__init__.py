@@ -114,23 +114,35 @@ def parse(
                 f"Unexpected options for {what}: {', '.join(unknown)} "
                 f"(it takes: {', '.join(cls.model_fields) or 'no options'})"
             ) from None
-        details = "; ".join(
-            f"{'.'.join(map(str, e['loc']))}={e['input']!r}: {e['msg']}"
-            for e in error.errors()
+        raise _invalid(error, what) from None
+
+
+def _invalid(error: ValidationError, what: str) -> InvalidInputError:
+    details = "; ".join(
+        (
+            f"{'.'.join(map(str, e['loc'])) or 'options'}={e['input']!r}: {e['msg']}"
+            if e["loc"]
+            else e["msg"].removeprefix("Value error, ")
         )
-        raise InvalidInputError(f"Invalid options for {what}: {details}") from None
+        for e in error.errors()
+    )
+    return InvalidInputError(f"Invalid options for {what}: {details}")
 
 
-def with_default(options: Options, **values: Any) -> Options:
+def with_default(options: Options, what: str, **values: Any) -> Options:
     """``options`` with ``values`` for the options the user left unset.
 
     For defaults that are resolved per query (e.g. the MIP solver found),
-    so that the ``applies`` conditions see the value that is used.
+    so that the ``applies`` conditions and the class's rules see the value
+    that is used.
     """
     given = options.model_dump(exclude_unset=True)
-    return type(options).model_validate(
-        {**{k: v for k, v in values.items() if k not in given}, **given}
-    )
+    try:
+        return type(options).model_validate(
+            {**{k: v for k, v in values.items() if k not in given}, **given}
+        )
+    except ValidationError as error:
+        raise _invalid(error, what) from None
 
 
 def options_table(cls: type[Options]) -> str:

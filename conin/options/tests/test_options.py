@@ -145,7 +145,7 @@ def test_with_default_fills_unset_options_only():
     from conin.options import with_default
 
     opts = parse("map", "integer_program", None, dict(tee=True), "q")
-    filled = with_default(opts, solver="gurobi", tee=False)
+    filled = with_default(opts, "q", solver="gurobi", tee=False)
     assert filled.solver == "gurobi" and filled.tee is True
     assert filled.model_fields_set == {"solver", "tee"}
     # The solver found decides what applies: cuts need gurobi.
@@ -158,6 +158,7 @@ def test_with_default_fills_unset_options_only():
                 dict(c5_user_cuts=True, use_cut_generation=True),
                 "q",
             ),
+            "q",
             solver="gurobi",
         ),
         MN,
@@ -224,3 +225,17 @@ def test_topas_method_applies_only_to_or_topas():
         _started(solver="glpk", topas_method="balas")
     with pytest.raises(InvalidInputError, match="topas_method='nope'"):
         _started(solver="or_topas", topas_method="nope")
+
+
+def test_several_solutions_need_or_topas():
+    from conin.options import with_default
+
+    parse("map", "integer_program", None, dict(num_solutions=3, solver="or_topas"), "q")
+    with pytest.raises(
+        InvalidInputError, match="num_solutions=3 needs solver='or_topas'"
+    ):
+        parse("map", "integer_program", None, dict(num_solutions=3, solver="glpk"), "q")
+    # Without a solver it is checked once map_query fills in the default one.
+    opts = parse("map", "integer_program", None, dict(num_solutions=3), "q")
+    with pytest.raises(InvalidInputError, match="needs solver='or_topas'"):
+        with_default(opts, "q", solver="glpk")

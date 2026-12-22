@@ -138,15 +138,6 @@ _CONIN_OPTION_HINTS = {
 }
 
 
-def check_num_solutions(solver: str | None, num_solutions: int) -> None:
-    """Raise unless ``num_solutions`` is 1 or the solver is or_topas."""
-    if num_solutions != 1 and solver != "or_topas":
-        raise InvalidInputError(
-            f"num_solutions={num_solutions} needs solver='or_topas' "
-            f"(solver={solver!r} finds one solution)"
-        )
-
-
 def solve_with_or_topas(
     model: Any,
     solver_options: Mapping[str, Any] | None,
@@ -178,8 +169,7 @@ def solve_with_or_topas(
     ImportError
         If or_topas is not installed.
     InvalidInputError
-        For an unknown ``topas_method``, or ``solver_options`` that set a
-        CONIN option.
+        For ``solver_options`` that set a CONIN option.
     """
     if not or_topas_available:
         raise ImportError("solver='or_topas' needs or_topas, which is not installed")
@@ -188,12 +178,12 @@ def solve_with_or_topas(
         solver_options,
         {"num_solutions": None, "tee": None, "topas_method": None},
     )
-    if topas_method == "balas":
-        generate = aos.enumerate_binary_solutions
-    elif topas_method == "gurobi_solution_pool":
-        generate = aos.gurobi_generate_solutions
-    else:
-        raise InvalidInputError(f"Asked for {topas_method=}, which is not supported")
+    # topas_method is checked by the options (IntegerProgramMapOptions).
+    generate = (
+        aos.gurobi_generate_solutions
+        if topas_method == "gurobi_solution_pool"
+        else aos.enumerate_binary_solutions
+    )
 
     solver_timer = TicTocTimer()
     solver_timer.tic(None)
@@ -340,7 +330,6 @@ def _solve_ip_model(
     (:func:`termination_of`).
     """
     solver = mip_solver(solver)
-    check_num_solutions(solver, num_solutions)
     if timing:  # pragma:nocover
         timer = TicTocTimer()
         timer.tic("optimize_map_query_model - START")

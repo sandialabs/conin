@@ -8,7 +8,7 @@ class with :class:`PyomoSolverOptions`.
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 
 from .base import Options, opt
 from .when import Not, OneOf, When
@@ -114,6 +114,17 @@ class IntegerProgramMapOptions(SolutionWithEvidence, NumSolutions, PyomoSolverOp
     @classmethod
     def _default_formulation(cls, value: Any) -> Any:
         return "markov_network" if value is None else value
+
+    @model_validator(mode="after")
+    def _several_solutions_need_or_topas(self) -> "IntegerProgramMapOptions":
+        # Checked again when map_query fills in the default solver.
+        n, solver = self._peek("num_solutions"), self._peek("solver")
+        if n != 1 and solver is not None and solver != "or_topas":
+            raise ValueError(
+                f"num_solutions={n} needs solver='or_topas' "
+                f"(solver={solver!r} finds one solution)"
+            )
+        return self
 
 
 class Toulbar2MapOptions(SolutionWithEvidence):

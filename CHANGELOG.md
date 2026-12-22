@@ -748,8 +748,7 @@ Inference
   every formulation; above 1 it needs solver="or_topas" (InvalidInputError
   otherwise), and solver="or_topas" without it finds one solution (it found
   up to or_topas's default of 10). topas_method is "balas" (the default) or
-  "gurobi_solution_pool". ip_inference and solve_pyomo_map_query_model take
-  them as keywords too. solver_options are passed to the solver as they
+  "gurobi_solution_pool". solver_options are passed to the solver as they
   are, and raise InvalidInputError if they set an option CONIN sets itself:
   num_solutions, tee or topas_method for or_topas, and with cut generation
   on Gurobi LazyConstraints (and PreCrush with c5_user_cuts) to another

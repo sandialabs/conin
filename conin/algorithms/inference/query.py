@@ -381,7 +381,7 @@ def map_query(
         # checks of the model and evidence.
         found = conin.config.default_mip_solver
         if found is not None:
-            opts = with_default(opts, solver=found)
+            opts = with_default(opts, what, solver=found)
     cmodel = ConstrainedGraphicalModel.ensure(pgm)
     start_options(opts, _context(cmodel), what)
     observed = None
