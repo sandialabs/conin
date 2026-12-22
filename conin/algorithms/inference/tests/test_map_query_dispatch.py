@@ -48,6 +48,7 @@ from conin.representations.toulbar2 import (
     Toulbar2HMMRepresentation,
     Toulbar2MNRepresentation,
 )
+from conin.options import Context, parse, start as start_options
 from conin.util import try_import
 from conin.algorithms.inference.pyomo import NetworkFlowSolution
 from conin.algorithms.inference.results import MapSolution
@@ -140,10 +141,8 @@ def test_unknown_method_raises_value_error():
     ],
 )
 def test_method_to_representation_kind(method, options, kind):
-    options = dict(options)
-    assert mq._representation_kind(method, _cmodel("hmm"), options) == kind
-    # ip_formulation is consumed: it never reaches the solver.
-    assert "ip_formulation" not in options
+    opts = _options(method, **options)
+    assert mq._representation_kind(method, _cmodel("hmm"), opts) == kind
 
 
 @pytest.mark.parametrize(
@@ -159,12 +158,13 @@ def test_method_to_representation_kind(method, options, kind):
     ids=["oracle", "none", "recursive"],
 )
 def test_a_star_kind_depends_on_the_constraint_family(cmodel, kind):
-    assert mq._representation_kind("a_star", cmodel(), {}) == kind
+    assert mq._representation_kind("a_star", cmodel(), _options("a_star")) == kind
 
 
 def test_unknown_ip_formulation_raises_value_error():
     with pytest.raises(
-        InvalidInputError, match="Unexpected ip_formulation value: 'bogus'"
+        InvalidInputError,
+        match="ip_formulation.*'markov_network', 'strictly_feasible' or 'network_flow'",
     ):
         map_query(
             hex_.sticky_hmm(),
@@ -312,6 +312,13 @@ def test_each_representation_kind_builds_its_class(model, kind, kwds, cls):
     assert cls in OVERLOADS
 
 
+def _options(method, model="hmm", **kwds):
+    """Parsed, tracked options of ``map_query(method=...)``."""
+    opts = parse("map", method, None, kwds, method)
+    start_options(opts, Context(model=model), method)
+    return opts
+
+
 def _query(**kwds):
     q = munch.Munch(
         variables=None,
@@ -341,7 +348,11 @@ def test_pyomo_overloads_solve(model, kwds, expected):
     cmodel = _cmodel(model)
     repn = cmodel.representation("pyomo")
     results = mq._solve_map_query(
-        repn, _query(options=dict(solver=default_mip_solver), **kwds)
+        repn,
+        _query(
+            options=_options("integer_program", model, solver=default_mip_solver),
+            **kwds,
+        ),
     )
     reference = map_query(cmodel, method="integer_program", solver=default_mip_solver)
     assert results.solution.states == reference.solution.states
@@ -353,7 +364,10 @@ def test_pyomo_overloads_solve(model, kwds, expected):
 def test_toulbar2_hmm_overload_solves():
     cmodel = _cmodel("hmm")
     repn = cmodel.representation("toulbar2", start=0, stop=4)
-    results = mq._solve_map_query(repn, _query(model=cmodel.model, evidence=OBSERVED))
+    results = mq._solve_map_query(
+        repn,
+        _query(model=cmodel.model, evidence=OBSERVED, options=_options("toulbar2")),
+    )
     assert results.solution.states == ["h0"] * 5
 
 

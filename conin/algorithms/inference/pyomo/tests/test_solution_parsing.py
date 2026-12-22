@@ -10,7 +10,6 @@ network-flow parser used to return ``variable_value`` instead of ``states``.
 import importlib
 import types
 
-import munch
 import pyomo.environ as pyo
 from pyomo.opt import SolverResults, SolverStatus, TerminationCondition as PTC
 import pytest
@@ -252,6 +251,7 @@ def test_network_flow_or_topas_solutions(monkeypatch):
         ip_formulation="network_flow",
         evidence=["o0", "o1", "o1"],
         solver="or_topas",
+        num_solutions=2,
     )
     assert [s.states for s in results.solutions] == PATHS
     assert results.solution is results.solutions[0]
@@ -274,6 +274,7 @@ def test_map_query_network_flow_or_topas_with_dict_evidence(monkeypatch):
         ip_formulation="network_flow",
         evidence={0: "o0", 1: "o1", 2: "o1"},
         solver="or_topas",
+        num_solutions=2,
     )
     assert [s.states for s in results.solutions] == [dict(enumerate(p)) for p in PATHS]
     assert results.solution.states == {0: "h0", 1: "h0", 2: "h1"}
@@ -290,7 +291,9 @@ def test_integer_program_or_topas_solutions(monkeypatch):
         return result
 
     _use_aos(monkeypatch, solutions_for)
-    results = map_query(mex.abc_mn(), method="integer_program", solver="or_topas")
+    results = map_query(
+        mex.abc_mn(), method="integer_program", solver="or_topas", num_solutions=2
+    )
     assert [s.states for s in results.solutions] == assignments
     assert results.solution is results.solutions[0]
     assert [s.solver_objective for s in results.solutions] == [0.0, -1.0]
@@ -338,27 +341,14 @@ def test_or_topas_not_installed_raises_import_error(monkeypatch):
 
 def test_unknown_topas_method_raises(monkeypatch):
     _use_aos(monkeypatch, lambda model: [])
-    with pytest.raises(InvalidInputError, match="not supported"):
+    with pytest.raises(InvalidInputError, match="topas_method='nope'"):
         map_query(
             hex_.sticky_h0_count_hmm(family="pyomo"),
             method="integer_program",
             ip_formulation="network_flow",
             evidence=["o0"],
             solver="or_topas",
-            solver_options=munch.Munch(topas_method="nope"),
-        )
-
-
-def test_network_flow_lp_finds_one_solution():
-    from conin.exceptions import InvalidInputError
-
-    with pytest.raises(InvalidInputError, match="num_solutions must be 1, got 2"):
-        map_query(
-            hex_.sticky_hmm(),
-            method="integer_program",
-            ip_formulation="network_flow",
-            evidence=["o0"],
-            num_solutions=2,
+            topas_method="nope",
         )
 
 
@@ -440,7 +430,7 @@ def test_or_topas_with_fewer_solutions_than_asked_for(monkeypatch):
         mex.abc_mn(),
         method="integer_program",
         solver="or_topas",
-        solver_options={"num_solutions": 3},
+        num_solutions=3,
     )
     assert len(results.solutions) == 1
     assert results.termination_condition == "insufficient_solutions"

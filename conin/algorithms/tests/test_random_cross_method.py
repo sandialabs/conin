@@ -361,11 +361,12 @@ def test_or_topas_top_k_agrees_with_brute_force(kind, i, ip_formulation, family)
     best = scores(kind, i, family is not None)
     options = {} if ip_formulation == "default" else {"ip_formulation": ip_formulation}
     model = constrained_model(c, family)
-    solver_options = dict(num_solutions=k, solver=default_mip_solver)
+    solver_options = dict(solver=default_mip_solver)
     results = map_query(
         model,
         method="integer_program",
         solver="or_topas",
+        num_solutions=k,
         solver_options=solver_options,
         **c.query,
         **options,

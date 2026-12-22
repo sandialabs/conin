@@ -1,9 +1,8 @@
-"""The ``solver_options`` and ``tee`` reach the solvers.
+"""The ``solver_options``, ``tee``, ``num_solutions`` and ``topas_method`` reach the solvers.
 
-The or_topas paths must not change the caller's ``solver_options``: they used
-to ``pop("topas_method")`` from the caller's dict, so a second call with the
-same dict silently used the default ``"balas"`` method. or_topas is an
-optional dependency, so these tests replace it with a stub that records the
+``solver_options`` are passed as they are, and may not set what CONIN sets
+(``num_solutions``, ``tee`` and ``topas_method`` for or_topas, the cut
+parameters for gurobi). or_topas is an optional dependency, so these tests replace it with a stub that records the
 options it gets and then stops the solve.  Both or_topas paths go through
 :func:`~conin.algorithms.inference.pyomo.solve.solve_with_or_topas`, so the
 stub replaces or_topas in its module.
@@ -21,6 +20,7 @@ import pytest
 import conin.examples.hidden_markov_model as hex_
 import conin.examples.markov_network as mex
 from conin.algorithms.inference import map_query
+from conin.exceptions import InvalidInputError
 
 solve_module = importlib.import_module("conin.algorithms.inference.pyomo.solve")
 network_flow_module = importlib.import_module(
@@ -46,17 +46,18 @@ def _stub_aos(calls):
     )
 
 
-def _solve_mn(solver_options, tee=False):
+def _solve_mn(solver_options, tee=False, **options):
     return map_query(
         mex.abc_mn(),
         method="integer_program",
         solver="or_topas",
         solver_options=solver_options,
         tee=tee,
+        **options,
     )
 
 
-def _solve_network_flow(solver_options, tee=False):
+def _solve_network_flow(solver_options, tee=False, **options):
     chmm = hex_.sticky_h0_count_hmm(family="pyomo")
     map_query(
         chmm,
@@ -66,6 +67,7 @@ def _solve_network_flow(solver_options, tee=False):
         solver="or_topas",
         solver_options=solver_options,
         quiet=not tee,
+        **options,
     )
 
 
@@ -82,32 +84,99 @@ def _stub_or_topas(monkeypatch, calls):
 
 
 @SOLVES
-def test_or_topas_leaves_solver_options_unchanged(monkeypatch, solve):
+def test_or_topas_gets_the_options(monkeypatch, solve):
     calls = []
     _stub_or_topas(monkeypatch, calls)
-
-    solver_options = {"topas_method": "gurobi_solution_pool", "num_solutions": 3}
+    solver_options = {"rel_opt_gap": 0.1}
     for _ in range(2):
         with pytest.raises(_Stop):
-            solve(solver_options)
-
-    assert solver_options == {
-        "topas_method": "gurobi_solution_pool",
-        "num_solutions": 3,
-    }
-    # Both calls used the requested method and got the other options.
-    assert [method for method, _ in calls] == ["gurobi_solution_pool"] * 2
-    assert all(options.get("num_solutions") == 3 for _, options in calls)
-    assert all("topas_method" not in options for _, options in calls)
+            solve(solver_options, num_solutions=3, topas_method="gurobi_solution_pool")
+    assert solver_options == {"rel_opt_gap": 0.1}
+    assert (
+        calls
+        == [
+            (
+                "gurobi_solution_pool",
+                {"num_solutions": 3, "tee": False, "rel_opt_gap": 0.1},
+            )
+        ]
+        * 2
+    )
 
 
 @SOLVES
-def test_or_topas_without_solver_options_uses_balas(monkeypatch, solve):
+def test_or_topas_without_options_finds_one_solution_with_balas(monkeypatch, solve):
     calls = []
     _stub_or_topas(monkeypatch, calls)
     with pytest.raises(_Stop):
-        solve(None)
-    assert [method for method, _ in calls] == ["balas"]
+        solve({})
+    assert calls == [("balas", {"num_solutions": 1, "tee": False})]
+
+
+@SOLVES
+@pytest.mark.parametrize("key", ["num_solutions", "tee", "topas_method"])
+def test_or_topas_solver_options_may_not_set_conin_options(monkeypatch, solve, key):
+    # They were in solver_options before CONIN had these options.
+    _stub_or_topas(monkeypatch, [])
+    with pytest.raises(
+        InvalidInputError, match=f"sets '{key}'.* use the option {key}="
+    ):
+        solve({key: "balas" if key == "topas_method" else 2})
+
+
+@pytest.mark.parametrize(
+    "solve",
+    [
+        lambda: map_query(
+            mex.abc_mn(), method="integer_program", solver="glpk", num_solutions=2
+        ),
+        lambda: map_query(
+            hex_.sticky_h0_count_hmm(family="pyomo"),
+            method="integer_program",
+            ip_formulation="network_flow",
+            evidence=["o0"],
+            solver="glpk",
+            num_solutions=2,
+        ),
+    ],
+    ids=["markov_network", "network_flow"],
+)
+def test_several_solutions_need_or_topas(solve):
+    with pytest.raises(
+        InvalidInputError, match="num_solutions=2 needs solver='or_topas'"
+    ):
+        solve()
+
+
+@pytest.mark.parametrize(
+    "solver_options, cut_options, match",
+    [
+        ({"LazyConstraints": 0}, {}, "'LazyConstraints'.* use_cut_generation="),
+        ({"lazyconstraints": 0}, {}, "'lazyconstraints'"),
+        ({"PRECRUSH": 0}, {"c5_user_cuts": True}, "'PRECRUSH'.* c5_user_cuts="),
+    ],
+)
+def test_gurobi_solver_options_may_not_undo_the_cut_parameters(
+    solver_options, cut_options, match
+):
+    # The parameters are compared without case, as Gurobi does.
+    with pytest.raises(InvalidInputError, match=match):
+        map_query(
+            mex.abc_mn(),
+            method="integer_program",
+            solver="gurobi",
+            use_cut_generation=True,
+            solver_options=solver_options,
+            **cut_options,
+        )
+
+
+def test_check_solver_options_allows_the_value_conin_sets():
+    check = solve_module.check_solver_options
+    check("gurobi", {"lazyconstraints": 1, "PreCrush": 0}, {"LazyConstraints": 1})
+    check("glpk", {"num_solutions": 2}, {})
+    with pytest.raises(InvalidInputError):
+        check("gurobi", {"LAZYCONSTRAINTS": 0}, {"LazyConstraints": 1})
 
 
 @SOLVES
@@ -118,8 +187,8 @@ def test_or_topas_gets_tee(monkeypatch, solve, topas_method, tee):
     calls = []
     _stub_or_topas(monkeypatch, calls)
     with pytest.raises(_Stop):
-        solve({"topas_method": topas_method}, tee=tee)
-    assert calls == [(topas_method, {"tee": tee})]
+        solve({}, tee=tee, topas_method=topas_method)
+    assert calls == [(topas_method, {"num_solutions": 1, "tee": tee})]
 
 
 @pytest.mark.skipif(
@@ -191,12 +260,12 @@ def test_or_topas_errors(monkeypatch, error, expected, match):
     monkeypatch.setattr(solve_module, "aos", _raising_aos(error), raising=False)
     if isinstance(expected, str):
         # A failed first solve is a result, not an exception.
-        results = _solve_mn(None)
+        results = _solve_mn({})
         assert results.solutions == ()
         assert results.termination_condition == expected
         if match is not None:
             assert re.search(match, results.termination_message)
         return
     with pytest.raises(expected, match=match) as excinfo:
-        _solve_mn(None)
+        _solve_mn({})
     assert excinfo.value is error

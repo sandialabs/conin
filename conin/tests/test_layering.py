@@ -21,7 +21,7 @@ PACKAGE_DIR = pathlib.Path(conin.__file__).parent
 # packages refer to each other at package level, though not in a module-level
 # cycle (see test_no_module_level_import_cycles).
 LAYERS = [
-    {"exceptions", "util", "config", "__about__"},
+    {"exceptions", "util", "config", "options", "__about__"},
     {"graphical_models", "constraints"},
     {"constrained_models", "representations", "io"},
     {"algorithms.util"},
@@ -227,6 +227,27 @@ def test_nothing_imports_the_pgmpy_converters():
         for target, lineno, _ in _imports(name)
         if _unit(target) == "util.pgmpy"
     ]
+    assert violations == []
+
+
+def test_init_files_only_import_and_list():
+    # CONTRIBUTING.md: __init__.py holds the docstring, imports and __all__;
+    # functions and classes live in the package's modules.  The MVR packages'
+    # __getattr__/__dir__, which load the torch modules lazily, are the
+    # exception.
+    lazy = {"__getattr__", "__dir__"}
+    violations = []
+    for name in sorted(MODULES):
+        if not _is_package(name):
+            continue
+        tree = ast.parse(_source(name).read_text())
+        for node in tree.body:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if node.name in lazy:
+                    continue
+            elif not isinstance(node, ast.ClassDef):
+                continue
+            violations.append(f"{name}:{node.lineno} defines {node.name}")
     assert violations == []
 
 

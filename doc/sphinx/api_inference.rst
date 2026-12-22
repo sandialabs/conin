@@ -13,6 +13,46 @@ constraint families raises ``InvalidInputError``.
 
 .. autofunction:: conin.algorithms.inference.map_query
 
+Method options
+--------------
+
+Each method takes the options below as keywords.  An unknown option raises
+``TypeError``; an option set where it does not apply (see "Applies") raises
+``InvalidInputError`` before the query runs.  The options can also be passed
+as one object, ``options=<class>(...)``, of the class named in each heading
+(in :mod:`conin.options`).
+
+``integer_program`` (``IntegerProgramMapOptions``)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.. options-table:: conin.options.IntegerProgramMapOptions
+
+``toulbar2`` (``Toulbar2MapOptions``)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.. options-table:: conin.options.Toulbar2MapOptions
+
+``variable_elimination`` (``VariableEliminationMapOptions``)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.. options-table:: conin.options.VariableEliminationMapOptions
+
+``a_star`` (``AStarMapOptions``)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.. options-table:: conin.options.AStarMapOptions
+
+``viterbi`` (``ViterbiMapOptions``)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.. options-table:: conin.options.ViterbiMapOptions
+
+``mvr_viterbi`` (``MVRViterbiMapOptions``)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.. options-table:: conin.options.MVRViterbiMapOptions
+
+
 Results
 -------
 

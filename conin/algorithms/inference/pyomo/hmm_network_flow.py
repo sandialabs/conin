@@ -13,10 +13,7 @@ from typing import Any, ClassVar
 import munch
 
 from conin.config import mip_solver
-from conin.exceptions import (
-    InfeasibleQueryError,
-    InvalidInputError,
-)
+from conin.exceptions import InfeasibleQueryError
 from conin.graphical_models import HiddenMarkovModel
 from conin.algorithms.inference.hmm_results import key_solutions_by_time
 from conin.algorithms.inference.pyomo.solve import (
@@ -24,7 +21,6 @@ from conin.algorithms.inference.pyomo.solve import (
     solve_model,
     solve_with_or_topas,
 )
-from conin.representations.methods import reject_options_not_taken
 from conin.representations.pyomo import PyomoNetworkFlowHMMRepresentation
 from conin.algorithms.inference.results import (
     MapSolution,
@@ -72,25 +68,24 @@ def _solve_network_flow(
     ``q`` is the query of :func:`~conin.algorithms.inference.map_query`.  Without
     constraints the model is solved with :func:`_lp_inference`, with
     constraints or with ``solver="or_topas"`` (which enumerates binary
-    solutions) with :func:`_ip_inference`; ``q.options`` are their options
-    (``use_cut_generation`` is ignored with a warning).
+    solutions) with :func:`_ip_inference`; ``q.options`` are their options.
     """
-    options = dict(q.options)
-    if options.pop("use_cut_generation", None):
-        logger.warning(
-            "Cut generation is not supported for the HMM 'network_flow' integer programming formulation"
-        )
-    if repn.constraints or options.get("solver") == "or_topas":
-        infer = _ip_inference
-    else:
-        infer = _lp_inference
-    reject_options_not_taken(
-        infer,
-        options,
-        "map_query(method='integer_program', ip_formulation='network_flow')",
-        passed=("observed",),
+    o = q.options
+    options = dict(
+        solver=o.solver, solver_options=o.solver_options, debug=o.debug, quiet=o.quiet
     )
-    raw = infer(repn, observed=q.observed, **options)
+    if repn.constraints or o.solver == "or_topas":
+        raw = _ip_inference(
+            repn,
+            observed=q.observed,
+            num_solutions=o.num_solutions,
+            topas_method=o.get("topas_method"),
+            **options,
+        )
+    else:
+        # The options allow num_solutions > 1 only with or_topas.
+        assert o.num_solutions == 1
+        raw = _lp_inference(repn, observed=q.observed, **options)
     if isinstance(q.evidence, dict):
         key_solutions_by_time(raw)
     return raw
@@ -100,19 +95,12 @@ def _lp_inference(
     repn: PyomoNetworkFlowHMMRepresentation,
     *,
     observed: list[Any],
-    num_solutions: int = 1,
     solver: str | None = None,
     solver_options: Mapping[str, Any] | None = None,
     debug: bool = False,
     quiet: bool = True,
 ) -> RawMapResults:
-    """Solve the network-flow LP of an unconstrained HMM (``num_solutions`` must be 1)."""
-    if num_solutions != 1:
-        raise InvalidInputError(
-            "lp_inference finds one solution; num_solutions must be 1, got "
-            f"{num_solutions}"
-        )
-
+    """Solve the network-flow LP of an unconstrained HMM (one solution)."""
     if debug:
         tic("Generating Model - START")
     timer = TicTocTimer()
@@ -176,6 +164,8 @@ def _ip_inference(
     solver_options: Mapping[str, Any] | None = None,
     debug: bool = False,
     quiet: bool = True,
+    num_solutions: int = 1,
+    topas_method: str = "balas",
 ) -> RawMapResults:
     """Solve the network-flow integer program of a constrained HMM (or with ``solver="or_topas"``)."""
     hmm = repn.hidden_markov_model
@@ -200,7 +190,11 @@ def _ip_inference(
             tic("Optimizing Model with OR_TOPAS - START")
 
         aos_solutions, solve_time, tc, message = solve_with_or_topas(
-            M, solver_options, tee=not quiet
+            M,
+            solver_options,
+            tee=not quiet,
+            num_solutions=num_solutions,
+            topas_method=topas_method,
         )
 
         if debug:
@@ -253,7 +247,7 @@ def _ip_inference(
         solve_time=solve_time,
         termination_condition=tc,
         termination_message=message,
-        num_requested=requested_solutions(solver, solver_options, tc),
+        num_requested=requested_solutions(solver, num_solutions, tc),
         solution_class=NetworkFlowSolution,
     )
 

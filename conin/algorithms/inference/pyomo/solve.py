@@ -21,7 +21,6 @@ from conin.algorithms.inference.results import (
     RawSolution,
     TerminationCondition,
 )
-from conin.representations.methods import reject_options_not_taken
 from conin.representations.pyomo import (
     C5LazyCutGenerator,
     PyomoFactorRepresentation,
@@ -104,15 +103,55 @@ def solve_model(
     return res, tc, message
 
 
-def solve_with_or_topas(
-    model: Any, solver_options: Mapping[str, Any] | None, *, tee: bool = False
-) -> tuple[list[Any], float, TerminationCondition, str | None]:
-    """Enumerate solutions of the Pyomo ``model`` with or_topas.
+def check_solver_options(
+    solver: str, solver_options: Mapping[str, Any] | None, conin_sets: Mapping[str, Any]
+) -> None:
+    """Raise if ``solver_options`` sets an option that CONIN sets itself.
 
-    ``solver_options`` are the or_topas options, plus ``topas_method``:
-    ``"balas"`` (the default, ``or_topas.aos.enumerate_binary_solutions``) or
-    ``"gurobi_solution_pool"`` (``or_topas.aos.gurobi_generate_solutions``).
-    The caller's dict is not changed.
+    ``conin_sets`` are the options CONIN gives ``solver`` in this solve (name
+    -> value, or ``None`` for an option CONIN always sets).  A key with the
+    value CONIN sets is allowed; Gurobi's parameter names are compared
+    without case, as Gurobi does.
+    """
+    fold = str.lower if solver == "gurobi" else (lambda name: name)
+    ours = {fold(name): (name, value) for name, value in conin_sets.items()}
+    for key, value in (solver_options or {}).items():
+        if not isinstance(key, str) or fold(key) not in ours:
+            continue
+        name, conin_value = ours[fold(key)]
+        if conin_value is not None and value == conin_value:
+            continue
+        hint = _CONIN_OPTION_HINTS.get(name)
+        raise InvalidInputError(
+            f"solver_options sets {key!r}, which CONIN sets for solver={solver!r}"
+            + (f": use the option {hint} instead" if hint else "")
+        )
+
+
+# Solver options that are CONIN options -> how to set them.
+_CONIN_OPTION_HINTS = {
+    "num_solutions": "num_solutions=",
+    "tee": "tee=",
+    "topas_method": "topas_method=",
+    "LazyConstraints": "use_cut_generation=",
+    "PreCrush": "c5_user_cuts=",
+}
+
+
+def solve_with_or_topas(
+    model: Any,
+    solver_options: Mapping[str, Any] | None,
+    *,
+    tee: bool = False,
+    num_solutions: int = 1,
+    topas_method: str = "balas",
+) -> tuple[list[Any], float, TerminationCondition, str | None]:
+    """Enumerate the ``num_solutions`` best solutions of the Pyomo ``model`` with or_topas.
+
+    ``topas_method`` is ``"balas"`` (``or_topas.aos.enumerate_binary_solutions``)
+    or ``"gurobi_solution_pool"`` (``or_topas.aos.gurobi_generate_solutions``);
+    ``solver_options`` are passed to it as they are, so they may not set
+    ``num_solutions``, ``tee`` or ``topas_method``.
 
     Returns
     -------
@@ -121,7 +160,7 @@ def solve_with_or_topas(
         or_topas solutions and the time spent in or_topas.  The condition is
         ``infeasible_or_zero_probability`` if or_topas finds no solution,
         ``insufficient_solutions`` if it finds fewer than the
-        ``num_solutions`` given in ``solver_options``, ``solver_error`` if
+        ``num_solutions``, ``solver_error`` if
         its first solve is not optimal for another reason, else
         ``optimal``.
 
@@ -130,24 +169,28 @@ def solve_with_or_topas(
     ImportError
         If or_topas is not installed.
     InvalidInputError
-        For an unknown ``topas_method``.
+        For ``solver_options`` that set a CONIN option.
     """
     if not or_topas_available:
         raise ImportError("solver='or_topas' needs or_topas, which is not installed")
-    # Copy, so that popping topas_method leaves the caller's dict unchanged.
-    solver_options = dict(solver_options or {})
-    topas_method = solver_options.pop("topas_method", "balas")
-    if topas_method == "balas":
-        generate = aos.enumerate_binary_solutions
-    elif topas_method == "gurobi_solution_pool":
-        generate = aos.gurobi_generate_solutions
-    else:
-        raise InvalidInputError(f"Asked for {topas_method=}, which is not supported")
+    check_solver_options(
+        "or_topas",
+        solver_options,
+        {"num_solutions": None, "tee": None, "topas_method": None},
+    )
+    # topas_method is checked by the options (IntegerProgramMapOptions).
+    generate = (
+        aos.gurobi_generate_solutions
+        if topas_method == "gurobi_solution_pool"
+        else aos.enumerate_binary_solutions
+    )
 
     solver_timer = TicTocTimer()
     solver_timer.tic(None)
     try:
-        aos_pm = generate(model, tee=tee, **solver_options)
+        aos_pm = generate(
+            model, num_solutions=num_solutions, tee=tee, **(solver_options or {})
+        )
     except Exception as e:
         # or_topas raises a bare Exception when its first solve is not
         # optimal ("No-good cut analysis cannot be applied, ...").
@@ -171,8 +214,8 @@ def solve_with_or_topas(
     solutions = list(aos_pm.solutions)
     if not solutions:
         return [], solve_time, TerminationCondition.infeasible_or_zero_probability, None
-    asked = solver_options.get("num_solutions")
-    if asked is not None and len(solutions) < asked:
+    asked = num_solutions
+    if len(solutions) < asked:
         return (
             solutions,
             solve_time,
@@ -205,21 +248,19 @@ class IntegerProgramResults(MapQueryResults):
 
 
 def requested_solutions(
-    solver: str | None,
-    solver_options: Mapping[str, Any] | None,
-    tc: TerminationCondition,
+    solver: str | None, num_solutions: int, tc: TerminationCondition
 ) -> int | None:
     """The ``num_requested`` of the results: or_topas's ``num_solutions``.
 
-    ``None`` (the default of ``MapQueryResults.of``) for the other solvers, for
-    results without solutions, and when ``num_solutions`` was not given.
+    ``None`` (the default of ``MapQueryResults.of``) for the other solvers
+    and for results without solutions.
     """
     if solver != "or_topas" or tc not in (
         TerminationCondition.optimal,
         TerminationCondition.insufficient_solutions,
     ):
         return None
-    return (solver_options or {}).get("num_solutions")
+    return num_solutions
 
 
 def _solve_pyomo(
@@ -237,21 +278,28 @@ def _solve_pyomo(
     are not scored here (``log_potential`` is ``None``): ``map_query`` scores
     them.
     """
-    options = dict(q.options)
-    use_cut_generation = options.pop("use_cut_generation", False)
-    reject_options_not_taken(
-        _solve_ip_model,
-        options,
-        "map_query(method='integer_program')",
-        passed=("timing", "evidence"),
-    )
+    o = q.options
     reject_partial_query(q.variables, repn.nodes)
     model = repn.create_model(
         evidence=q.evidence,
-        omit_c5=use_cut_generation,
+        omit_c5=o.use_cut_generation,
         timing=q.timing,
     )
-    return _solve_ip_model(model, timing=q.timing, evidence=q.evidence, **options)
+    return _solve_ip_model(
+        model,
+        timing=q.timing,
+        evidence=q.evidence,
+        solver=o.solver,
+        tee=o.tee,
+        solution_with_evidence=o.get("solution_with_evidence"),
+        solver_options=o.solver_options,
+        write_lp_file=o.get("write_lp_file"),
+        num_solutions=o.num_solutions,
+        topas_method=o.get("topas_method"),
+        c5_user_cuts=o.get("c5_user_cuts"),
+        c5_cut_tol=o.get("c5_cut_tol"),
+        c5_max_cuts_per_node=o.get("c5_max_cuts_per_node"),
+    )
 
 
 def _solve_ip_model(
@@ -267,6 +315,8 @@ def _solve_ip_model(
     c5_user_cuts: bool = False,
     c5_cut_tol: float = 1e-6,
     c5_max_cuts_per_node: int = 100,
+    num_solutions: int = 1,
+    topas_method: str = "balas",
 ) -> RawMapResults:
     """Solve a model of the ``"pyomo"`` or ``"pyomo_strictly_feasible"`` representation (unfinished results).
 
@@ -298,7 +348,11 @@ def _solve_ip_model(
             timer.toc("Initialize solver")
 
         aos_solutions, solve_time, tc, message = solve_with_or_topas(
-            model, solver_options, tee=tee
+            model,
+            solver_options,
+            tee=tee,
+            num_solutions=num_solutions,
+            topas_method=topas_method,
         )
         tc = infeasible_condition(model, tc)
 
@@ -317,6 +371,12 @@ def _solve_ip_model(
         if write_lp_file:
             model.write(write_lp_file)
 
+        conin_sets: dict[str, Any] = {}
+        if model.has_omitted_c5:
+            conin_sets["LazyConstraints"] = 1
+            if c5_user_cuts:
+                conin_sets["PreCrush"] = 1
+        check_solver_options(solver, solver_options, conin_sets)
         opt = pe.SolverFactory("gurobi_persistent")
         opt.set_instance(model)
         if solver_options:
@@ -410,7 +470,7 @@ def _solve_ip_model(
         solve_time=solve_time,
         termination_condition=tc,
         termination_message=message,
-        num_requested=requested_solutions(solver, solver_options, tc),
+        num_requested=requested_solutions(solver, num_solutions, tc),
         results_class=IntegerProgramResults,
         fields=dict(cut_stats=cut_stats),
     )

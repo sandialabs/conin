@@ -105,13 +105,11 @@ class Test_Inference_ip:
     def test_ip_aos_trivial(self, chmm1_pyomo):
         observed = ["o1", "o0", "o0", "o0", "o0", "o0", "o0", "o0", "o0", "o0"]
         solver_options = dict(
-            num_solutions=1,
             rel_opt_gap=None,
             abs_opt_gap=None,
             solver_options={},
             pool_manager=None,
             solver=mip_solver,
-            topas_method="balas",
         )
         solver = "or_topas"
 
@@ -122,6 +120,8 @@ class Test_Inference_ip:
                 ip_formulation="network_flow",
                 evidence=observed,
                 solver=solver,
+                num_solutions=1,
+                topas_method="balas",
                 solver_options=solver_options,
             )
             .solutions[0]
@@ -147,13 +147,11 @@ class Test_Inference_ip:
         # this test does not run into the constraints that limit inference
         observed = ["o1", "o0", "o0", "o0", "o0", "o0", "o0", "o0", "o0", "o0"]
         solver_options = dict(
-            num_solutions=2,
             rel_opt_gap=None,
             abs_opt_gap=None,
             solver_options={},
             pool_manager=None,
             solver=mip_solver,
-            topas_method="balas",
         )
         solver = "or_topas"
         ip_results = map_query(
@@ -162,6 +160,8 @@ class Test_Inference_ip:
             ip_formulation="network_flow",
             evidence=observed,
             solver=solver,
+            num_solutions=2,
+            topas_method="balas",
             solver_options=solver_options,
         )
         inferred2 = ip_results.solutions[0].states
@@ -214,13 +214,11 @@ class Test_Inference_ip:
             "o0",
         ]
         solver_options = dict(
-            num_solutions=1,
             rel_opt_gap=None,
             abs_opt_gap=None,
             solver_options={},
             pool_manager=None,
             solver=mip_solver,
-            topas_method="balas",
         )
         solver = "or_topas"
         ip_results = map_query(
@@ -229,6 +227,8 @@ class Test_Inference_ip:
             ip_formulation="network_flow",
             evidence=observed,
             solver=solver,
+            num_solutions=1,
+            topas_method="balas",
             solver_options=solver_options,
         )
         inferred2 = ip_results.solutions[0].states
@@ -262,13 +262,11 @@ class Test_Inference_ip:
         # if length > 12, second best can't happen, move sols up one
         observed = ["o1", "o0", "o0", "o0", "o0", "o0", "o0", "o0", "o0", "o0"]
         solver_options = dict(
-            num_solutions=4,
             rel_opt_gap=None,
             abs_opt_gap=None,
             solver_options={},
             pool_manager=None,
             solver=mip_solver,
-            topas_method="balas",
         )
         solver = "or_topas"
         ip_results = map_query(
@@ -277,6 +275,8 @@ class Test_Inference_ip:
             ip_formulation="network_flow",
             evidence=observed,
             solver=solver,
+            num_solutions=4,
+            topas_method="balas",
             solver_options=solver_options,
         )
         inferred2 = ip_results.solutions[0].states
@@ -363,13 +363,11 @@ class Test_Inference_ip:
             "o0",
         ]
         solver_options = dict(
-            num_solutions=4,
             rel_opt_gap=None,
             abs_opt_gap=None,
             solver_options={},
             pool_manager=None,
             solver=mip_solver,
-            topas_method="balas",
         )
         solver = "or_topas"
         ip_results = map_query(
@@ -378,6 +376,8 @@ class Test_Inference_ip:
             ip_formulation="network_flow",
             evidence=observed,
             solver=solver,
+            num_solutions=4,
+            topas_method="balas",
             solver_options=solver_options,
         )
         inferred2 = ip_results.solutions[0].states
@@ -522,7 +522,8 @@ class Test_or_topas_map_query:
         options = dict(
             method="integer_program",
             solver="or_topas",
-            solver_options=dict(num_solutions=num_solutions, solver=mip_solver),
+            num_solutions=num_solutions,
+            solver_options=dict(solver=mip_solver),
         )
         if ip_formulation != "default":
             options["ip_formulation"] = ip_formulation
