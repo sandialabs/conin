@@ -34,7 +34,8 @@ def _read_all_applicable(opts, context):
 
 def test_unknown_option_raises_type_error_naming_the_options():
     with pytest.raises(
-        TypeError, match=r"^Unexpected options for q: solvr \(it takes: solver, "
+        TypeError,
+        match=r"^Unexpected options for q: solvr \(it takes: ip_formulation, solver, ",
     ):
         parse("map", "integer_program", None, dict(solvr="glpk"), "q")
 
@@ -74,7 +75,8 @@ def test_an_applicable_option_never_read_is_a_bug():
     opts = _started(solver="glpk")
     opts.solver
     with pytest.raises(
-        OptionsBugError, match=r"did not use the options \['solver_options'"
+        OptionsBugError,
+        match=r"did not use the options \['ip_formulation', 'solver_options'",
     ):
         finish(opts, "q")
 

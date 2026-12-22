@@ -1,8 +1,7 @@
 """The options of each :func:`~conin.algorithms.inference.map_query` method.
 
-The solver mixins (:class:`PyomoSolverOptions`, ...) are for any task on that
-solver: e.g. learning with an integer program would combine a learning base
-class with :class:`PyomoSolverOptions`.
+Each method's class lists all its options; an option that two methods share
+is written in both, so a class can be read on its own.
 """
 
 from pathlib import Path
@@ -16,36 +15,7 @@ from .when import Not, OneOf, When
 _FACTOR_IP = OneOf("markov_network", "strictly_feasible")
 
 
-class SolutionWithEvidence(Options):
-    """For methods whose solutions can include the evidence."""
-
-    solution_with_evidence: bool = opt(
-        False,
-        applies=When(model=Not("hmm")),
-        doc="Include the evidence in each solution's ``states``.",
-    )
-
-
-class NumSolutions(Options):
-    """For methods that can return several solutions, best first."""
-
-    num_solutions: int = opt(1, ge=1, doc="Number of solutions, best first.")
-
-
-class PyomoSolverOptions(Options):
-    """A MIP or LP solved with Pyomo."""
-
-    solver: str | None = opt(
-        None, doc="The Pyomo solver (default: the first MIP solver found)."
-    )
-    solver_options: dict[str, Any] = opt(
-        {},
-        doc="Options passed to the solver as they are; options that CONIN "
-        "sets itself (e.g. ``num_solutions``, ``tee``) raise.",
-    )
-
-
-class IntegerProgramMapOptions(SolutionWithEvidence, NumSolutions, PyomoSolverOptions):
+class IntegerProgramMapOptions(Options):
     """``map_query(method="integer_program")``."""
 
     ip_formulation: Literal["markov_network", "strictly_feasible", "network_flow"] = (
@@ -53,6 +23,14 @@ class IntegerProgramMapOptions(SolutionWithEvidence, NumSolutions, PyomoSolverOp
             "markov_network",
             doc="The formulation (``network_flow``: HMMs only).",
         )
+    )
+    solver: str | None = opt(
+        None, doc="The Pyomo solver (default: the first MIP solver found)."
+    )
+    solver_options: dict[str, Any] = opt(
+        {},
+        doc="Options passed to the solver as they are; options that CONIN "
+        "sets itself (e.g. ``num_solutions``, ``tee``) raise.",
     )
     solution_with_evidence: bool = opt(
         False,
@@ -127,26 +105,37 @@ class IntegerProgramMapOptions(SolutionWithEvidence, NumSolutions, PyomoSolverOp
         return self
 
 
-class Toulbar2MapOptions(SolutionWithEvidence):
+class Toulbar2MapOptions(Options):
     """``map_query(method="toulbar2")``."""
 
+    solution_with_evidence: bool = opt(
+        False,
+        applies=When(model=Not("hmm")),
+        doc="Include the evidence in each solution's ``states``.",
+    )
     verbose: int = opt(-1, doc="The toulbar2 verbosity.")
     write_uai_file: str | Path | None = opt(
         None, doc="Write the UAI file that toulbar2 reads to this path."
     )
 
 
-class VariableEliminationMapOptions(SolutionWithEvidence):
+class VariableEliminationMapOptions(Options):
     """``map_query(method="variable_elimination")``."""
 
+    solution_with_evidence: bool = opt(
+        False,
+        applies=When(model=Not("hmm")),
+        doc="Include the evidence in each solution's ``states``.",
+    )
     write_uai_file: str | Path | None = opt(
         None, doc="Write the factor model, with the constraint factors, to this file."
     )
 
 
-class AStarMapOptions(NumSolutions):
+class AStarMapOptions(Options):
     """``map_query(method="a_star")``."""
 
+    num_solutions: int = opt(1, ge=1, doc="Number of solutions, best first.")
     max_iterations: int | None = opt(None, doc="Stop after this many iterations.")
     max_time: float | None = opt(None, doc="Stop after this many seconds.")
     max_prefixes: int | None = opt(None, doc="Stop after this many prefixes.")
