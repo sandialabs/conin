@@ -1,16 +1,12 @@
 """Viterbi and A* on the matvec representation (moved from the representation tests)."""
 
 import numpy as np
-import pytest
 
 import conin.examples.hidden_markov_model as tc
 from conin.constrained_models import ConstrainedGraphicalModel
-from conin.exceptions import InvalidInputError
 from conin.graphical_models import HiddenMarkovModel
-from conin.algorithms.inference.oracle import a_star
-from conin.algorithms.inference.unconstrained import viterbi
+from conin.algorithms.inference import map_query
 from conin.algorithms.inference.unconstrained.viterbi_hmm import viterbi_
-from conin.examples.tests.builders import in_family
 
 ARRAYS = (
     "start_vec",
@@ -54,19 +50,11 @@ def test_one_representation_serves_several_queries():
         assert np.array_equal(getattr(repn, name), before[name])
 
 
-def test_viterbi_and_a_star_accept_an_unconstrained_constrained_model():
+def test_viterbi_and_a_star_agree_on_a_sparse_hmm():
     hmm = _sparse_hmm()
     observed = ["x", "y", "z", "z", "z"]
-    expected = viterbi(observed=observed, hmm=hmm)
-    wrapped = viterbi(observed=observed, hmm=ConstrainedGraphicalModel(hmm))
-    assert wrapped.solutions == expected.solutions
+    expected = map_query(hmm, method="viterbi", evidence=observed)
     assert expected.solution.states == ["b", "c", "a", "a", "a"]
-    best = a_star(observed=observed, hmm=ConstrainedGraphicalModel(hmm))
+    best = map_query(hmm, method="a_star", evidence=observed)
     assert best.solution.states == expected.solution.states
     assert best.solution.log_potential == expected.solution.log_potential
-
-
-def test_viterbi_rejects_constraints():
-    cmodel = in_family(tc.sticky_h0_count_hmm(), "oracle")
-    with pytest.raises(InvalidInputError, match="matvec"):
-        viterbi(observed=["o0"] * 3, hmm=cmodel)

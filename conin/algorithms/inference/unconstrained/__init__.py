@@ -1,3 +1,1 @@
-"""Inference algorithms for models without constraints (Viterbi)."""
-
-from .viterbi_hmm import viterbi
+"""Viterbi for HMMs without constraints (``map_query(method="viterbi")``)."""

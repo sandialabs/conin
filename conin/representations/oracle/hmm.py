@@ -1,7 +1,7 @@
 """The ``"oracle"`` representation of a constrained HMM.
 
 It replaces ``Oracle_CHMM``: the feasibility checks used by A*
-(:func:`conin.algorithms.inference.oracle.a_star`) and by rejection sampling
+(``map_query(method="a_star")``) and by rejection sampling
 (:func:`conin.algorithms.sampling.oracle.rejection_sample_hidden`), on sequences of
 internal hidden-state indices.
 """

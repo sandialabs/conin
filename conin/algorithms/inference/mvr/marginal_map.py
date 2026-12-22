@@ -182,6 +182,9 @@ class MvrMarginalMapSolution(MapSolution):
     augmented: list[Any] | None = None
 
 
+# TODO: the only public inference function besides map_query. It is to move
+# behind a query function of its own (as map_query is for MAP), when the
+# learning and sampling tasks get theirs; keep it public until then.
 def mvr_marginal_map(
     model: HiddenMarkovModel | ConstrainedGraphicalModel,
     observed: list[Any] | dict[int, Any],

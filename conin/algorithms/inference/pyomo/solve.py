@@ -6,7 +6,7 @@ representations (:mod:`conin.representations.pyomo`); this module only solves th
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, cast
+from typing import Any
 
 import munch
 import pyomo.environ as pe
@@ -20,7 +20,6 @@ from conin.algorithms.inference.results import (
     RawMapResults,
     RawSolution,
     TerminationCondition,
-    finish,
 )
 from conin.representations.methods import reject_options_not_taken
 from conin.representations.pyomo import (
@@ -232,7 +231,7 @@ def _solve_pyomo(
     ``q`` is the query of :func:`~conin.algorithms.inference.map_query` (``variables``,
     ``evidence``, ``timing`` and ``options``).  The options are
     ``use_cut_generation`` (omit the c5 constraints and generate them as cuts
-    with gurobi) and the options of :func:`solve_pyomo_map_query_model`.
+    with gurobi) and the options of :func:`_solve_ip_model`.
     An HMM is solved as its unrolled DBN
     (:func:`~conin.algorithms.inference.hmm_results.solve_unrolled_hmm`).  The solutions
     are not scored here (``log_potential`` is ``None``): ``map_query`` scores
@@ -241,7 +240,7 @@ def _solve_pyomo(
     options = dict(q.options)
     use_cut_generation = options.pop("use_cut_generation", False)
     reject_options_not_taken(
-        solve_pyomo_map_query_model,
+        _solve_ip_model,
         options,
         "map_query(method='integer_program')",
         passed=("timing", "evidence"),
@@ -253,63 +252,6 @@ def _solve_pyomo(
         timing=q.timing,
     )
     return _solve_ip_model(model, timing=q.timing, evidence=q.evidence, **options)
-
-
-def solve_pyomo_map_query_model(
-    model: Any,
-    *,
-    solver: str | None = None,
-    tee: bool = False,
-    solution_with_evidence: bool = False,
-    timing: bool = False,
-    solver_options: Mapping[str, Any] | None = None,
-    evidence: Mapping[Any, Any] | None = None,
-    write_lp_file: str | None = None,
-    c5_user_cuts: bool = False,
-    c5_cut_tol: float = 1e-6,
-    c5_max_cuts_per_node: int = 100,
-) -> IntegerProgramResults:
-    """Solve a MAP query model.
-
-    The solutions leave out the evidence variables (``evidence``, fixed in the
-    model) unless ``solution_with_evidence=True``.
-
-    If the model was created with ``use_cut_generation=True`` and ``solver="gurobi"``,
-    then the c5 constraints are generated as lazy constraints in a Gurobi
-    callback (and optionally as user cuts if ``c5_user_cuts=True``).  For
-    other solvers, the c5 constraints are added to the model before solving.
-
-    If the solver proves the model infeasible (the evidence or the
-    constraints exclude every assignment, or leave only zero-probability
-    rows of the factors), the result has no solution and the termination
-    condition ``infeasible_or_zero_probability``.  A model of the
-    ``"pyomo_strictly_feasible"`` representation keeps the zero-probability
-    rows, so it is infeasible only if the evidence or the constraints
-    exclude every assignment: the termination condition is then
-    ``infeasible`` (:func:`infeasible_condition`).  A solver limit or failure
-    gives no solution either, with ``status`` ``"aborted"`` or ``"error"``
-    and the solver's termination in ``termination_message``
-    (:func:`termination_of`).
-    """
-    # _solve_ip_model makes its results_class IntegerProgramResults.
-    return cast(
-        IntegerProgramResults,
-        finish(
-            _solve_ip_model(
-                model,
-                solver=solver,
-                tee=tee,
-                solution_with_evidence=solution_with_evidence,
-                timing=timing,
-                solver_options=solver_options,
-                evidence=evidence,
-                write_lp_file=write_lp_file,
-                c5_user_cuts=c5_user_cuts,
-                c5_cut_tol=c5_cut_tol,
-                c5_max_cuts_per_node=c5_max_cuts_per_node,
-            )
-        ),
-    )
 
 
 def _solve_ip_model(
@@ -326,7 +268,17 @@ def _solve_ip_model(
     c5_cut_tol: float = 1e-6,
     c5_max_cuts_per_node: int = 100,
 ) -> RawMapResults:
-    """:func:`solve_pyomo_map_query_model`, unfinished."""
+    """Solve a model of the ``"pyomo"`` or ``"pyomo_strictly_feasible"`` representation (unfinished results).
+
+    The solutions leave out the evidence variables (``evidence``, fixed in
+    the model) unless ``solution_with_evidence=True``.  A model built with
+    ``omit_c5=True`` gets the c5 constraints as lazy cuts in a Gurobi
+    callback (``solver="gurobi"`` only; ``c5_user_cuts`` adds them as user
+    cuts too).  An infeasible model has no solution and the termination
+    condition of :func:`infeasible_condition`; a solver limit or failure has
+    none either, with the solver's termination in the message
+    (:func:`termination_of`).
+    """
     solver = mip_solver(solver)
     if timing:  # pragma:nocover
         timer = TicTocTimer()

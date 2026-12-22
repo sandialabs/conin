@@ -31,9 +31,7 @@ except (ImportError, OSError) as exc:
 from conin.algorithms.inference.mvr.marginal_map import (  # noqa: E402
     mvr_marginal_map,
 )
-from conin.algorithms.inference.mvr.viterbi import (  # noqa: E402
-    mvr_viterbi,
-)
+from conin.algorithms.inference import map_query  # noqa: E402
 
 # ===========================
 # Helpers
@@ -330,7 +328,7 @@ def test_marginal_map_over_all_times_equals_viterbi(hmm, observed):
     mvr = make_forbid_mvr(hidden_states=hmm.hidden_states, forbidden_state="A")
     model = ConstrainedGraphicalModel(hmm, mvr)
 
-    expected = mvr_viterbi(model, observed, return_augmented=False).solution
+    expected = map_query(model, method="mvr_viterbi", evidence=observed).solution
 
     with pytest.warns(UserWarning, match="reduces to Viterbi"):
         actual = mvr_marginal_map(model, observed, return_augmented=False).solution
@@ -344,7 +342,9 @@ def test_marginal_map_differs_from_restricting_viterbi(hmm, observed):
     model = ConstrainedGraphicalModel(hmm)
     query_times = [0, 2, 4]
 
-    viterbi_path = mvr_viterbi(model, observed, return_augmented=False).solution.states
+    viterbi_path = map_query(
+        model, method="mvr_viterbi", evidence=observed
+    ).solution.states
     restricted = [viterbi_path[t] for t in query_times]
 
     marginal_path, _, _ = solved(

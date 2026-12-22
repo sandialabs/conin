@@ -1,5 +1,8 @@
 """The top-level public API, ``conin.__all__`` (doc/sphinx/api_conin.rst)."""
 
+import importlib
+import inspect
+
 import pytest
 
 import conin
@@ -131,3 +134,33 @@ def test_lazy_module_lists_and_rejects_names(module):
 def test_lazy_module_names_resolve(module):
     for name in module.__all__:
         assert callable(getattr(module, name)), name
+
+
+@pytest.mark.parametrize(
+    "package",
+    [
+        "unconstrained",
+        "oracle",
+        "recursive",
+        "pyomo",
+        "toulbar2",
+        "variable_elimination",
+    ],
+)
+def test_map_query_is_the_only_map_function(package):
+    # One public function per task: the MAP algorithms run through
+    # map_query(method=...), and their packages export no functions (only
+    # result classes).  mvr_marginal_map, a different query, is public until
+    # it gets a query function of its own.
+    module = importlib.import_module(f"conin.algorithms.inference.{package}")
+    functions = [
+        name
+        for name, obj in vars(module).items()
+        if not name.startswith("_") and inspect.isfunction(obj)
+    ]
+    assert functions == []
+    assert conin.algorithms.inference.mvr.__all__ == [
+        "MvrMarginalMapSolution",
+        "MvrViterbiSolution",
+        "mvr_marginal_map",
+    ]

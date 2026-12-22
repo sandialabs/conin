@@ -1,5 +1,9 @@
 """MVR inference on constrained HMMs (torch): MAP (Viterbi) and marginal MAP.
 
+MAP runs through ``map_query(method="mvr_viterbi")``.  ``mvr_marginal_map``
+is public for now: it is a different query, and it will get its own entry
+point when the other tasks (learning, sampling) get theirs.
+
 The satisfaction probability and first satisfaction time queries are in
 :mod:`conin.algorithms.other_queries.mvr`.
 
@@ -13,8 +17,9 @@ from typing import Any
 _EXPORTS = {
     "MvrMarginalMapSolution": ".marginal_map",
     "MvrViterbiSolution": ".viterbi",
+    # TODO: mvr_marginal_map is to become private behind its own task's
+    # query function (like map_query), with the learning and sampling ones.
     "mvr_marginal_map": ".marginal_map",
-    "mvr_viterbi": ".viterbi",
 }
 
 __all__ = sorted(_EXPORTS)

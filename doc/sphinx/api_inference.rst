@@ -98,53 +98,37 @@ Available Methods
    augmented states, in NumPy. The solution also has ``augmented`` (the
    decoded augmented path).
 
-Backend functions
------------------
+Backend models
+--------------
 
-The HMM search algorithms below can also be called directly; each takes a
-bare or constrained model and builds the representation it needs. For
-``integer_program``, ``toulbar2`` and ``variable_elimination`` (every model
-type), call ``map_query``; the functions below solve a model built by a
-representation's ``create_model()`` (and ``lp_inference``/``ip_inference`` the
-HMM network-flow integer program).
+``map_query`` is the only MAP function: every algorithm above runs through
+``map_query(pgm, method=...)``. To work with a backend's model directly
+(for example to add your own Pyomo constraints), build it from the
+constrained model's representation and solve it yourself:
 
-Unconstrained, oracle and recursive search (HMMs)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+.. code-block:: python
 
-.. autofunction:: conin.algorithms.inference.unconstrained.viterbi
+   import pyomo.environ as pyo
+   from conin import ConstrainedGraphicalModel
 
-.. autofunction:: conin.algorithms.inference.oracle.a_star
+   cmodel = ConstrainedGraphicalModel(pgm)
+   model = cmodel.representation("pyomo").create_model(evidence={"A": 0})
+   # ... add constraints to model ...
+   pyo.SolverFactory("glpk").solve(model)
 
-.. autofunction:: conin.algorithms.inference.recursive.recursive_a_star
-
-Pyomo (integer programming)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-.. autofunction:: conin.algorithms.inference.pyomo.lp_inference
-
-.. autofunction:: conin.algorithms.inference.pyomo.ip_inference
-
-.. autofunction:: conin.algorithms.inference.pyomo.solve_pyomo_map_query_model
-
-Toulbar2
-^^^^^^^^
-
-.. autofunction:: conin.algorithms.inference.toulbar2.solve_toulbar2_map_query_model
-
-Variable elimination
-^^^^^^^^^^^^^^^^^^^^
-
-.. autofunction:: conin.algorithms.inference.variable_elimination.solve_variable_elimination_map_query_model
+``model.V(node, state)`` is the indicator variable of each node's state. The
+representations are listed in :doc:`api_representations`. The variable
+elimination itself is public:
 
 .. automodule:: conin.algorithms.util.variable_elimination
    :members: max_product, log_weight
 
-MVR (torch)
-^^^^^^^^^^^
+MVR marginal MAP (torch)
+^^^^^^^^^^^^^^^^^^^^^^^^
 
-These need torch, which is imported on first use.
-
-.. autofunction:: conin.algorithms.inference.mvr.viterbi.mvr_viterbi
+Marginal MAP over chosen times is a different query from MAP; until it has a
+query function of its own, it is called directly. It needs torch, which is
+imported on first use.
 
 .. autofunction:: conin.algorithms.inference.mvr.marginal_map.mvr_marginal_map
 

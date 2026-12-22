@@ -44,7 +44,12 @@ Package layout
    model and then on each constraint's class, and ``partial_is_feasible``
    for constrained HMMs). ``conin.algorithms.results`` is the base of every result. ``conin.algorithms.util`` holds the code they
    share (the torch MVR kernels and variable elimination). ``map_query`` and ``log_probability_query``
-   are the generic entry points.
+   are the entry points: one public function per task, which takes
+   ``method=`` and the method's options, checks the query, runs the private
+   algorithm and finishes its results (so every method gives the same
+   guarantees). The algorithms themselves are private. (``mvr_marginal_map``
+   is still public, until marginal MAP gets a query function; learning and
+   sampling are to follow the same pattern.)
 ``conin.io``
    File I/O (UAI, CFN, JSON, BIF), all implemented in CONIN.
 ``conin.examples``
@@ -182,9 +187,8 @@ Representations and dispatch
 - Argument names: the generic queries (``map_query``,
   ``log_probability_query``) take ``evidence=`` for every model type,
   including the observations of an HMM. The HMM-specific functions
-  (``viterbi``, ``a_star``, ``recursive_a_star``, ``lp_inference``,
-  ``ip_inference``, the MVR algorithms, ``is_feasible``, ``log_probability``
-  and ``log_potential``) take ``observed``, and the MVR learners, which take
+  (the MVR algorithms, ``is_feasible``, ``log_probability`` and
+  ``log_potential``) take ``observed``, and the MVR learners, which take
   several sequences, take ``observations``.
 - Structure parameters (``start``/``stop`` for DBNs and HMMs,
   ``x_binary``/``y_binary`` for network flow) are build arguments. Per-query

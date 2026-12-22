@@ -13,13 +13,11 @@ from typing import Any, ClassVar
 import munch
 
 from conin.config import mip_solver
-from conin.constrained_models import ConstrainedGraphicalModel
 from conin.exceptions import (
     InfeasibleQueryError,
     InvalidInputError,
 )
 from conin.graphical_models import HiddenMarkovModel
-from conin.graphical_models.assignments import TimeSequence, as_sequence
 from conin.algorithms.inference.hmm_results import key_solutions_by_time
 from conin.algorithms.inference.pyomo.solve import (
     requested_solutions,
@@ -29,13 +27,10 @@ from conin.algorithms.inference.pyomo.solve import (
 from conin.representations.methods import reject_options_not_taken
 from conin.representations.pyomo import PyomoNetworkFlowHMMRepresentation
 from conin.algorithms.inference.results import (
-    MapQueryResults,
     MapSolution,
     RawMapResults,
     RawSolution,
     TerminationCondition,
-    finish,
-    hmm_scorer,
 )
 
 import pyomo.environ as pyo
@@ -57,7 +52,7 @@ def _solver_factory(
 
 @dataclass(frozen=True, kw_only=True)
 class NetworkFlowSolution(MapSolution):
-    """A solution of the network-flow integer program (:func:`ip_inference`).
+    """A solution of the network-flow integer program (:func:`_ip_inference`).
 
     A :class:`~conin.algorithms.inference.results.MapSolution` with
     ``variables``: the model variables with a nonzero value, by name (a
@@ -75,9 +70,9 @@ def _solve_network_flow(
     """Solve a MAP query on the ``"pyomo_network_flow"`` representation of an HMM.
 
     ``q`` is the query of :func:`~conin.algorithms.inference.map_query`.  Without
-    constraints the model is solved with :func:`lp_inference`, with
+    constraints the model is solved with :func:`_lp_inference`, with
     constraints or with ``solver="or_topas"`` (which enumerates binary
-    solutions) with :func:`ip_inference`; ``q.options`` are their options
+    solutions) with :func:`_ip_inference`; ``q.options`` are their options
     (``use_cut_generation`` is ignored with a warning).
     """
     options = dict(q.options)
@@ -101,56 +96,6 @@ def _solve_network_flow(
     return raw
 
 
-def lp_inference(
-    *,
-    hmm: HiddenMarkovModel,
-    observed: TimeSequence,
-    num_solutions: int = 1,
-    solver: str | None = None,
-    solver_options: Mapping[str, Any] | None = None,
-    debug: bool = False,
-    quiet: bool = True,
-) -> MapQueryResults:
-    """Solve the network-flow model of an unconstrained HMM.
-
-    Parameters
-    ----------
-    hmm : HiddenMarkovModel
-    observed : list
-        Observed labels: a non-empty list or tuple (or a dict keyed by
-        ``0..T-1``); anything else raises ``InvalidInputError``.
-    num_solutions : int, optional
-        Must be ``1``.
-    solver, solver_options, debug, quiet
-        The Pyomo solver name (default: ``conin.config.default_mip_solver``),
-        its options (set as ``opt.options``), debug output and solver
-        output.
-
-    Returns
-    -------
-    MapQueryResults
-        ``solution``, ``solutions``, ``status``, ``termination_condition``,
-        ``termination_message`` and
-        ``solve_time``; the solution has ``states`` (the hidden states),
-        ``log_potential`` (``log P(hidden, observed)``) and
-        ``solver_objective`` (the LP objective).  See
-        :mod:`conin.algorithms.inference.results`.  If the observations have
-        probability zero, there is no solution (``solution`` is ``None``).
-    """
-    repn = ConstrainedGraphicalModel(hmm).representation("pyomo_network_flow")
-    observed = as_sequence(observed, "observed sequence")
-    raw = _lp_inference(
-        repn,
-        observed=observed,
-        num_solutions=num_solutions,
-        solver=solver,
-        solver_options=solver_options,
-        debug=debug,
-        quiet=quiet,
-    )
-    return finish(raw, hmm_scorer(hmm, observed))
-
-
 def _lp_inference(
     repn: PyomoNetworkFlowHMMRepresentation,
     *,
@@ -161,7 +106,7 @@ def _lp_inference(
     debug: bool = False,
     quiet: bool = True,
 ) -> RawMapResults:
-    """:func:`lp_inference` on a ``"pyomo_network_flow"`` representation."""
+    """Solve the network-flow LP of an unconstrained HMM (``num_solutions`` must be 1)."""
     if num_solutions != 1:
         raise InvalidInputError(
             "lp_inference finds one solution; num_solutions must be 1, got "
@@ -223,55 +168,6 @@ def _lp_inference(
     return ans
 
 
-def ip_inference(
-    *,
-    hmm: ConstrainedGraphicalModel,
-    observed: TimeSequence,
-    solver: str | None = None,
-    solver_options: Mapping[str, Any] | None = None,
-    debug: bool = False,
-    quiet: bool = True,
-) -> MapQueryResults:
-    """Solve the network-flow model of a constrained HMM.
-
-    Parameters
-    ----------
-    hmm : ConstrainedGraphicalModel (of an HMM)
-        Its constraints must be of the families ``"pyomo"`` and
-        ``"smoek"`` (or none).
-    observed : list
-        Observed labels: a non-empty list or tuple (or a dict keyed by
-        ``0..T-1``); anything else raises ``InvalidInputError``.
-    solver, solver_options, debug, quiet
-        The Pyomo solver name (default: ``conin.config.default_mip_solver``;
-        ``"or_topas"`` enumerates several solutions),
-        its options, debug output and solver output.
-
-    Returns
-    -------
-    MapQueryResults
-        ``solution``, ``solutions``, ``status``, ``termination_condition``,
-        ``termination_message`` and
-        ``solve_time``; each solution has ``states`` (the hidden states),
-        ``log_potential`` (``log P(hidden, observed)``),
-        ``solver_objective`` (the IP objective) and ``variables`` (the
-        nonzero model variables).  See :mod:`conin.algorithms.inference.results`.
-        If the observations or the constraints exclude every hidden
-        sequence, there is no solution (``solution`` is ``None``).
-    """
-    repn = hmm.representation("pyomo_network_flow")
-    observed = as_sequence(observed, "observed sequence")
-    raw = _ip_inference(
-        repn,
-        observed=observed,
-        solver=solver,
-        solver_options=solver_options,
-        debug=debug,
-        quiet=quiet,
-    )
-    return finish(raw, hmm_scorer(repn.hidden_markov_model, observed))
-
-
 def _ip_inference(
     repn: PyomoNetworkFlowHMMRepresentation,
     *,
@@ -281,7 +177,7 @@ def _ip_inference(
     debug: bool = False,
     quiet: bool = True,
 ) -> RawMapResults:
-    """:func:`ip_inference` on a ``"pyomo_network_flow"`` representation."""
+    """Solve the network-flow integer program of a constrained HMM (or with ``solver="or_topas"``)."""
     hmm = repn.hidden_markov_model
     if debug:
         tic("Generating Model - START")

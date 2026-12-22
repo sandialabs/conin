@@ -9,11 +9,9 @@ import munch
 from pyomo.common.timing import TicTocTimer
 
 from conin.algorithms.inference.results import (
-    MapQueryResults,
     RawMapResults,
     RawSolution,
     TerminationCondition,
-    finish,
 )
 from conin.algorithms.util.variable_elimination import max_product
 from conin.io import save_model
@@ -26,52 +24,19 @@ from conin.representations.variable_elimination import (
 R = TypeVar("R")
 
 
-def solve_variable_elimination_map_query_model(
-    model: DiscreteMarkovNetwork,
-    *,
-    variables: Collection[Any] | None = None,
-    evidence: Mapping[Any, Any] | None = None,
-) -> MapQueryResults:
-    """MAP query on a Markov network with variable elimination.
-
-    Parameters
-    ----------
-    model : DiscreteMarkovNetwork
-        E.g. ``cmodel.representation("variable_elimination").ve_model``.
-    variables : list, optional
-        The query variables (default: every node not in ``evidence``).  The
-        other nodes that are not evidence are summed out (a partial MAP
-        query).
-    evidence : dict, optional
-        ``{node: state}``.
-
-    Returns
-    -------
-    MapQueryResults
-        ``solution`` (``states``, a dict; ``log_potential`` and
-        ``solver_objective`` are ``None``), ``solutions`` (``(solution,)``),
-        ``status``, ``termination_condition``, ``termination_message`` and
-        ``solve_time``; see
-        :mod:`conin.algorithms.inference.results`.  If the evidence (with the
-        constraint factors) has probability zero, there is no solution
-        (``infeasible_or_zero_probability``: constraint factors are zeros too).
-
-    Raises
-    ------
-    InvalidInputError
-        For an unknown variable or state, or a variable that is also
-        evidence.
-    """
-    return finish(_max_product(model, variables=variables, evidence=evidence))
-
-
 def _max_product(
     model: DiscreteMarkovNetwork,
     *,
     variables: Collection[Any] | None,
     evidence: Mapping[Any, Any] | None,
 ) -> RawMapResults:
-    """:func:`solve_variable_elimination_map_query_model`, unfinished."""
+    """MAP query on a Markov network with variable elimination (unfinished results).
+
+    ``variables`` are the query variables (default: every node not in
+    ``evidence``); the other nodes that are not evidence are summed out.
+    Evidence (with the constraint factors) of probability zero gives no
+    solution.
+    """
     solver_timer = TicTocTimer()
     solver_timer.tic(None)
     value, states = max_product(
