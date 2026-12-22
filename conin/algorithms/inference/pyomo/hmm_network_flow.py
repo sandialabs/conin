@@ -72,7 +72,10 @@ def _solve_network_flow(
     """
     o = q.options
     options = dict(
-        solver=o.solver, solver_options=o.solver_options, debug=o.debug, quiet=o.quiet
+        solver=o.solver,
+        solver_options=o.solver_options,
+        progress=o.progress,
+        solver_output=o.solver_output,
     )
     if repn.constraints or o.solver == "or_topas":
         raw = _ip_inference(
@@ -97,11 +100,11 @@ def _lp_inference(
     observed: list[Any],
     solver: str | None = None,
     solver_options: Mapping[str, Any] | None = None,
-    debug: bool = False,
-    quiet: bool = True,
+    progress: bool = False,
+    solver_output: bool = False,
 ) -> RawMapResults:
     """Solve the network-flow LP of an unconstrained HMM (one solution)."""
-    if debug:
+    if progress:
         tic("Generating Model - START")
     timer = TicTocTimer()
     timer.tic(None)
@@ -114,19 +117,19 @@ def _lp_inference(
             TerminationCondition.zero_probability,
             str(e),
         )
-    if debug:
+    if progress:
         toc("Generating Model - STOP")
-    if debug:
+    if progress:
         tic("Optimizing Model - START")
     opt = _solver_factory(solver, solver_options)
 
     timer.tic(None)
-    res, tc, message = solve_model(opt, M, tee=not quiet)
+    res, tc, message = solve_model(opt, M, tee=solver_output)
     solve_time = timer.toc(None)
 
     if tc != TerminationCondition.optimal:
         return RawMapResults.none(solve_time, tc, message)
-    if debug:
+    if progress:
         toc("Optimizing Model - STOP")
 
     T = len(observed)
@@ -145,7 +148,7 @@ def _lp_inference(
         solutions=[RawSolution(states=hidden, solver_objective=objective)],
         solve_time=solve_time,
     )
-    if debug:
+    if progress:
         print(f"E: {len(data.hmm.E)}")
         print(f"F: {len(data.hmm.F)}")
         print(f"G: {len(data.hmm.G)}")
@@ -162,14 +165,14 @@ def _ip_inference(
     observed: list[Any],
     solver: str | None = None,
     solver_options: Mapping[str, Any] | None = None,
-    debug: bool = False,
-    quiet: bool = True,
+    progress: bool = False,
+    solver_output: bool = False,
     num_solutions: int = 1,
     topas_method: str = "balas",
 ) -> RawMapResults:
     """Solve the network-flow integer program of a constrained HMM (or with ``solver="or_topas"``)."""
     hmm = repn.hidden_markov_model
-    if debug:
+    if progress:
         tic("Generating Model - START")
     build_timer = TicTocTimer()
     build_timer.tic(None)
@@ -183,21 +186,21 @@ def _ip_inference(
             str(e),
         )
     T = len(observed)
-    if debug:
+    if progress:
         toc("Generating Model - STOP")
     if solver == "or_topas":
-        if debug:
+        if progress:
             tic("Optimizing Model with OR_TOPAS - START")
 
         aos_solutions, solve_time, tc, message = solve_with_or_topas(
             M,
             solver_options,
-            tee=not quiet,
+            solver_output=solver_output,
             num_solutions=num_solutions,
             topas_method=topas_method,
         )
 
-        if debug:
+        if progress:
             toc("Optimizing Model with OR_TOPAS - STOP")
 
         solutions = [
@@ -208,18 +211,18 @@ def _ip_inference(
         ]
     else:
         # this is solver != "or_topas"
-        if debug:
+        if progress:
             tic("Optimizing Model - START")
         opt = _solver_factory(solver, solver_options)
 
         timer = TicTocTimer()
         timer.tic(None)
-        res, tc, message = solve_model(opt, M, tee=not quiet)
+        res, tc, message = solve_model(opt, M, tee=solver_output)
         solve_time = timer.toc(None)
 
         if tc != TerminationCondition.optimal:
             return RawMapResults.none(solve_time, tc, message)
-        if debug:
+        if progress:
             toc("Optimizing Model - STOP")
 
         # We are maximizing, so the lower bound is the best incumbent found
@@ -232,7 +235,7 @@ def _ip_inference(
             )
         ]
 
-    if debug:
+    if progress:
         print(f"E: {len(data.hmm.E)}")
         print(f"F: {len(data.hmm.F)}")
         print(f"Gt: {len(data.hmm.Gt)}")

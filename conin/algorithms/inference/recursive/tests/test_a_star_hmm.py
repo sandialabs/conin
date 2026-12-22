@@ -95,7 +95,7 @@ def test_tight_bound_prunes_at_once():
 def test_infeasible_leaves_are_skipped():
     # Without a partial check, infeasible leaves reach the search frontier and
     # must be skipped, not returned. (n_infeasible counts them; it is only
-    # shown in the debug output.)
+    # shown in the progress output.)
     no_partial = RecursiveConstraint(
         initial=lambda h: int(h == "h0"),
         update=lambda n, h: n + int(h == "h0"),
@@ -217,7 +217,7 @@ def test_is_feasible_for_recursive_constraints():
 
 
 # ---------------------------------------------------------------------
-# max_iterations, max_time and debug
+# max_iterations, max_time and progress
 # ---------------------------------------------------------------------
 
 
@@ -249,6 +249,6 @@ def test_limits_that_are_not_reached_do_not_change_the_result():
 def test_debug_prints_progress(capsys):
     cmodel = ConstrainedGraphicalModel(tc.sticky_hmm(), _num_h0(10, 12))
     map_query(
-        cmodel, method="a_star", evidence=["o1"] * 20, max_iterations=150, debug=True
+        cmodel, method="a_star", evidence=["o1"] * 20, max_iterations=150, progress=True
     )
     assert "Iteration: 100" in capsys.readouterr().out

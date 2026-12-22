@@ -31,8 +31,8 @@ def _solve_toulbar2(
     """Solve a MAP query on a ``"toulbar2"`` representation of an MN, BN or DBN.
 
     ``q`` is the query of :func:`~conin.algorithms.inference.map_query` (``variables``,
-    ``evidence``, ``timing`` and ``options``).  The options are ``verbose``
-    (the toulbar2 verbosity, default ``-1``), ``write_uai_file`` (write the
+    ``evidence``, ``timing`` and ``options``).  The options are ``solver_output``
+    (show toulbar2's output: its verbosity 0 instead of -1), ``write_uai_file`` (write the
     UAI file that toulbar2 reads to this path), and the options of
     :func:`_solve_cfn`.  An HMM is solved as its unrolled
     DBN (:func:`~conin.algorithms.inference.hmm_results.solve_unrolled_hmm`).
@@ -45,7 +45,7 @@ def _solve_toulbar2(
     if not pytoulbar2_available:
         raise ImportError("method='toulbar2' needs pytoulbar2, which is not installed")
     o = q.options
-    verbose = o.verbose
+    verbose = 0 if o.solver_output else -1
     write_uai_file = o.write_uai_file
     with_evidence = o.get("solution_with_evidence")
     reject_partial_query(q.variables, repn.nodes)

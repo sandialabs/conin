@@ -172,7 +172,7 @@ def test_abc_mn_topas_balas_ask_1_solution():
     results = map_query(
         example,
         method="integer_program",
-        tee=False,
+        solver_output=False,
         solver="or_topas",
         num_solutions=1,
         topas_method="balas",
@@ -197,7 +197,7 @@ def test_abc_mn_topas_gurobi_ask_1_solution():
     results = map_query(
         example,
         method="integer_program",
-        tee=False,
+        solver_output=False,
         solver="or_topas",
         num_solutions=1,
         topas_method="gurobi_solution_pool",
@@ -223,7 +223,7 @@ def test_abc_ranked_mn_topas_balas_ask_2_solution():
     results = map_query(
         example,
         method="integer_program",
-        tee=False,
+        solver_output=False,
         solver="or_topas",
         num_solutions=2,
         topas_method="balas",
@@ -248,7 +248,7 @@ def test_abc_ranked_mn_topas_gurobi_ask_2_solution():
     results = map_query(
         example,
         method="integer_program",
-        tee=False,
+        solver_output=False,
         solver="or_topas",
         num_solutions=2,
         topas_method="gurobi_solution_pool",
@@ -273,7 +273,7 @@ def test_abc_ranked_mn_topas_gurobi_ask_2_with_opt_gap_solution():
     results = map_query(
         example,
         method="integer_program",
-        tee=False,
+        solver_output=False,
         solver="or_topas",
         num_solutions=2,
         topas_method="gurobi_solution_pool",
@@ -298,7 +298,7 @@ def test_abc_ranked_all_different_mn_topas_balas_ask_1_solution():
     results = map_query(
         example,
         method="integer_program",
-        tee=False,
+        solver_output=False,
         solver="or_topas",
         num_solutions=1,
         topas_method="balas",
@@ -321,7 +321,7 @@ def test_abc_ranked_all_different_mn_topas_balas_ask_2_solution():
     results = map_query(
         example,
         method="integer_program",
-        tee=False,
+        solver_output=False,
         solver="or_topas",
         num_solutions=2,
         topas_method="balas",
@@ -346,7 +346,7 @@ def test_abc_ranked_all_different_mn_topas_gurobi_ask_1_solution():
     results = map_query(
         example,
         method="integer_program",
-        tee=False,
+        solver_output=False,
         solver="or_topas",
         num_solutions=1,
         topas_method="gurobi_solution_pool",
@@ -370,7 +370,7 @@ def test_abc_ranked_all_different_mn_topas_gurobi_ask_2_solution():
     results = map_query(
         example,
         method="integer_program",
-        tee=False,
+        solver_output=False,
         solver="or_topas",
         num_solutions=2,
         topas_method="gurobi_solution_pool",

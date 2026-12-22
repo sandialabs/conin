@@ -535,7 +535,7 @@ def _a_star_options(o: Any) -> dict[str, Any]:
         max_iterations=o.max_iterations,
         max_time=o.max_time,
         max_prefixes=o.max_prefixes,
-        debug=o.debug,
+        progress=o.progress,
     )
 
 

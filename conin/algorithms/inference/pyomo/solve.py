@@ -131,7 +131,7 @@ def check_solver_options(
 # Solver options that are CONIN options -> how to set them.
 _CONIN_OPTION_HINTS = {
     "num_solutions": "num_solutions=",
-    "tee": "tee=",
+    "tee": "solver_output=",
     "topas_method": "topas_method=",
     "LazyConstraints": "use_cut_generation=",
     "PreCrush": "c5_user_cuts=",
@@ -142,7 +142,7 @@ def solve_with_or_topas(
     model: Any,
     solver_options: Mapping[str, Any] | None,
     *,
-    tee: bool = False,
+    solver_output: bool = False,
     num_solutions: int = 1,
     topas_method: str = "balas",
 ) -> tuple[list[Any], float, TerminationCondition, str | None]:
@@ -151,7 +151,7 @@ def solve_with_or_topas(
     ``topas_method`` is ``"balas"`` (``or_topas.aos.enumerate_binary_solutions``)
     or ``"gurobi_solution_pool"`` (``or_topas.aos.gurobi_generate_solutions``);
     ``solver_options`` are passed to it as they are, so they may not set
-    ``num_solutions``, ``tee`` or ``topas_method``.
+    ``num_solutions``, ``tee`` (``solver_output``) or ``topas_method``.
 
     Returns
     -------
@@ -189,7 +189,10 @@ def solve_with_or_topas(
     solver_timer.tic(None)
     try:
         aos_pm = generate(
-            model, num_solutions=num_solutions, tee=tee, **(solver_options or {})
+            model,
+            num_solutions=num_solutions,
+            tee=solver_output,
+            **(solver_options or {}),
         )
     except Exception as e:
         # or_topas raises a bare Exception when its first solve is not
@@ -290,7 +293,7 @@ def _solve_pyomo(
         timing=q.timing,
         evidence=q.evidence,
         solver=o.solver,
-        tee=o.tee,
+        solver_output=o.solver_output,
         solution_with_evidence=o.get("solution_with_evidence"),
         solver_options=o.solver_options,
         write_lp_file=o.get("write_lp_file"),
@@ -306,7 +309,7 @@ def _solve_ip_model(
     model: Any,
     *,
     solver: str | None = None,
-    tee: bool = False,
+    solver_output: bool = False,
     solution_with_evidence: bool = False,
     timing: bool = False,
     solver_options: Mapping[str, Any] | None = None,
@@ -350,7 +353,7 @@ def _solve_ip_model(
         aos_solutions, solve_time, tc, message = solve_with_or_topas(
             model,
             solver_options,
-            tee=tee,
+            solver_output=solver_output,
             num_solutions=num_solutions,
             topas_method=topas_method,
         )
@@ -403,7 +406,7 @@ def _solve_ip_model(
 
         solver_timer = TicTocTimer()
         solver_timer.tic(None)
-        res = opt.solve(tee=tee, save_results=False)
+        res = opt.solve(tee=solver_output, save_results=False)
         solve_time = solver_timer.toc(None)
         tc, message = termination_of(res)
         tc = infeasible_condition(model, tc)
@@ -438,7 +441,7 @@ def _solve_ip_model(
 
         solver_timer = TicTocTimer()
         solver_timer.tic(None)
-        res, tc, message = solve_model(opt, model, tee=tee)
+        res, tc, message = solve_model(opt, model, tee=solver_output)
         tc = infeasible_condition(model, tc)
         solve_time = solver_timer.toc(None)
 

@@ -14,7 +14,7 @@ def _recursive_a_star(
     *,
     observed: list[Any],
     num_solutions: int = 1,
-    debug: bool = False,
+    progress: bool = False,
     max_iterations: int | None = None,
     max_time: float | None = None,
     max_prefixes: int | None = None,
@@ -37,7 +37,7 @@ def _recursive_a_star(
         max_iterations=max_iterations,
         max_time=max_time,
         max_prefixes=max_prefixes,
-        debug=debug,
+        progress=progress,
     )
 
     # Convert internal indices back to external labels

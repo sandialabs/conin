@@ -99,7 +99,7 @@ def hmm_a_star(
     max_iterations: int | None = None,
     max_time: float | None = None,
     max_prefixes: int | None = None,
-    debug: bool = False,
+    progress: bool = False,
 ) -> RawMapResults:
     """A* search for the ``num_solutions`` most likely feasible hidden sequences.
 
@@ -123,7 +123,7 @@ def hmm_a_star(
     merge : bool, optional
         Merge prefixes with equal ``(last state, length, state)`` (the state
         must then be hashable).  See the module docstring.
-    num_solutions, max_iterations, max_time, max_prefixes, debug
+    num_solutions, max_iterations, max_time, max_prefixes, progress
         As for ``map_query(method="a_star")``.
 
     Returns
@@ -256,7 +256,7 @@ def hmm_a_star(
             limit = f"max_prefixes={max_prefixes} open prefixes"
             break
 
-        if debug:
+        if progress:
             if iteration % 100 == 0:
                 print(f"  Iteration: {iteration}")
                 print(f"  # Heap:    {len(open_set)}")
