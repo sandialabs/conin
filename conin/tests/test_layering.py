@@ -230,6 +230,27 @@ def test_nothing_imports_the_pgmpy_converters():
     assert violations == []
 
 
+def test_init_files_only_import_and_list():
+    # CONTRIBUTING.md: __init__.py holds the docstring, imports and __all__;
+    # functions and classes live in the package's modules.  The MVR packages'
+    # __getattr__/__dir__, which load the torch modules lazily, are the
+    # exception.
+    lazy = {"__getattr__", "__dir__"}
+    violations = []
+    for name in sorted(MODULES):
+        if not _is_package(name):
+            continue
+        tree = ast.parse(_source(name).read_text())
+        for node in tree.body:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if node.name in lazy:
+                    continue
+            elif not isinstance(node, ast.ClassDef):
+                continue
+            violations.append(f"{name}:{node.lineno} defines {node.name}")
+    assert violations == []
+
+
 def test_function_level_imports_are_only_for_torch():
     violations = [
         f"{name}:{lineno} imports {target} inside a function"
