@@ -151,7 +151,8 @@ def _lp_inference(
     if progress:
         print(f"E: {len(data.hmm.E)}")
         print(f"F: {len(data.hmm.F)}")
-        print(f"G: {len(data.hmm.G)}")
+        print(f"Gt: {len(data.hmm.Gt)}")
+        print(f"Ge: {len(data.hmm.Ge)}")
         print(f"GG: {len(data.hmm.GG)}")
         print(f"FF: {len(data.hmm.FF)}")
         print(f"T: {len(data.T)}")

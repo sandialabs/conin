@@ -774,6 +774,9 @@ Inference
   toulbar2's numeric verbose (solver_output=True is toulbar2's verbosity 0,
   the default -1) and debug (a_star and network flow). The old names raise
   TypeError like any unknown option; timing= is unchanged.
+  progress=True (debug=True) on network flow without constraints no
+  longer raises AttributeError (it printed an index set the model does not
+  have).
 - The option solution_with_fixed is removed; use solution_with_evidence,
   which integer_program, toulbar2 and variable_elimination take (it adds the
   evidence to solution.states). On an HMM, whose solutions hold only the

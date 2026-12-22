@@ -274,6 +274,29 @@ def test_solver_output_is_the_solvers_tee(
     assert tees == [solver_output]
 
 
+@pytest.mark.skipif(
+    not pyo.SolverFactory("glpk").available(exception_flag=False),
+    reason="glpk not installed",
+)
+@pytest.mark.parametrize(
+    "make",
+    [hex_.sticky_hmm, functools.partial(hex_.sticky_h0_count_hmm, family="pyomo")],
+    ids=["lp", "ip"],
+)
+def test_network_flow_progress_prints_the_model_sizes(make, capsys):
+    options = dict(
+        method="integer_program",
+        ip_formulation="network_flow",
+        evidence=["o0"] * 12,
+        solver="glpk",
+    )
+    quiet = map_query(make(), **options)
+    assert capsys.readouterr().out == ""
+    results = map_query(make(), progress=True, **options)
+    assert "E: " in capsys.readouterr().out
+    assert results.solutions == quiet.solutions
+
+
 def _raising_aos(error):
     def run(model, **options):
         raise error
