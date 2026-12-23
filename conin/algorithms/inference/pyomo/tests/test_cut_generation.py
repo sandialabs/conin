@@ -3,6 +3,7 @@ Tests for MAP query models that omit the c5 constraints, which are then
 generated with cut generation when using the gurobi solver.
 """
 
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -19,6 +20,7 @@ from conin.representations.pyomo.factor_repn import common
 from conin.representations.pyomo import build_pyomo_mn_representation
 from conin.algorithms.inference.pyomo.solve import solve_model
 from conin.algorithms.inference import map_query
+from conin.util.progress import messages
 from conin.algorithms.inference.pyomo import CutStats
 from conin.tests.optional import needs_mip
 
@@ -114,6 +116,22 @@ def test_abc_mn_evidence_gurobi_cut_generation():
         solver_options=dict(GUROBI_QUIET),
     )
     assert results.solution.states == {"A": 2, "B": 0, "C": 1}
+
+
+@skipif_gurobi_not_available
+def test_gurobi_cut_generation_progress(capsys):
+    results = map_query(
+        examples.abc_mn(),
+        method="integer_program",
+        solver="gurobi",
+        use_cut_generation=True,
+        progress=True,
+        solver_options=dict(GUROBI_QUIET),
+    )
+    lines = messages(capsys.readouterr().out)
+    assert lines[3:5] == ["Solving with gurobi", "Solved: optimal"]
+    assert re.fullmatch(r"Cuts: \d+ lazy, 0 user", lines[5])
+    assert results.solution.states == {"A": 2, "B": 2, "C": 1}
 
 
 @skipif_gurobi_not_available

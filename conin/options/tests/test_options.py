@@ -96,7 +96,7 @@ def test_options_object_is_copied_and_checked():
     assert opts is not given and opts.num_solutions == 2
     assert opts.model_fields_set == {"num_solutions"}
     with pytest.raises(TypeError, match="not both"):
-        parse("map", "a_star", given, dict(debug=True), "q")
+        parse("map", "a_star", given, dict(progress=True), "q")
     with pytest.raises(TypeError, match="takes options of class AStarMapOptions"):
         parse("map", "a_star", IntegerProgramMapOptions(), {}, "q")
 
@@ -146,10 +146,10 @@ def test_get_reads_an_option_only_where_it_applies():
 def test_with_default_fills_unset_options_only():
     from conin.options import with_default
 
-    opts = parse("map", "integer_program", None, dict(tee=True), "q")
-    filled = with_default(opts, "q", solver="gurobi", tee=False)
-    assert filled.solver == "gurobi" and filled.tee is True
-    assert filled.model_fields_set == {"solver", "tee"}
+    opts = parse("map", "integer_program", None, dict(solver_output=True), "q")
+    filled = with_default(opts, "q", solver="gurobi", solver_output=False)
+    assert filled.solver == "gurobi" and filled.solver_output is True
+    assert filled.model_fields_set == {"solver", "solver_output"}
     # The solver found decides what applies: cuts need gurobi.
     start(
         with_default(
@@ -174,8 +174,8 @@ def test_with_default_fills_unset_options_only():
         dict(num_solutions="3"),
         dict(num_solutions=2.0),
         dict(num_solutions=True),
-        dict(debug="no"),
-        dict(debug=1),
+        dict(progress="no"),
+        dict(progress=1),
         dict(max_time="5"),
     ],
     ids=repr,
@@ -194,11 +194,11 @@ def test_numpy_scalars_and_ints_for_floats_are_taken():
         "map",
         "a_star",
         None,
-        dict(num_solutions=np.int64(3), debug=np.True_, max_time=np.float32(0.5)),
+        dict(num_solutions=np.int64(3), progress=np.True_, max_time=np.float32(0.5)),
         "q",
     )
-    assert (opts.num_solutions, opts.debug, opts.max_time) == (3, True, 0.5)
-    assert type(opts.num_solutions) is int and type(opts.debug) is bool
+    assert (opts.num_solutions, opts.progress, opts.max_time) == (3, True, 0.5)
+    assert type(opts.num_solutions) is int and type(opts.progress) is bool
     assert parse("map", "a_star", None, dict(max_time=2), "q").max_time == 2.0
 
 
@@ -241,3 +241,43 @@ def test_several_solutions_need_or_topas():
     opts = parse("map", "integer_program", None, dict(num_solutions=3), "q")
     with pytest.raises(InvalidInputError, match="needs solver='or_topas'"):
         with_default(opts, "q", solver="glpk")
+
+
+@pytest.mark.parametrize(
+    "method,old",
+    [
+        ("integer_program", "tee"),
+        ("integer_program", "quiet"),
+        ("integer_program", "debug"),
+        ("toulbar2", "verbose"),
+        ("a_star", "debug"),
+        ("integer_program", "timing"),
+        ("toulbar2", "timing"),
+        ("variable_elimination", "timing"),
+        ("a_star", "timing"),
+    ],
+)
+def test_old_output_option_names_raise(method, old):
+    # tee, quiet and toulbar2's verbose became solver_output, debug and the
+    # timing keyword became progress; the old names are unknown options.
+    with pytest.raises(TypeError, match=f"Unexpected options .*: {old} "):
+        parse("map", method, None, {old: True}, "q")
+
+
+@pytest.mark.parametrize("formulation", ["markov_network", "network_flow"])
+def test_solver_output_applies_to_every_formulation(formulation):
+    given = dict(ip_formulation=formulation, solver_output=True)
+    opts = parse("map", "integer_program", None, given, "q")
+    assert opts.solver_output is True
+
+
+@pytest.mark.parametrize("formulation", ["markov_network", "network_flow"])
+def test_progress_applies_to_every_formulation(formulation):
+    given = dict(ip_formulation=formulation, progress=True)
+    assert parse("map", "integer_program", None, given, "q").progress is True
+
+
+@pytest.mark.parametrize("method", ["viterbi", "mvr_viterbi"])
+def test_methods_that_print_nothing_take_no_progress(method):
+    with pytest.raises(TypeError, match="Unexpected options .*: progress"):
+        parse("map", method, None, dict(progress=True), "q")

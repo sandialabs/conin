@@ -1,7 +1,7 @@
-"""The ``solver_options``, ``tee``, ``num_solutions`` and ``topas_method`` reach the solvers.
+"""The ``solver_options``, ``solver_output``, ``num_solutions`` and ``topas_method`` reach the solvers.
 
 ``solver_options`` are passed as they are, and may not set what CONIN sets
-(``num_solutions``, ``tee`` and ``topas_method`` for or_topas, the cut
+(``num_solutions``, ``tee`` (from ``solver_output``) and ``topas_method`` for or_topas, the cut
 parameters for gurobi). or_topas is an optional dependency, so these tests replace it with a stub that records the
 options it gets and then stops the solve.  Both or_topas paths go through
 :func:`~conin.algorithms.inference.pyomo.solve.solve_with_or_topas`, so the
@@ -20,6 +20,7 @@ import pytest
 import conin.examples.hidden_markov_model as hex_
 import conin.examples.markov_network as mex
 from conin.algorithms.inference import map_query
+from conin.util.progress import messages
 from conin.exceptions import InvalidInputError
 
 solve_module = importlib.import_module("conin.algorithms.inference.pyomo.solve")
@@ -46,18 +47,18 @@ def _stub_aos(calls):
     )
 
 
-def _solve_mn(solver_options, tee=False, **options):
+def _solve_mn(solver_options, solver_output=False, **options):
     return map_query(
         mex.abc_mn(),
         method="integer_program",
         solver="or_topas",
         solver_options=solver_options,
-        tee=tee,
+        solver_output=solver_output,
         **options,
     )
 
 
-def _solve_network_flow(solver_options, tee=False, **options):
+def _solve_network_flow(solver_options, solver_output=False, **options):
     chmm = hex_.sticky_h0_count_hmm(family="pyomo")
     map_query(
         chmm,
@@ -66,7 +67,7 @@ def _solve_network_flow(solver_options, tee=False, **options):
         evidence=["o0"] * 5,
         solver="or_topas",
         solver_options=solver_options,
-        quiet=not tee,
+        solver_output=solver_output,
         **options,
     )
 
@@ -118,8 +119,9 @@ def test_or_topas_without_options_finds_one_solution_with_balas(monkeypatch, sol
 def test_or_topas_solver_options_may_not_set_conin_options(monkeypatch, solve, key):
     # They were in solver_options before CONIN had these options.
     _stub_or_topas(monkeypatch, [])
+    option = "solver_output" if key == "tee" else key
     with pytest.raises(
-        InvalidInputError, match=f"sets '{key}'.* use the option {key}="
+        InvalidInputError, match=f"sets '{key}'.* use the option {option}="
     ):
         solve({key: "balas" if key == "topas_method" else 2})
 
@@ -181,14 +183,14 @@ def test_check_solver_options_allows_the_value_conin_sets():
 
 @SOLVES
 @pytest.mark.parametrize("topas_method", ["balas", "gurobi_solution_pool"])
-@pytest.mark.parametrize("tee", [False, True])
-def test_or_topas_gets_tee(monkeypatch, solve, topas_method, tee):
+@pytest.mark.parametrize("solver_output", [False, True])
+def test_or_topas_gets_tee(monkeypatch, solve, topas_method, solver_output):
     # The network-flow path never passed tee, and balas never got it.
     calls = []
     _stub_or_topas(monkeypatch, calls)
     with pytest.raises(_Stop):
-        solve({}, tee=tee, topas_method=topas_method)
-    assert calls == [(topas_method, {"num_solutions": 1, "tee": tee})]
+        solve({}, solver_output=solver_output, topas_method=topas_method)
+    assert calls == [(topas_method, {"num_solutions": 1, "tee": solver_output})]
 
 
 @pytest.mark.skipif(
@@ -221,6 +223,105 @@ def test_network_flow_solver_options_reach_the_solver(monkeypatch, make):
     )
     assert results.solution is not None
     assert [dict(opt.options) for opt in solvers] == [{"tmlim": 100}]
+
+
+@pytest.mark.skipif(
+    not pyo.SolverFactory("glpk").available(exception_flag=False),
+    reason="glpk not installed",
+)
+@pytest.mark.parametrize("solver_output", [False, True])
+@pytest.mark.parametrize(
+    "module, make, options",
+    [
+        (solve_module, mex.abc_mn, {}),
+        (
+            solve_module,
+            hex_.sticky_hmm,
+            dict(ip_formulation="strictly_feasible", evidence=["o0"] * 3),
+        ),
+        (
+            network_flow_module,
+            hex_.sticky_hmm,
+            dict(ip_formulation="network_flow", evidence=["o0"] * 3),
+        ),
+        (
+            network_flow_module,
+            functools.partial(hex_.sticky_h0_count_hmm, family="pyomo"),
+            dict(ip_formulation="network_flow", evidence=["o0"] * 12),
+        ),
+    ],
+    ids=["markov_network", "strictly_feasible", "network_flow_lp", "network_flow_ip"],
+)
+def test_solver_output_is_the_solvers_tee(
+    monkeypatch, module, make, options, solver_output
+):
+    # The factor formulations took tee and network flow quiet (= not tee).
+    tees = []
+    solve = module.solve_model
+
+    def recording_solve(opt, model, *, tee=False):
+        tees.append(tee)
+        return solve(opt, model, tee=tee)
+
+    monkeypatch.setattr(module, "solve_model", recording_solve)
+    results = map_query(
+        make(),
+        method="integer_program",
+        solver="glpk",
+        solver_output=solver_output,
+        **options,
+    )
+    assert results.solution is not None
+    assert tees == [solver_output]
+
+
+@pytest.mark.skipif(
+    not pyo.SolverFactory("glpk").available(exception_flag=False),
+    reason="glpk not installed",
+)
+@pytest.mark.parametrize(
+    "make",
+    [hex_.sticky_hmm, functools.partial(hex_.sticky_h0_count_hmm, family="pyomo")],
+    ids=["lp", "ip"],
+)
+def test_network_flow_progress(make, capsys):
+    options = dict(
+        method="integer_program",
+        ip_formulation="network_flow",
+        evidence=["o0"] * 12,
+        solver="glpk",
+    )
+    quiet = map_query(make(), **options)
+    assert capsys.readouterr().out == ""
+    results = map_query(make(), progress=True, **options)
+    lines = messages(capsys.readouterr().out)
+    assert lines[1] == "Building the network-flow model"
+    assert re.fullmatch(r"Built: \d+ variables, \d+ constraints", lines[2])
+    assert lines[3:] == [
+        "Solving with glpk",
+        "Solved: optimal",
+        "Done: optimal, 1 solution",
+    ]
+    assert results.solutions == quiet.solutions
+
+
+@SOLVES
+def test_or_topas_progress(monkeypatch, solve, capsys):
+    # The first solve fails (no solution): the progress lines around the
+    # or_topas call still print.
+    error = Exception(
+        "No-good cut analysis cannot be applied, SolverStatus = error, "
+        "TerminationCondition = infeasible"
+    )
+    monkeypatch.setattr(solve_module, "or_topas_available", True)
+    monkeypatch.setattr(solve_module, "aos", _raising_aos(error), raising=False)
+    solve({}, progress=True)
+    lines = messages(capsys.readouterr().out)
+    assert lines[-3:] == [
+        "Solving with or_topas (balas, 1 solution)",
+        "Solved: infeasible_or_zero_probability",
+        "Done: infeasible_or_zero_probability, 0 solutions",
+    ]
 
 
 def _raising_aos(error):

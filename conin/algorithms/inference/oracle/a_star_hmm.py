@@ -7,6 +7,7 @@ from conin.algorithms.inference.results import (
 )
 from conin.representations.matvec import MatVecHMMRepresentation
 from conin.representations.oracle import OracleHMMRepresentation
+from conin.util.progress import QUIET, Progress
 
 
 def a_star_(
@@ -18,7 +19,7 @@ def a_star_(
     max_iterations: int | None = None,
     max_time: float | None = None,
     max_prefixes: int | None = None,
-    debug: bool = False,
+    progress: Progress = QUIET,
 ) -> RawMapResults:
     """A* search on internal indices, with optional oracle feasibility checks.
 
@@ -61,7 +62,7 @@ def a_star_(
         max_iterations=max_iterations,
         max_time=max_time,
         max_prefixes=max_prefixes,
-        debug=debug,
+        progress=progress,
         **checks,
     )
 
@@ -74,7 +75,7 @@ def _a_star(
     max_iterations: int | None = None,
     max_time: float | None = None,
     max_prefixes: int | None = None,
-    debug: bool = False,
+    progress: Progress = QUIET,
 ) -> RawMapResults:
     """``map_query(method="a_star")`` on an ``"oracle"`` representation (external labels, unscored).
 
@@ -95,7 +96,7 @@ def _a_star(
         max_iterations=max_iterations,
         max_time=max_time,
         max_prefixes=max_prefixes,
-        debug=debug,
+        progress=progress,
     )
 
     # Convert internal indices back to external labels

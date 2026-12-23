@@ -244,6 +244,14 @@ Migration table (old -> new)
                                        RecursiveConstraint or data=...
   supervised_learning, mcem, add_unknowns, convert_to_simulations
                                     -> conin.algorithms.learning
+  map_query(..., tee=b)             -> map_query(..., solver_output=b)
+  map_query(..., quiet=b)           -> map_query(...,
+                                       solver_output=not b)
+  map_query(..., method="toulbar2", verbose=v)
+                                    -> map_query(..., method="toulbar2",
+                                       solver_output=v >= 0)
+  map_query(..., debug=b), map_query(..., timing=b)
+                                    -> map_query(..., progress=b)
   inference.viterbi_mvr(m, o, time_horizon=T)
                                     -> map_query(m, method="mvr_viterbi",
                                        evidence=o, stop=T - 1) (a stop past
@@ -618,7 +626,7 @@ Inference
   network flow refuses
   unsupported evidence with InvalidInputError (it returned None) and uses
   lp_inference for a constrained HMM without constraints.
-- toulbar2: works for every model type with verbose=; without pytoulbar2 it
+- toulbar2: works for every model type with solver_output=; without pytoulbar2 it
   raises ImportError for every model type, as the other backends do (it
   returned a result with termination_condition "pytoulbar2 not available"); a
   partial variables query raises RuntimeError (it was ignored);
@@ -724,8 +732,8 @@ Inference
   and True raised RuntimeError).
 - integer_program, toulbar2 and variable_elimination have one solver per
   backend for MN, BN and DBN, and solve an HMM as its unrolled DBN, so the
-  options mean the same for every model type: timing=True is
-  honoured by the integer program on DBNs and HMMs (it was ignored).
+  options mean the same for every model type: progress=True (timing=True
+  before) is honoured by the integer program on DBNs and HMMs (it was ignored).
 - Method options are validated by one pydantic class per (task, method),
   in the new conin.options (pydantic is a new dependency); the docs list
   each method's options and when each applies. Every method raises
@@ -735,11 +743,11 @@ Inference
   options for map_query(method=...): ... (it takes: ...)"); for
   integer_program, toulbar2, a_star and mvr_viterbi it was Python's message,
   which named an internal function. An option of the wrong type raises
-  InvalidInputError, with no conversion (num_solutions="3" and tee="no" or
-  tee=1 are errors; numpy integers and bools are taken), and an option that does not apply to the query raises
-  InvalidInputError before it runs: e.g. use_cut_generation or tee with
-  ip_formulation="network_flow" (use_cut_generation was ignored with a
-  warning), the c5_* cut options without solver="gurobi" and
+  InvalidInputError, with no conversion (num_solutions="3" and solver_output="no" or
+  solver_output=1 are errors; numpy integers and bools are taken), and an option that does not apply to the query raises
+  InvalidInputError before it runs: e.g. use_cut_generation with
+  ip_formulation="network_flow" (it was ignored with a warning), progress
+  with another formulation, the c5_* cut options without solver="gurobi" and
   use_cut_generation=True, write_lp_file with solver="or_topas", and
   topas_method without solver="or_topas" (they were ignored).
 - integer_program takes num_solutions and topas_method as options, as
@@ -750,7 +758,7 @@ Inference
   up to or_topas's default of 10). topas_method is "balas" (the default) or
   "gurobi_solution_pool". solver_options are passed to the solver as they
   are, and raise InvalidInputError if they set an option CONIN sets itself:
-  num_solutions, tee or topas_method for or_topas, and with cut generation
+  num_solutions, tee (solver_output) or topas_method for or_topas, and with cut generation
   on Gurobi LazyConstraints (and PreCrush with c5_user_cuts) to another
   value than 1, compared without case as Gurobi does (CONIN overwrote them,
   or or_topas got the option twice).
@@ -758,6 +766,26 @@ Inference
   options=conin.options.<Method>Options(...). CONIN raises
   conin.options.OptionsBugError if its code reads an option that does not
   apply, or never reads one that does.
+- What a MAP query prints is set by two options, with the same name for
+  every method that has them (both False by default). solver_output=True
+  shows the outside solver's output (integer_program with every
+  formulation, including or_topas, and toulbar2). progress=True prints
+  CONIN's own steps: their times (integer_program, toulbar2,
+  variable_elimination), the model sizes (network flow) and the search
+  state (a_star); viterbi and mvr_viterbi print nothing and do not take it.
+  solver_output replaces tee (the factor formulations), quiet (network
+  flow, where quiet=True was the default) and toulbar2's numeric verbose
+  (solver_output=True is toulbar2's verbosity 0, the default -1). progress
+  replaces debug (a_star and network flow) and the timing= keyword of
+  map_query. The old names raise TypeError like any unknown option.
+  The progress lines are the same for every method: each starts with the
+  seconds since the query started and says, in words, which model is built
+  (with its numbers of variables and constraints), which solver runs, and
+  how it ended; they replace each backend's own debug lines (internal
+  function names, network-flow index-set sizes, "ninfeas").
+  progress=True (debug=True) on network flow without constraints no
+  longer raises AttributeError (it printed an index set the model does not
+  have).
 - The option solution_with_fixed is removed; use solution_with_evidence,
   which integer_program, toulbar2 and variable_elimination take (it adds the
   evidence to solution.states). On an HMM, whose solutions hold only the
@@ -770,8 +798,8 @@ Inference
   solution had no log_potential); it now keeps it, as it is not evidence.
 - lp_inference and ip_inference (the network-flow integer program) pass
   solver_options to the solver (they were ignored for every solver but
-  or_topas), and with solver="or_topas" pass tee (quiet=False) to both
-  topas methods. The integer program on the other models passes tee to the
+  or_topas), and with solver="or_topas" pass solver_output to both
+  topas methods. The integer program on the other models passes it to the
   "balas" topas method too.
 - The per-backend inference_pyomo_map_query_*, inference_toulbar2_map_query_*
   and inference_variable_elimination_map_query_* functions (MN, BN, DDBN,
@@ -1077,7 +1105,7 @@ Bug fixes
   - a UAI file with an inconsistent function table raises ModelFileError, a
     missing UAI file FileNotFoundError (as for CFN files), and MapCPD
     argument errors ValueError.
-- The timing=True output of variable elimination prints its STOP line with
+- The progress=True (timing=True) output of variable elimination prints its STOP line with
   the elapsed time.
 - mcem stops when the average log-probability converges (it never updated
   the previous value, so it always ran max_iterations iterations), and no

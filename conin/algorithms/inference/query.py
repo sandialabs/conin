@@ -70,6 +70,7 @@ from conin.representations.methods import (
     check_method,
     representation_kind,
 )
+from conin.util.progress import Progress, plural
 from conin.options import (
     Context,
     Options,
@@ -232,7 +233,6 @@ def map_query(
     method: str,
     variables: Collection[Any] | None = None,
     evidence: Any = None,
-    timing: bool = False,
     start: int = 0,
     stop: int | None = None,
     options: Options | None = None,
@@ -280,9 +280,6 @@ def map_query(
         the times ``0..T-1`` (the hidden states are then returned keyed by
         time index); ``mvr_viterbi`` also accepts a sparse ``{time: label}``
         dictionary.
-    timing : bool, optional
-        If ``True``, print timing information.
-        Not used by every method.
     start : int, optional
         Initial time index for dynamic models (ignored by static models).
         Only ``0`` is supported: any other value raises
@@ -310,6 +307,16 @@ def map_query(
         keeps the factor configurations of probability zero, at a large
         penalty, so that it is feasible whenever the constraints and evidence
         are, and tells ``"infeasible"`` from ``"zero_probability"``.
+
+        Two options say what the query prints (both ``False`` by default):
+        ``solver_output=True`` shows the log of the outside solver that CONIN
+        calls (the MIP solver for ``integer_program``, toulbar2 for
+        ``toulbar2``), as that solver writes it; ``progress=True`` prints
+        CONIN's own steps, one line each with the seconds since the query
+        started: building the model and its size, solving, the termination
+        condition, and for ``a_star`` the search state every 100 iterations.
+        ``progress`` is taken by every method except ``viterbi`` and
+        ``mvr_viterbi``, which print nothing.
 
     Returns
     -------
@@ -404,18 +411,26 @@ def map_query(
             ],
         ),
     )
+    progress = Progress(
+        opts.progress if "progress" in type(opts).model_fields else False
+    )
+    progress(f"map_query(method={method!r}) on the {kind!r} representation")
     query = map_query_args(
         model=cmodel.model,
         variables=variables,
         evidence=evidence,
         observed=observed,
-        timing=timing,
         start=start,
         stop=stop,
         options=opts,
+        progress=progress,
     )
     results = _solve_map_query(repn, query)
     finish_options(opts, what)
+    progress(
+        f"Done: {results.termination_condition}, "
+        f"{plural(len(results.solutions), 'solution')}"
+    )
     return results
 
 
@@ -520,22 +535,23 @@ def _solve_map_query(repn: MatVecHMMRepresentation, q):
 
 @ovld
 def _solve_map_query(repn: OracleHMMRepresentation, q):
-    return _hmm_search(_a_star, repn, q, **_a_star_options(q.options))
+    return _hmm_search(_a_star, repn, q, **_a_star_options(q))
 
 
 @ovld
 def _solve_map_query(repn: RecursiveHMMRepresentation, q):
-    return _hmm_search(_recursive_a_star, repn, q, **_a_star_options(q.options))
+    return _hmm_search(_recursive_a_star, repn, q, **_a_star_options(q))
 
 
-def _a_star_options(o: Any) -> dict[str, Any]:
+def _a_star_options(q: munch.Munch) -> dict[str, Any]:
     """The keyword arguments of both A* searches."""
+    o = q.options
     return dict(
         num_solutions=o.num_solutions,
         max_iterations=o.max_iterations,
         max_time=o.max_time,
         max_prefixes=o.max_prefixes,
-        debug=o.debug,
+        progress=q.progress,
     )
 
 

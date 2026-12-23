@@ -22,6 +22,25 @@ Each method takes the options below as keywords.  An unknown option raises
 as one object, ``options=<class>(...)``, of the class named in each heading
 (in :mod:`conin.options`).
 
+Two options say what a query prints, with the same meaning for every method
+that takes them (both ``False`` by default):
+
+- ``solver_output=True`` shows the log of the outside solver that CONIN calls
+  (the MIP solver for ``integer_program``, toulbar2 for ``toulbar2``), as
+  that solver writes it.
+- ``progress=True`` prints CONIN's own steps, each line with the seconds
+  since the query started, e.g. for ``map_query(abc_mn(),
+  method="integer_program", solver="glpk", progress=True)``::
+
+      [    0.00 s] map_query(method='integer_program') on the 'pyomo' representation
+      [    0.00 s] Building the integer program (markov_network)
+      [    0.00 s] Built: 45 variables, 36 constraints
+      [    0.00 s] Solving with glpk
+      [    0.01 s] Solved: optimal
+      [    0.01 s] Done: optimal, 1 solution
+
+  ``a_star`` also prints its search state every 100 iterations.
+
 ``integer_program`` (``IntegerProgramMapOptions``)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

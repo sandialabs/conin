@@ -13,6 +13,7 @@ from conin.examples.tests.expected import expected_states
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints import toulbar2_constraint_fn
 from conin.algorithms.inference import map_query
+from conin.util.progress import messages
 from conin.util import try_import
 
 with try_import() as pytoulbar2_available:
@@ -59,12 +60,37 @@ _VERBOSE_CASES = [
 
 @skipif_toulbar2_not_available
 @pytest.mark.parametrize("example,kwds", _VERBOSE_CASES)
-def test_verbose_option_is_accepted(example, kwds):
+def test_solver_output_shows_toulbar2s_output(example, kwds, capfd):
+    # solver_output=True is toulbar2's verbosity 0; the default (-1) prints
+    # nothing.
     pgm = example()
     pgm = getattr(pgm, "pgm", pgm)
     expected = map_query(pgm, method="toulbar2", **kwds).solution.states
-    results = map_query(pgm, method="toulbar2", verbose=-1, **kwds)
+    assert "Optimum" not in capfd.readouterr().out
+    results = map_query(pgm, method="toulbar2", solver_output=True, **kwds)
+    assert "Optimum" in capfd.readouterr().out
     assert results.solution.states == expected
+
+
+@skipif_toulbar2_not_available
+def test_progress_prints_the_steps(capsys):
+    map_query(mex.abc_mn(), method="toulbar2", progress=True)
+    out = capsys.readouterr().out
+    assert messages(out) == [
+        "map_query(method='toulbar2') on the 'toulbar2' representation",
+        "Building the toulbar2 model",
+        "Built: 3 variables",
+        "Solving with toulbar2",
+        "Solved: optimal",
+        "Done: optimal, 1 solution",
+    ]
+    assert "Optimum" not in out
+
+
+@pytest.mark.parametrize("old", [dict(verbose=0), dict(verbose=-1)])
+def test_verbose_is_not_an_option(old):
+    with pytest.raises(TypeError, match="solver_output"):
+        map_query(mex.abc_mn(), method="toulbar2", **old)
 
 
 @skipif_toulbar2_not_available

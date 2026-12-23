@@ -192,7 +192,7 @@ Representations and dispatch
   several sequences, take ``observations``.
 - Structure parameters (``start``/``stop`` for DBNs and HMMs,
   ``x_binary``/``y_binary`` for network flow) are build arguments. Per-query
-  inputs (evidence, ``variables``, solver options, ``verbose``,
+  inputs (evidence, ``variables``, solver options, toulbar2's ``verbose``,
   ``write_uai_file``) are ``create_model()`` or algorithm options, and
   ``create_model()`` does not change the representation, so one
   representation can serve several queries.

@@ -37,11 +37,7 @@ class IntegerProgramMapOptions(Options):
         applies=When(model=Not("hmm"), ip_formulation=_FACTOR_IP),
         doc="Include the evidence in each solution's ``states``.",
     )
-    tee: bool = opt(
-        False,
-        applies=When(ip_formulation=_FACTOR_IP),
-        doc="Show the solver's output.",
-    )
+    solver_output: bool = opt(False, doc="Show the solver's output.")
     write_lp_file: str | Path | None = opt(
         None,
         applies=When(ip_formulation=_FACTOR_IP, solver=Not("or_topas")),
@@ -77,15 +73,9 @@ class IntegerProgramMapOptions(Options):
         applies=When(solver="or_topas"),
         doc="How or_topas enumerates the solutions.",
     )
-    debug: bool = opt(
+    progress: bool = opt(
         False,
-        applies=When(ip_formulation="network_flow"),
-        doc="Print progress.",
-    )
-    quiet: bool = opt(
-        True,
-        applies=When(ip_formulation="network_flow"),
-        doc="Hide the solver's output.",
+        doc="Print CONIN's steps: building the model and its size, solving.",
     )
 
     @field_validator("ip_formulation", mode="before")
@@ -113,7 +103,10 @@ class Toulbar2MapOptions(Options):
         applies=When(model=Not("hmm")),
         doc="Include the evidence in each solution's ``states``.",
     )
-    verbose: int = opt(-1, doc="The toulbar2 verbosity.")
+    solver_output: bool = opt(False, doc="Show toulbar2's output.")
+    progress: bool = opt(
+        False, doc="Print CONIN's steps: building the model and its size, solving."
+    )
     write_uai_file: str | Path | None = opt(
         None, doc="Write the UAI file that toulbar2 reads to this path."
     )
@@ -130,6 +123,7 @@ class VariableEliminationMapOptions(Options):
     write_uai_file: str | Path | None = opt(
         None, doc="Write the factor model, with the constraint factors, to this file."
     )
+    progress: bool = opt(False, doc="Print CONIN's steps: the model size, solving.")
 
 
 class AStarMapOptions(Options):
@@ -139,7 +133,9 @@ class AStarMapOptions(Options):
     max_iterations: int | None = opt(None, doc="Stop after this many iterations.")
     max_time: float | None = opt(None, doc="Stop after this many seconds.")
     max_prefixes: int | None = opt(None, doc="Stop after this many prefixes.")
-    debug: bool = opt(False, doc="Print progress.")
+    progress: bool = opt(
+        False, doc="Print the search state every 100 iterations, and its end."
+    )
 
 
 class ViterbiMapOptions(Options):

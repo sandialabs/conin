@@ -17,6 +17,7 @@ from conin.constrained_models import ConstrainedGraphicalModel
 from conin.exceptions import InvalidInputError
 from conin.graphical_models.assignments import as_sequence
 from conin.algorithms.inference import map_query
+from conin.algorithms.inference.query_checks import map_query_args
 from conin.representations.variable_elimination import (
     VariableEliminationBNRepresentation,
     VariableEliminationDBNRepresentation,
@@ -320,16 +321,9 @@ def _options(method, model="hmm", **kwds):
 
 
 def _query(**kwds):
-    q = munch.Munch(
-        variables=None,
-        evidence=None,
-        timing=False,
-        start=0,
-        stop=None,
-        options={},
-    )
+    # The fields of map_query's own query, with the given ones replaced.
+    q = map_query_args(options={})
     q.update(kwds)
-    q.setdefault("model", None)
     # map_query also passes the HMM observations as a list.
     if isinstance(q.evidence, (list, tuple, dict)) and "observed" not in kwds:
         q.observed = as_sequence(q.evidence)

@@ -21,6 +21,7 @@ from conin.constraints import (
     toulbar2_constraint_fn,
 )
 from conin.algorithms.inference import map_query
+from conin.util.progress import messages
 from conin.util import try_import
 from conin.tests.optional import needs_mip
 
@@ -331,9 +332,40 @@ def test_hmm_solution_with_evidence_raises(method, kwds):
     ],
     ids=["dbn", "hmm"],
 )
-def test_integer_program_timing_on_dbns_and_hmms(capsys, make, kwds):
-    # timing=True was ignored by the DBN and HMM integer programs.
+def test_integer_program_progress_on_dbns_and_hmms(capsys, make, kwds):
+    # timing=True (now progress=True) was ignored by the DBN and HMM integer
+    # programs.
     map_query(
-        make(), method="integer_program", timing=True, solver=default_mip_solver, **kwds
+        make(),
+        method="integer_program",
+        progress=True,
+        solver=default_mip_solver,
+        **kwds,
     )
-    assert "optimize_map_query_model - START" in capsys.readouterr().out
+    lines = messages(capsys.readouterr().out)
+    assert lines[1] == "Building the integer program (markov_network)"
+    assert lines[-1] == "Done: optimal, 1 solution"
+
+
+def test_map_query_has_no_timing_keyword():
+    # timing= became the progress option of the methods that print.
+    with pytest.raises(TypeError, match="Unexpected options .*: timing"):
+        map_query(hex_.sticky_hmm(), method="viterbi", evidence=["o0"], timing=True)
+
+
+@needs_mip
+def test_strictly_feasible_progress(capsys):
+    map_query(
+        mex.abc_mn(),
+        method="integer_program",
+        ip_formulation="strictly_feasible",
+        progress=True,
+        solver=default_mip_solver,
+    )
+    lines = messages(capsys.readouterr().out)
+    assert lines[1] == "Building the integer program (strictly_feasible)"
+    assert lines[3:] == [
+        f"Solving with {default_mip_solver}",
+        "Solved: optimal",
+        "Done: optimal, 1 solution",
+    ]

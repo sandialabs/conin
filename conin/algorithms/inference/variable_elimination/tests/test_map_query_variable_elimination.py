@@ -13,6 +13,7 @@ from conin.algorithms.feasibility import is_feasible
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.exceptions import InvalidInputError
 from conin.algorithms.inference import map_query
+from conin.util.progress import messages
 from conin.constraints import (
     FactorOracleConstraint,
     oracle_constraint_fn,
@@ -119,10 +120,11 @@ def test_hmm_bad_observations(evidence, match):
         _ve(hex_.sticky_hmm(), evidence=evidence, **kwargs)
 
 
-def test_hmm_timing(capsys):
-    _ve(hex_.sticky_hmm(), evidence=OBSERVED, timing=True)
-    out = capsys.readouterr().out
-    assert "map_query - START" in out and "map_query - STOP" in out
+def test_hmm_progress(capsys):
+    _ve(hex_.sticky_hmm(), evidence=OBSERVED, progress=True)
+    lines = messages(capsys.readouterr().out)
+    assert lines[1].startswith("Eliminating variables: ")
+    assert lines[2:] == ["Solved: optimal", "Done: optimal, 1 solution"]
 
 
 # ---------------------------------------------------------------------

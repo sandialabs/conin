@@ -10,7 +10,6 @@ from typing import Any
 
 import munch
 import pyomo.environ as pe
-from pyomo.common.timing import TicTocTimer
 
 from conin.constraints.base import Constraint
 from conin.representations.base import Representation
@@ -35,7 +34,6 @@ def _create_pyomo_map_query_model_strictly_feasible(
     w: WDict,
     var_index_map: dict[Any, Any] | None = None,
     variables: Any = None,
-    timing: bool = False,
     omit_c5: bool = False,
 ) -> Any:
     #
@@ -58,9 +56,6 @@ def _create_pyomo_map_query_model_strictly_feasible(
     #           needed to generate them is stored in model._c5_data, and the
     #           model.c5_cuts constraint list is used to store generated cuts.
     #
-    if timing:  # pragma:nocover
-        timer = TicTocTimer()
-        timer.tic("create_MN_map_query_model_from_factorial - START")
     Q_indices = list(S.keys())  # a.k.a. Q
     IV = [(i, v) for i, values in S.items() for v in values]
 
@@ -79,8 +74,6 @@ def _create_pyomo_map_query_model_strictly_feasible(
     # TODO: consistency checks on inputs
     #   assignment[f,x,i] in S[i]
     #   {(f,x) in w} == FX
-    if timing:  # pragma:nocover
-        timer.toc("DATA")
 
     #
     # Integer programming formulation
@@ -110,26 +103,17 @@ def _create_pyomo_map_query_model_strictly_feasible(
             }
         )
 
-    if timing:  # pragma:nocover
-        timer.toc("VARIABLES")
-
     # Each variable Q_i only assumes one value
     def c1_(M: Any, i: Any) -> Any:
         return sum(M.q[i, v] for v in S[i]) == 1
 
     model.c1 = pe.Constraint(Q_indices, rule=c1_)
 
-    if timing:  # pragma:nocover
-        timer.toc("c1")
-
     # Each factor f can only be in one configration for the joint distribution
     def c2_(M: Any, f: Any) -> Any:
         return sum(M.r[f, x] for x in X[f]) == 1
 
     model.c2 = pe.Constraint(F, rule=c2_)
-
-    if timing:  # pragma:nocover
-        timer.toc("c2")
 
     if has_zero_factor_values:
 
@@ -146,9 +130,6 @@ def _create_pyomo_map_query_model_strictly_feasible(
 
         model.c4 = pe.Constraint(rule=c4_)
 
-    if timing:  # pragma:nocover
-        timer.toc("c3, c4")
-
     if omit_c5:
         # The c5 constraints are generated with cut generation when solving
         model._c5_data = munch.Munch(FIV=FIV)
@@ -157,9 +138,6 @@ def _create_pyomo_map_query_model_strictly_feasible(
     else:
         add_c5_constraints(model, FIV)
         model.has_omitted_c5 = False
-
-    if timing:  # pragma:nocover
-        timer.toc("c5")
 
     # The weight of a row of probability 0.  Each w[f, x] is at most 0, so an
     # assignment of positive probability scores at least min_score (the sum
@@ -176,9 +154,6 @@ def _create_pyomo_map_query_model_strictly_feasible(
         expr=sum(w.get((f, x), zero_weight) * model.r[f, x] for f, x in FX),
         sense=pe.maximize,
     )
-
-    if timing:  # pragma:nocover
-        timer.toc("create_MN_map_query_model_from_factorial - STOP")
 
     return model
 
@@ -273,7 +248,6 @@ class PyomoStrictlyFeasibleFactorRepresentation(Representation):
         evidence: dict[Any, Any] | None = None,
         variables: Any = None,
         omit_c5: bool = False,
-        timing: bool = False,
     ) -> Any:
         """Build a fresh strictly feasible Pyomo model for one query.
 
@@ -285,8 +259,6 @@ class PyomoStrictlyFeasibleFactorRepresentation(Representation):
             Passed to the constraint functions as ``data.variables``.
         omit_c5 : bool, optional
             Omit the c5 constraints (they are generated as cuts with gurobi).
-        timing : bool, optional
-            Print timing information.
 
         Returns
         -------
@@ -299,7 +271,6 @@ class PyomoStrictlyFeasibleFactorRepresentation(Representation):
             w=self.w,
             var_index_map=self.var_index_map,
             variables=variables,
-            timing=timing,
             omit_c5=omit_c5,
         )
 
