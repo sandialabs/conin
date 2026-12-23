@@ -83,13 +83,31 @@ def parse(
 
 
 def _invalid(error: ValidationError, what: str) -> InvalidInputError:
-    details = "; ".join(
-        (
-            f"{'.'.join(map(str, e['loc'])) or 'options'}={e['input']!r}: {e['msg']}"
-            if e["loc"]
-            else e["msg"].removeprefix("Value error, ")
+    """One message for the errors of ``error``, one part per option.
+
+    A value that fits no member of a union (``str | torch.device``) gives one
+    pydantic error per member, located at the member's name (``device.str``);
+    those are joined under the option's name.  Other errors keep their
+    location, e.g. ``update.1`` for an element of a tuple.
+    """
+    by_option: dict[str, list[str]] = {}
+    inputs: dict[str, Any] = {}
+    for e in error.errors():
+        if not e["loc"]:
+            by_option.setdefault("", []).append(e["msg"].removeprefix("Value error, "))
+            continue
+        # Keep the indices (``update.1``); drop the union members' names.
+        name = ".".join(
+            str(part)
+            for i, part in enumerate(e["loc"])
+            if i == 0 or isinstance(part, int)
         )
-        for e in error.errors()
+        inputs.setdefault(name, e["input"])
+        by_option.setdefault(name, []).append(e["msg"])
+    details = "; ".join(
+        (f"{name}={inputs[name]!r}: " if name else "")
+        + " or ".join(dict.fromkeys(msgs))
+        for name, msgs in by_option.items()
     )
     return InvalidInputError(f"Invalid options for {what}: {details}")
 

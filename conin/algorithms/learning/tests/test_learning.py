@@ -569,3 +569,60 @@ def test_learning_results_reject_a_map_condition():
         LearningResults(model=None, termination_condition="optimal")
     with pytest.raises(ValueError, match="iterations must be"):
         LearningResults(model=None, termination_condition="converged", iterations=-1)
+
+
+def test_supervised_learning_takes_hidden_and_observed():
+    hidden = [["h0", "h0", "h1"], ["h1", "h1", "h1", "h0"]]
+    observed = [["o0", "o0", "o0"], ["o1", "o1", "o1", "o1"]]
+    states = dict(hidden_states=["h0", "h1"], observable_states=["o0", "o1"])
+    from_lists = learning.supervised_learning(
+        hidden=hidden, observed=observed, **states
+    )
+    sim = learning.convert_to_simulations(hidden_list=hidden, observed_list=observed)
+    from_sims = learning.supervised_learning(simulations=sim, **states)
+    assert from_lists.transition_probs == from_sims.transition_probs
+    assert from_lists.emission_probs == from_sims.emission_probs
+    assert from_lists.start_probs == from_sims.start_probs
+
+
+@pytest.mark.parametrize(
+    "data, match",
+    [
+        ({}, "not both or neither"),
+        (
+            dict(hidden=[["h0"]], observed=[["o0"]], simulations=[]),
+            "not both or neither",
+        ),
+        (dict(hidden=[["h0"]]), "needs both hidden= and observed="),
+        (
+            dict(hidden=[["h0"]], observed=[["o0"], ["o0"]]),
+            "1 sequences but observed has 2",
+        ),
+        (
+            dict(hidden=[["h0"]], observed=[["o0"]], start_tolerance=-1.0),
+            "start_tolerance=-1.0",
+        ),
+        (
+            dict(hidden=[["h0"]], observed=[["o0"]], emission_tolerance=float("nan")),
+            "emission_tolerance=nan",
+        ),
+    ],
+)
+def test_supervised_learning_input_checks(data, match):
+    with pytest.raises(InvalidInputError, match=match):
+        learning.supervised_learning(
+            hidden_states=["h0"], observable_states=["o0"], **data
+        )
+
+
+def test_supervised_learning_rejects_unknown_arguments():
+    with pytest.raises(
+        TypeError, match="Unexpected options for supervised_learning: bogus"
+    ):
+        learning.supervised_learning(
+            hidden=[["h0"]],
+            observed=[["o0"]],
+            hidden_states=["h0"],
+            observable_states=["o0"],
+            bogus=1,
+        )

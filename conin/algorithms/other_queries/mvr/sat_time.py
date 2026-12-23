@@ -11,6 +11,7 @@ from typing import Any, Literal, overload
 import numpy as np
 import torch
 
+from conin.options.arguments import validated
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints.mvr import BaseMVR
 from conin.exceptions import InfeasibleQueryError, InvalidInputError
@@ -247,6 +248,7 @@ def mvr_satisfaction_time(
 ) -> tuple[list[int], torch.Tensor, torch.Tensor]: ...
 
 
+@validated(skip=("target",))
 def mvr_satisfaction_time(
     model: HiddenMarkovModel | ConstrainedGraphicalModel,
     observed: Sequence[Any] | dict[int, Any],
@@ -254,7 +256,7 @@ def mvr_satisfaction_time(
     target: int | str | None = None,
     time_horizon: int | None = None,
     dtype: torch.dtype = torch.float64,
-    device: Device = "cpu",
+    device: "str | torch.device" = "cpu",
     return_log_weights: bool = False,
 ) -> tuple[list[int], torch.Tensor] | tuple[list[int], torch.Tensor, torch.Tensor]:
     """First satisfaction time distribution for a target MVR.

@@ -5,10 +5,13 @@ up to that time.
 """
 
 from collections.abc import Sequence
-from typing import Any, Literal, TypeVar, overload
+from typing import Annotated, Any, Literal, TypeVar, overload
 
 import torch
 
+from pydantic import Field
+
+from conin.options.arguments import validated
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.graphical_models import HiddenMarkovModel
 from conin.constraints.mvr import BaseMVR, mvr_sattime
@@ -19,7 +22,7 @@ from conin.algorithms.other_queries.mvr.sat_time import (
     _resolve_target,
     mvr_satisfaction_time,
 )
-from .ffbs import _draw, _positive_int, mvr_sample
+from .ffbs import _draw, mvr_sample
 
 M = TypeVar("M", bound=BaseMVR)
 
@@ -70,16 +73,17 @@ def mvr_stopped_sample(
 ) -> tuple[list[list[Any]], torch.Tensor]: ...
 
 
+@validated(skip=("target",))
 def mvr_stopped_sample(
     model: HiddenMarkovModel | ConstrainedGraphicalModel,
     observed: Sequence[Any] | dict[int, Any],
     *,
     target: int | str,
-    num_samples: int = 1,
-    min_length: int | None = None,
+    num_samples: Annotated[int, Field(ge=1)] = 1,
+    min_length: Annotated[int, Field(ge=1)] | None = None,
     time_horizon: int | None = None,
     dtype: torch.dtype = torch.float64,
-    device: Device = "cpu",
+    device: "str | torch.device" = "cpu",
     generator: "torch.Generator | None" = None,
     return_times: bool = False,
 ) -> list[list[Any]] | tuple[list[list[Any]], torch.Tensor]:
@@ -130,11 +134,6 @@ def mvr_stopped_sample(
         ``(num_samples,)`` sampled stopping times, returned when ``return_times``
         is ``True``.
     """
-    _positive_int("num_samples", num_samples)
-
-    if min_length is not None:
-        _positive_int("min_length", min_length)
-
     model = ConstrainedGraphicalModel.ensure(model, HiddenMarkovModel)
     _, constraints = _model_parts(model)
     index = _resolve_target(constraints, target)
