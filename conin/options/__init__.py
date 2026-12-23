@@ -2,8 +2,9 @@
 
 A task is a kind of query or algorithm (``"map"`` for
 :func:`~conin.algorithms.inference.map_query`, ``"log_probability"`` for
-:func:`~conin.algorithms.scoring.log_probability_query`); each task's classes
-are in its module (:mod:`.inference`, :mod:`.scoring`), each listing all its
+:func:`~conin.algorithms.scoring.log_probability_query`, ``"learn"`` for
+:func:`~conin.algorithms.learning.learn`); each task's classes
+are in its module (:mod:`.inference`, :mod:`.scoring`, :mod:`.learning`), each listing all its
 options, and :data:`OPTIONS` maps ``(task, method)`` to its class.
 
 Users pass options as keywords (``map_query(..., solver="glpk")``) or as an
@@ -28,6 +29,11 @@ from .inference import (
     VariableEliminationMapOptions,
     ViterbiMapOptions,
 )
+from .learning import (
+    MCEMLearnOptions,
+    MVRBaumWelchLearnOptions,
+    MVRGeneralizedEMLearnOptions,
+)
 from .registry import OPTIONS, parse, with_default
 from .scoring import VariableEliminationLogProbabilityOptions
 from .when import Context, Not, OneOf, When
@@ -36,6 +42,9 @@ __all__ = [
     "AStarMapOptions",
     "Context",
     "IntegerProgramMapOptions",
+    "MCEMLearnOptions",
+    "MVRBaumWelchLearnOptions",
+    "MVRGeneralizedEMLearnOptions",
     "MVRViterbiMapOptions",
     "Not",
     "OPTIONS",

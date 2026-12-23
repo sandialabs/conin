@@ -1,5 +1,4 @@
-from collections.abc import Sequence
-from typing import Any
+from typing import Any, cast
 
 import math
 import time
@@ -14,108 +13,62 @@ from conin.algorithms.learning.unconstrained.supervised import supervised_learni
 from conin.algorithms.results import TerminationCondition
 from conin.algorithms.sampling.oracle.rejection_hmm import _rejection_sample_posterior
 from conin.util import as_rng
-from conin.util.misc import RngLike
+from conin.util.progress import Progress
 from conin.algorithms.scoring import log_probability
 
 nan = float("nan")
 
 
-def mcem(
-    # Monte Carlo EM
-    #
-    # Replace the expectation in the computation of Q(theta | theta_k) with Monte Carlo
-    # integration.
-    *,
-    app: HiddenMarkovModel | ConstrainedGraphicalModel,
-    observed: list[Any],
-    hidden_states: Sequence[Any],
-    observable_states: Sequence[Any],
-    samples_per_iteration: int | None = None,
-    max_iterations: int | None = None,
-    convergence_tolerance: float | None = None,
-    start_tolerance: float | None = None,
-    transition_tolerance: float | None = None,
-    emission_tolerance: float | None = None,
-    rng: RngLike = None,
+def _mcem(
+    model: HiddenMarkovModel | ConstrainedGraphicalModel,
+    observations: list[Any],
+    o: Any,
+    progress: Progress,
 ) -> LearningResults:
     """Monte Carlo EM for an HMM with oracle constraints.
 
     Each iteration samples ``samples_per_iteration`` feasible hidden sequences
-    from their posterior given ``observed`` under the current model (forward
-    filtering, backward sampling, and rejection of the sequences that
-    violate the constraints), scores each one with the current HMM, and
+    from their posterior given the observations under the current model
+    (forward filtering, backward sampling, and rejection of the sequences
+    that violate the constraints), scores each one with the current HMM, and
     re-estimates the HMM from them with
-    :func:`~conin.algorithms.learning.supervised_learning`.  The next iteration samples
-    from the re-estimated HMM (``app.with_model(new_hmm)``), with the same
-    constraints and data.
+    :func:`~conin.algorithms.learning.supervised_learning`.  The next
+    iteration samples from the re-estimated HMM, with the same constraints.
 
-    Parameters
-    ----------
-    app : HiddenMarkovModel or ConstrainedGraphicalModel (of an HMM)
-        The starting model; a bare HMM is sampled without constraints.  It is
-        not changed.
-    observed : list
-        Observed labels.
-    hidden_states, observable_states : list
-        Passed to ``supervised_learning``.
-    samples_per_iteration, max_iterations, convergence_tolerance : optional
-        Defaults 10, 100 and 1e-4.  The iterations stop after
-        ``max_iterations``, or earlier when the average log-probability of the
-        samples changes by less than ``convergence_tolerance`` from one
-        iteration to the next.
-    start_tolerance, transition_tolerance, emission_tolerance : float, optional
-        Passed to ``supervised_learning`` (default 1e-4).
-    rng : None, int or numpy.random.Generator, optional
-        The random generator of the sampling, or a seed for a new one (see
-        :func:`conin.util.as_rng`).
+    ``history`` holds, for each iteration, the average
+    ``log P(observed, hidden)`` of its samples under the HMM they were
+    sampled from (the model before that iteration's update), so
+    ``history[-1]`` does not score the returned model.  The options are those
+    of :class:`conin.options.MCEMLearnOptions`.
 
-    Returns
-    -------
-    LearningResults
-        ``model``: the last re-estimated HMM (an ``HiddenMarkovModel``; the
-        constraints of ``app`` are not attached).  ``history``: for each
-        iteration, the average ``log P(observed, hidden)`` of its samples
-        under the HMM they were sampled from (the model before that
-        iteration's update), so ``history[-1]`` does not score ``model``.
-        ``iterations``: the number of re-estimations.  The termination
-        condition is ``"converged"`` (``history`` changed by less than
-        ``convergence_tolerance``), ``"fixed_iterations"`` (a tolerance of
-        zero or less asked for ``max_iterations`` iterations) or
-        ``"max_iterations"`` (status ``"aborted"``).  See
-        :mod:`conin.algorithms.learning.results`.
-
-    Raises
-    ------
-    InvalidInputError
-        If an input is empty, an observation is not an observable state, or
-        the observations have probability zero under the starting HMM.
-    RuntimeError
-        If the rejection sampling gives up (the constraints reject every
-        sample).
+    Raises ``InvalidInputError`` unless there is exactly one, non-empty,
+    sequence, and ``RuntimeError`` if the rejection sampling gives up.
     """
+    if len(observations) != 1:
+        raise InvalidInputError(
+            f"learn(method='mcem') takes exactly one observed sequence "
+            f"(got {len(observations)})"
+        )
+    observed = list(observations[0])
     if len(observed) == 0:
         raise InvalidInputError("No observed states")
-    if hidden_states is None or len(hidden_states) == 0:
-        raise InvalidInputError("No hidden states specified")
-    if observable_states is None or len(observable_states) == 0:
-        raise InvalidInputError("No observable states specified")
-    if samples_per_iteration is None:
-        samples_per_iteration = 10
-    if max_iterations is None:
-        max_iterations = 100
-    if convergence_tolerance is None:
-        convergence_tolerance = 1e-4
-    if start_tolerance is None:
-        start_tolerance = 1e-4
-    if transition_tolerance is None:
-        transition_tolerance = 1e-4
-    if emission_tolerance is None:
-        emission_tolerance = 1e-4
+    samples_per_iteration = o.samples_per_iteration
+    max_iterations = o.max_iterations
+    convergence_tolerance = o.tolerance
+    smoothing = dict(
+        start_tolerance=o.start_tolerance,
+        transition_tolerance=o.transition_tolerance,
+        emission_tolerance=o.emission_tolerance,
+    )
 
     # The re-estimated model is kept locally (a ConstrainedGraphicalModel is
     # immutable) and is not written back to ``app``.
-    cmodel = ConstrainedGraphicalModel.ensure(app, HiddenMarkovModel)
-    rng = as_rng(rng)
+    cmodel = ConstrainedGraphicalModel.ensure(model, HiddenMarkovModel)
+    # ensure() checked that the model is an HMM.
+    hmm = cast(HiddenMarkovModel, cmodel.model)
+    hidden_states = list(hmm.hidden_states)
+    observable_states = list(hmm.observable_states)
+    rng = as_rng(o.rng)
 
     start_time = time.perf_counter()
     history: list[float] = []
@@ -136,15 +89,14 @@ def mcem(
 
         log_prob /= samples_per_iteration
         history.append(log_prob)
+        progress(f"Iteration {iteration}: samples' log-probability {log_prob:.10g}")
 
         # Maximization step
         hmm = supervised_learning(
             simulations=simulations,
             hidden_states=hidden_states,
             observable_states=observable_states,
-            start_tolerance=start_tolerance,
-            transition_tolerance=transition_tolerance,
-            emission_tolerance=emission_tolerance,
+            **smoothing,
         )
         cmodel = cmodel.with_model(hmm)
         iteration += 1
@@ -165,7 +117,7 @@ def mcem(
         message = (
             f"MCEM converged after {iteration} iterations: the samples' average "
             f"log-probability changed by {abs(history[-1] - history[-2]):.3e} < "
-            f"convergence_tolerance={convergence_tolerance}."
+            f"tolerance={convergence_tolerance}."
         )
     elif convergence_tolerance <= 0 or max_iterations == 0:
         tc = TerminationCondition.fixed_iterations
@@ -174,7 +126,7 @@ def mcem(
         tc = TerminationCondition.max_iterations
         message = (
             f"MCEM stopped at max_iterations={max_iterations} without reaching "
-            f"convergence_tolerance={convergence_tolerance}."
+            f"tolerance={convergence_tolerance}."
         )
     return LearningResults(
         model=cmodel.model,

@@ -1,10 +1,10 @@
 Hidden Markov Model Learning
 ============================
 
-``conin.algorithms.learning`` contains helpers for estimating HMM
-parameters from simulated or labeled sequences. The supervised-learning path is
-the most direct and best-tested interface. Monte Carlo EM support exists, but it
-is more experimental.
+CONIN learns HMM parameters in two ways: ``supervised_learning`` estimates
+them from labeled sequences (hidden and observed states), and ``learn`` fits
+them to observed sequences alone by EM, under the model's constraints (see
+`Learning from Observations`_).
 
 Simulation Format
 -----------------
@@ -128,27 +128,44 @@ with a token. This is useful for collapsing rare labels before fitting a model.
 ``add_unknowns`` mutates the nested lists it receives. Pass copies if you need
 to preserve the original sequences.
 
-Monte Carlo EM
---------------
+Learning from Observations
+--------------------------
 
-``mcem`` is an experimental Monte Carlo EM helper. ``app`` is a
-``ConstrainedGraphicalModel`` with oracle constraints (or a bare HMM). Each
-iteration samples feasible hidden sequences from their posterior given a fixed
-observed sequence (forward filtering, backward sampling, and rejection of the
-sequences that violate the constraints), scores each sample under the current
-HMM, and refits the HMM from the samples with ``supervised_learning``. The next
-iteration samples from the refitted HMM (``app.with_model(new_hmm)``, with the
-same constraints and data).
+``learn(model, observations, method=...)`` fits an HMM to observed sequences
+by EM, starting from ``model`` (a ``ConstrainedGraphicalModel`` of an HMM, or
+a bare HMM), which is not changed. The methods differ in their objective and
+in the constraints they take:
 
-``app`` is not changed. ``mcem`` returns a
-:class:`~conin.algorithms.learning.results.LearningResults` (as the MVR
-learners do): the fitted HMM is ``results.model``, the average
-log-probability of each iteration's samples is ``results.history``, and
-``results.termination_condition`` says whether it converged
-(``"converged"``) or ran out of iterations (``"max_iterations"``).
+- ``"mvr_baum_welch"`` maximizes ``sum_i log P(y_i, C)``, where ``C`` is the
+  event that the constraints hold (MVR constraints; needs torch);
+- ``"mvr_generalized_em"`` maximizes ``sum_i log P(y_i | C)`` (MVR
+  constraints; needs torch);
+- ``"mcem"`` is Monte Carlo EM with oracle constraints, on one observed
+  sequence: each iteration samples feasible hidden sequences from their
+  posterior (by rejection) and refits the HMM from them with
+  ``supervised_learning``. It is more experimental.
 
-Because this path is less stable and more application-specific, prefer
-``supervised_learning`` for labeled data and treat ``mcem`` as an advanced API.
+Every method takes ``max_iterations``, ``tolerance`` and ``progress``; the
+other options are listed per method in :ref:`learning-options`. ``learn``
+returns a :class:`~conin.algorithms.learning.results.LearningResults`:
+``results.model`` is the learned HMM with the constraints of ``model``, so it
+can be passed to ``map_query`` as it is, ``results.history`` is the objective
+of each iteration, and ``results.termination_condition`` says whether it
+converged (``"converged"``) or ran out of iterations (``"max_iterations"``).
+
+.. testcode::
+
+   import conin.examples.hidden_markov_model as examples
+   from conin import learn, map_query
+
+   # A sticky HMM whose hidden state h0 occurs a fixed number of times.
+   cmodel = examples.sticky_h0_count_hmm()
+   observed = ["o0"] * 11
+   results = learn(cmodel, [observed], method="mcem", rng=0)
+
+   assert results.status == "ok"
+   assert results.model.constraints == cmodel.constraints
+   solution = map_query(results.model, method="a_star", evidence=observed)
 
 Reference
 ---------
@@ -159,4 +176,4 @@ Reference
 
 .. autofunction:: conin.algorithms.learning.add_unknowns
 
-.. autofunction:: conin.algorithms.learning.mcem
+.. autofunction:: conin.algorithms.learning.learn

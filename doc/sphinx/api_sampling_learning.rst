@@ -4,8 +4,8 @@ Sampling, Learning and Other Queries
 Sampling
 --------
 
-The unconstrained samplers, ``DBNSampler``, rejection sampling and ``mcem``
-take an ``rng`` argument (``None``, a seed or a ``numpy.random.Generator``; see
+The unconstrained samplers, ``DBNSampler``, rejection sampling and
+``learn(method="mcem")`` take an ``rng`` argument (``None``, a seed or a ``numpy.random.Generator``; see
 :func:`conin.util.as_rng`) and never use NumPy's global random state; the torch
 MVR samplers take a ``torch.Generator`` (``generator``).
 
@@ -34,9 +34,9 @@ MVR sampling (torch):
 Learning
 --------
 
-``supervised_learning``, ``mcem``, ``convert_to_simulations`` and
+``learn``, ``supervised_learning``, ``convert_to_simulations`` and
 ``add_unknowns`` (``conin.algorithms.learning``) are documented in :doc:`hmm_learning`.
-The learners return a ``LearningResults``:
+``learn`` returns a ``LearningResults``:
 
 .. automodule:: conin.algorithms.learning.results
    :no-members:
@@ -46,13 +46,34 @@ The learners return a ``LearningResults``:
 .. autodata:: conin.algorithms.learning.results.LEARNING_TERMINATION_CONDITIONS
    :no-value:
 
-The MVR learning algorithms (torch):
+.. _learning-options:
+
+Learning options
+^^^^^^^^^^^^^^^^
+
+The options of each ``learn`` method, as keywords or as one object
+(``learn(..., options=conin.options.MCEMLearnOptions(...))``); see
+:mod:`conin.options`. An unknown option raises ``TypeError`` and a value of
+the wrong type or out of range ``InvalidInputError``.
+
+``mvr_baum_welch`` (``MVRBaumWelchLearnOptions``)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. options-table:: conin.options.MVRBaumWelchLearnOptions
+
+``mvr_generalized_em`` (``MVRGeneralizedEMLearnOptions``)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. options-table:: conin.options.MVRGeneralizedEMLearnOptions
+
+``mcem`` (``MCEMLearnOptions``)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. options-table:: conin.options.MCEMLearnOptions
+
+The constrained posterior that ``mvr_baum_welch`` is built on (torch):
 
 .. autofunction:: conin.algorithms.learning.mvr.baum_welch.mvr_forward_backward
-
-.. autofunction:: conin.algorithms.learning.mvr.baum_welch.mvr_baum_welch
-
-.. autofunction:: conin.algorithms.learning.mvr.generalized_em.mvr_generalized_em
 
 Other queries
 -------------

@@ -189,7 +189,7 @@ def mvr_sample(
         required for a map.
     dtype : torch.dtype, optional
         Floating dtype for torch tensors. Defaults to ``float64``, as in
-        ``mvr_baum_welch``.
+        ``learn(method="mvr_baum_welch")``.
     device : str or torch.device, optional
         Torch device.
     generator : torch.Generator, optional

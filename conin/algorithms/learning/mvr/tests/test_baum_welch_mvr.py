@@ -1,3 +1,4 @@
+import dataclasses
 import itertools
 import math
 import warnings
@@ -23,10 +24,23 @@ try:
 except (ImportError, OSError) as exc:
     pytest.skip(f"torch not available: {exc}", allow_module_level=True)
 
+from conin.algorithms.learning import learn  # noqa: E402
 from conin.algorithms.learning.mvr.baum_welch import (  # noqa: E402
-    mvr_baum_welch,
     mvr_forward_backward,
 )
+
+
+def _mvr_baum_welch(model, observations, **options):
+    """``learn(method="mvr_baum_welch")``, with the learned HMM as ``model``.
+
+    ``learn`` gives a constrained model the learned HMM with its
+    constraints (test_learn.py checks that); these tests check the HMM.
+    """
+    results = learn(model, observations, method="mvr_baum_welch", **options)
+    if isinstance(results.model, ConstrainedGraphicalModel):
+        results = dataclasses.replace(results, model=results.model.model)
+    return results
+
 
 # ===========================
 # Reference implementation
@@ -229,7 +243,7 @@ def test_baum_welch_keeps_the_infeasible_error_of_a_sequence(hmm, observed):
     model = ConstrainedGraphicalModel(hmm, mvrs)
 
     with pytest.raises(InfeasibleQueryError, match="Sequence 0: No feasible"):
-        mvr_baum_welch(model, [observed])
+        _mvr_baum_welch(model, [observed])
 
 
 # ===========================
@@ -260,7 +274,9 @@ def test_one_em_step_matches_brute_force_counts(hmm):
     observations = make_batch(["o0", "o1"], count=3, length=5, seed=1)
 
     # One iteration is one E step followed by one M step.
-    results = mvr_baum_welch(model, observations, max_iter=1, tol=0.0, pseudocount=0.0)
+    results = _mvr_baum_welch(
+        model, observations, max_iterations=1, tolerance=0.0, pseudocount=0.0
+    )
     fitted = results.model
     history = list(results.history)
 
@@ -285,7 +301,7 @@ def test_em_keeps_rows_that_collect_no_mass(hmm, observed):
     mvr = make_forbid_mvr(hidden_states=hmm.hidden_states, forbidden_state="A")
     model = ConstrainedGraphicalModel(hmm, mvr)
 
-    results = mvr_baum_welch(model, [observed], max_iter=5, tol=0.0)
+    results = _mvr_baum_welch(model, [observed], max_iterations=5, tolerance=0.0)
     fitted = results.model
 
     a = hmm.representation("matvec").hidden_to_internal["A"]
@@ -323,7 +339,7 @@ def test_em_log_likelihood_is_monotone(seed):
 
     observations = make_batch(observable_states, count=4, length=6, seed=seed)
 
-    results = mvr_baum_welch(model, observations, max_iter=25, tol=0.0)
+    results = _mvr_baum_welch(model, observations, max_iterations=25, tolerance=0.0)
     history = list(results.history)
 
     assert len(history) == 25
@@ -345,8 +361,12 @@ def test_em_handles_mixed_lengths_and_observation_forms():
 
     observations = [["o0", "o1", "o0", "o1"], {0: "o1", 3: "o0"}, ["o1"] * 6]
 
-    results = mvr_baum_welch(
-        model, observations, time_horizons=[None, 5, None], max_iter=12, tol=0.0
+    results = _mvr_baum_welch(
+        model,
+        observations,
+        time_horizons=[None, 5, None],
+        max_iterations=12,
+        tolerance=0.0,
     )
     history = list(results.history)
 
@@ -359,7 +379,7 @@ def test_em_leaves_the_caller_model_untouched(hmm, observed):
 
     before = np.asarray(hmm.representation("matvec").transition_mat.tolist()).copy()
 
-    results = mvr_baum_welch(model, [observed], max_iter=5, tol=0.0)
+    results = _mvr_baum_welch(model, [observed], max_iterations=5, tolerance=0.0)
     fitted = results.model
 
     assert np.asarray(
@@ -377,7 +397,7 @@ def test_em_write_back_preserves_indexing_and_rebuilds_repn(hmm, observed):
     mvr = make_forbid_mvr(hidden_states=hmm.hidden_states, forbidden_state="A")
     model = ConstrainedGraphicalModel(hmm, mvr)
 
-    results = mvr_baum_welch(model, [observed], max_iter=3, tol=0.0)
+    results = _mvr_baum_welch(model, [observed], max_iterations=3, tolerance=0.0)
     fitted = results.model
 
     assert (
@@ -404,7 +424,7 @@ def test_em_stops_at_the_convergence_tolerance(hmm, observed):
     mvr = make_forbid_mvr(hidden_states=hmm.hidden_states, forbidden_state="A")
     model = ConstrainedGraphicalModel(hmm, mvr)
 
-    results = mvr_baum_welch(model, [observed], max_iter=200, tol=1e-8)
+    results = _mvr_baum_welch(model, [observed], max_iterations=200, tolerance=1e-8)
     fitted = results.model
     history = list(results.history)
 
@@ -427,11 +447,11 @@ def test_em_history_starts_at_the_input_model(hmm, observed):
 
     # A tolerance this tight cannot be met in three iterations, so the run also
     # exercises the not-converged termination.
-    results = mvr_baum_welch(model, [observed], max_iter=3, tol=1e-14)
+    results = _mvr_baum_welch(model, [observed], max_iterations=3, tolerance=1e-14)
     history = list(results.history)
     assert results.termination_condition == "max_iterations"
     assert results.status == "aborted" and results.iterations == 3
-    assert "without reaching tol=1e-14" in results.termination_message
+    assert "without reaching tolerance=1e-14" in results.termination_message
 
     assert history[0] == pytest.approx(
         mvr_forward_backward(model, observed)[2], abs=1e-9
@@ -451,7 +471,9 @@ def test_em_updates_only_the_requested_blocks(hmm, observed, block, attribute):
     mvr = make_forbid_mvr(hidden_states=hmm.hidden_states, forbidden_state="A")
     model = ConstrainedGraphicalModel(hmm, mvr)
 
-    results = mvr_baum_welch(model, [observed], max_iter=3, tol=0.0, update=(block,))
+    results = _mvr_baum_welch(
+        model, [observed], max_iterations=3, tolerance=0.0, update=(block,)
+    )
     fitted = results.model
 
     for name in ("start_vec", "transition_mat", "emission_mat"):
@@ -505,7 +527,7 @@ def test_em_preserves_structural_zeros_and_warns():
     observations = make_batch(observable_states, count=3, length=5, seed=2)
 
     with pytest.warns(UserWarning, match="zero-probability entries"):
-        results = mvr_baum_welch(model, observations, max_iter=15, tol=0.0)
+        results = _mvr_baum_welch(model, observations, max_iterations=15, tolerance=0.0)
         fitted = results.model
 
     assert (
@@ -522,7 +544,7 @@ def test_dense_model_does_not_warn(hmm, observed):
 
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        mvr_baum_welch(model, [observed], max_iter=2, tol=0.0)
+        _mvr_baum_welch(model, [observed], max_iterations=2, tolerance=0.0)
 
 
 # ===========================
@@ -537,14 +559,14 @@ def test_em_names_the_offending_sequence(hmm):
     model = ConstrainedGraphicalModel(hmm, mvr)
 
     with pytest.raises(InvalidInputError, match="Sequence 1"):
-        mvr_baum_welch(model, [["o0"] * 5, ["o1"] * 3], max_iter=1)
+        _mvr_baum_welch(model, [["o0"] * 5, ["o1"] * 3], max_iterations=1)
 
 
 @pytest.mark.parametrize(
     "kwargs, observations, message",
     [
-        ({}, [], "at least one sequence"),
-        ({"update": ("start", "bogus")}, [["o0"]], "Unknown update targets"),
+        ({}, [], "at least one observed sequence"),
+        ({"update": ("start", "bogus")}, [["o0"]], "update.1='bogus'"),
         ({"time_horizons": [5, 5]}, [["o0"]], "entries but there are"),
     ],
 )
@@ -552,7 +574,7 @@ def test_em_rejects_bad_arguments(hmm, kwargs, observations, message):
     model = ConstrainedGraphicalModel(hmm)
 
     with pytest.raises(InvalidInputError, match=message):
-        mvr_baum_welch(model, observations, max_iter=1, **kwargs)
+        _mvr_baum_welch(model, observations, max_iterations=1, **kwargs)
 
 
 def test_em_warns_when_the_log_likelihood_decreases(hmm, observed, monkeypatch):
@@ -573,6 +595,6 @@ def test_em_warns_when_the_log_likelihood_decreases(hmm, observed, monkeypatch):
     mvr = make_forbid_mvr(hidden_states=hmm.hidden_states, forbidden_state="A")
     model = ConstrainedGraphicalModel(hmm, mvr)
     with pytest.warns(UserWarning, match="Log-likelihood decreased at iteration 1"):
-        results = mvr_baum_welch(model, [observed], max_iter=2, tol=0.0)
+        results = _mvr_baum_welch(model, [observed], max_iterations=2, tolerance=0.0)
         history = list(results.history)
     assert history[1] < history[0]

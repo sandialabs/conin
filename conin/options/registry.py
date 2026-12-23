@@ -15,6 +15,11 @@ from .inference import (
     VariableEliminationMapOptions,
     ViterbiMapOptions,
 )
+from .learning import (
+    MCEMLearnOptions,
+    MVRBaumWelchLearnOptions,
+    MVRGeneralizedEMLearnOptions,
+)
 from .scoring import VariableEliminationLogProbabilityOptions
 
 OPTIONS: dict[tuple[str, str], type[Options]] = {
@@ -28,6 +33,9 @@ OPTIONS: dict[tuple[str, str], type[Options]] = {
         "log_probability",
         "variable_elimination",
     ): VariableEliminationLogProbabilityOptions,
+    ("learn", "mvr_baum_welch"): MVRBaumWelchLearnOptions,
+    ("learn", "mvr_generalized_em"): MVRGeneralizedEMLearnOptions,
+    ("learn", "mcem"): MCEMLearnOptions,
 }
 """(task, method) -> its options class."""
 

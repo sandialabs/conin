@@ -38,6 +38,10 @@ Inference, scoring and feasibility
    :func:`~conin.algorithms.scoring.log_potential`,
    :func:`~conin.algorithms.feasibility.is_feasible`
 
+Learning
+   :func:`~conin.algorithms.learning.learn`,
+   :func:`~conin.algorithms.learning.supervised_learning`
+
 Model files
    :func:`~conin.io.load_model`, :func:`~conin.io.save_model`
 
@@ -50,7 +54,8 @@ Everything else is in the subpackages, which ``import conin`` also loads:
 models ``random_mn``, ``random_bn``, ``random_dbn`` and ``random_hmm``),
 :mod:`conin.constrained_models`, :mod:`conin.constraints` (the constraint
 classes and constraint libraries), :mod:`conin.algorithms` (the HMM-specific
-inference functions, ``partial_is_feasible``, sampling and learning),
+inference functions, ``partial_is_feasible``, sampling and the learning
+helpers),
 :mod:`conin.io` (the format-specific readers and writers),
 :mod:`conin.representations` and :mod:`conin.config`.  The example models in
 :mod:`conin.examples` are imported by module, e.g.

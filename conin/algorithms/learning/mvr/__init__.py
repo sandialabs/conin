@@ -8,9 +8,7 @@ import importlib
 from typing import Any
 
 _EXPORTS = {
-    "mvr_baum_welch": ".baum_welch",
     "mvr_forward_backward": ".baum_welch",
-    "mvr_generalized_em": ".generalized_em",
 }
 
 __all__ = sorted(_EXPORTS)

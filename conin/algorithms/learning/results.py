@@ -1,8 +1,6 @@
 """The results of the EM learners.
 
-:func:`~conin.algorithms.learning.mvr.mvr_baum_welch`,
-:func:`~conin.algorithms.learning.mvr.mvr_generalized_em` and
-:func:`~conin.algorithms.learning.mcem` return a :class:`LearningResults`, a
+:func:`~conin.algorithms.learning.learn` returns a :class:`LearningResults`, a
 frozen :class:`~conin.algorithms.results.AlgorithmResults`
 (``termination_condition``, ``status``, ``termination_message`` and
 ``solve_time``) with the learned ``model``, the objective's
@@ -12,8 +10,8 @@ one of :data:`LEARNING_TERMINATION_CONDITIONS`:
 ``"converged"`` (status ``"ok"``)
     The objective changed by less than the tolerance.
 ``"fixed_iterations"`` (``"ok"``)
-    A tolerance of zero or less (or ``max_iter=0``) asked for exactly
-    ``max_iter`` iterations, and they were run.  Nothing was meant to
+    A tolerance of zero or less (or ``max_iterations=0``) asked for exactly
+    ``max_iterations`` iterations, and they were run.  Nothing was meant to
     converge, so this is success.
 ``"max_iterations"`` (``"aborted"``)
     A tolerance was given, and the iteration limit stopped the learner
@@ -90,18 +88,21 @@ def em_termination(
     if converged:
         return _TC.converged, (
             f"{name} converged: the objective changed by "
-            f"{abs(history[-1] - history[-2]):.3e} < tol={tol} after "
+            f"{abs(history[-1] - history[-2]):.3e} < tolerance={tol} after "
             f"{len(history) - 1} iterations."
         )
     if tol <= 0 or max_iter == 0:
-        return _TC.fixed_iterations, f"{name} ran the max_iter={max_iter} iterations."
+        return _TC.fixed_iterations, (
+            f"{name} ran the max_iterations={max_iter} iterations."
+        )
     change = (
         f"; the last change was {abs(history[-1] - history[-2]):.3e}"
         if len(history) > 1
         else ""
     )
     return _TC.max_iterations, (
-        f"{name} stopped at max_iter={max_iter} without reaching tol={tol}"
+        f"{name} stopped at max_iterations={max_iter} without reaching "
+        f"tolerance={tol}"
         f"{change}.  The returned model has had one more update than history "
         "records."
     )
