@@ -4,33 +4,67 @@ Sampling, Learning and Other Queries
 Sampling
 --------
 
-The unconstrained samplers, ``DBNSampler``, rejection sampling and
-``learn(method="mcem")`` take an ``rng`` argument (``None``, a seed or a ``numpy.random.Generator``; see
-:func:`conin.util.as_rng`) and never use NumPy's global random state; the torch
-MVR samplers take a ``torch.Generator`` (``generator``).
+``sample(model, method=..., num_samples=..., evidence=..., stop=...)`` draws
+samples with one of the methods below, as ``map_query`` solves MAP queries
+(:mod:`conin.algorithms.sampling.query`).  Every method takes ``rng``
+(``None``, a seed or a ``numpy.random.Generator``; see
+:func:`conin.util.as_rng`) and never uses NumPy's global random state.
+
+.. autofunction:: conin.algorithms.sampling.sample
 
 .. autofunction:: conin.util.as_rng
 
-.. autofunction:: conin.algorithms.sampling.unconstrained.generate_hidden
+``sample`` returns a ``SampleResults``:
 
-.. autofunction:: conin.algorithms.sampling.unconstrained.generate_hidden_until_state
+.. automodule:: conin.algorithms.sampling.results
+   :no-members:
 
-.. autofunction:: conin.algorithms.sampling.unconstrained.generate_observed_from_hidden
+.. autoclass:: conin.algorithms.sampling.results.SampleResults
+   :members: states
 
-.. autofunction:: conin.algorithms.sampling.unconstrained.generate_observed
+.. autoclass:: conin.algorithms.sampling.results.Sample
 
-.. autoclass:: conin.algorithms.sampling.unconstrained.DBNSampler
-   :members:
-   :show-inheritance:
+.. autodata:: conin.algorithms.sampling.results.SAMPLE_TERMINATION_CONDITIONS
+   :no-value:
 
-.. autofunction:: conin.algorithms.sampling.oracle.rejection_sample_hidden
+.. _sampling-options:
 
-MVR sampling (torch). The keyword options of the MVR samplers and queries
-below are validated as the method options are (:mod:`conin.options`): an
-unknown keyword raises ``TypeError`` and a value of the wrong type or out of
-range ``InvalidInputError``.
+Sampling options
+^^^^^^^^^^^^^^^^
 
-.. autofunction:: conin.algorithms.sampling.mvr.ffbs.mvr_sample
+The options of each ``sample`` method, as keywords or as one object
+(``sample(..., options=conin.options.RejectionSampleOptions(...))``); see
+:mod:`conin.options`. An unknown option raises ``TypeError`` and a value of
+the wrong type or out of range ``InvalidInputError``.
+
+``forward`` (``ForwardSampleOptions``)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. options-table:: conin.options.ForwardSampleOptions
+
+``ffbs`` (``FFBSSampleOptions``)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. options-table:: conin.options.FFBSSampleOptions
+
+``rejection`` (``RejectionSampleOptions``)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. options-table:: conin.options.RejectionSampleOptions
+
+``mvr_ffbs`` (``MVRFFBSSampleOptions``)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. options-table:: conin.options.MVRFFBSSampleOptions
+
+Stopped sampling
+^^^^^^^^^^^^^^^^
+
+The MVR stopped sampler (torch) draws paths that stop when a constraint
+first holds; it takes a ``torch.Generator`` (``generator``).  Its keyword
+options, and those of the MVR queries below, are validated as the method
+options are (:mod:`conin.options`): an unknown keyword raises ``TypeError``
+and a value of the wrong type or out of range ``InvalidInputError``.
 
 .. autofunction:: conin.algorithms.sampling.mvr.stopped_sampling.mvr_stopped_sample
 

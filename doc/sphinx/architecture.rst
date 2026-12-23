@@ -43,13 +43,15 @@ Package layout
    against the constraints (``is_feasible``, dispatched on the wrapped
    model and then on each constraint's class, and ``partial_is_feasible``
    for constrained HMMs). ``conin.algorithms.results`` is the base of every result. ``conin.algorithms.util`` holds the code they
-   share (the torch MVR kernels and variable elimination). ``map_query`` and ``log_probability_query``
+   share (the torch MVR kernels and variable elimination). ``map_query``,
+   ``log_probability_query``, ``sample`` and ``learn``
    are the entry points: one public function per task, which takes
    ``method=`` and the method's options, checks the query, runs the private
    algorithm and finishes its results (so every method gives the same
    guarantees). The algorithms themselves are private. (``mvr_marginal_map``
-   is still public, until marginal MAP gets a query function; learning and
-   sampling are to follow the same pattern.)
+   is still public, until marginal MAP gets a query function, and so are the
+   MVR queries without a ``method`` to choose: ``mvr_stopped_sample``,
+   ``mvr_satisfaction_probability`` and ``mvr_satisfaction_time``.)
 ``conin.io``
    File I/O (UAI, CFN, JSON, BIF), all implemented in CONIN.
 ``conin.examples``
@@ -246,7 +248,7 @@ Immutability
    for them with ``isinstance(x, list)``/``isinstance(x, dict)``, not
    ``type(x) is list``. The constructors (also those of the constraints)
    copy their arguments into them (``freeze``). A DBN's ``t`` is the exception: it
-   is the time index that unrolling and sampling set while they evaluate the
+   is the time index that unrolling sets while it evaluates the
    CPD templates.
 MVR static context
    The torch kernels (``conin.algorithms.util.mvr_kernels``) build their

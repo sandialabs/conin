@@ -6,17 +6,15 @@ every constraint.
 
 import math
 from collections.abc import Sequence
-from typing import Annotated, Any, Literal, overload
+from typing import Any
 
 import numpy as np
 import torch
 
-from pydantic import Field
-
-from conin.options.arguments import validated
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.graphical_models import HiddenMarkovModel
 
+from conin.algorithms.sampling.results import Sample
 from conin.algorithms.util.mvr_kernels import (
     NEG_INF,
     Device,
@@ -117,45 +115,14 @@ def _decode_samples(
 # ======================================================================
 
 
-@overload
-def mvr_sample(
+def _mvr_sample(
     model: HiddenMarkovModel | ConstrainedGraphicalModel,
     observed: Sequence[Any] | dict[int, Any],
     *,
-    num_samples: int = ...,
-    time_horizon: int | None = ...,
-    dtype: torch.dtype = ...,
-    device: Device = ...,
-    generator: "torch.Generator | None" = ...,
-    return_indices: Literal[False] = ...,
-    return_augmented: Literal[False] = ...,
-) -> list[list[Any]]: ...
-
-
-@overload
-def mvr_sample(
-    model: HiddenMarkovModel | ConstrainedGraphicalModel,
-    observed: Sequence[Any] | dict[int, Any],
-    *,
-    num_samples: int = ...,
-    time_horizon: int | None = ...,
-    dtype: torch.dtype = ...,
-    device: Device = ...,
-    generator: "torch.Generator | None" = ...,
-    return_indices: bool = ...,
-    return_augmented: bool = ...,
-) -> list[list[Any]] | tuple[Any, ...]: ...
-
-
-@validated
-def mvr_sample(
-    model: HiddenMarkovModel | ConstrainedGraphicalModel,
-    observed: Sequence[Any] | dict[int, Any],
-    *,
-    num_samples: Annotated[int, Field(ge=1)] = 1,
+    num_samples: int = 1,
     time_horizon: int | None = None,
     dtype: torch.dtype = torch.float64,
-    device: "str | torch.device" = "cpu",
+    device: Device = "cpu",
     generator: "torch.Generator | None" = None,
     return_indices: bool = False,
     return_augmented: bool = False,
@@ -163,7 +130,10 @@ def mvr_sample(
     """Sample hidden paths from an MVR-constrained hidden Markov model.
 
     Draws ``num_samples`` independent paths from ``P(x | observed, constraints
-    satisfied)`` via FFBS.
+    satisfied)`` via FFBS.  This is ``sample(method="mvr_ffbs")``
+    (:func:`conin.algorithms.sampling.sample`), which validates the options
+    and returns ``SampleResults``; this function does not check its keyword
+    arguments.
 
     ``generator`` must live on ``device``. Unlike ``mvr_viterbi``,
     ``return_augmented`` defaults to ``False``: decoding mediation labels is a
@@ -242,3 +212,39 @@ def mvr_sample(
         result += (_decode_samples(ctx, hidden, mediation),)
 
     return result[0] if len(result) == 1 else result
+
+
+def _mvr_ffbs_draws(
+    model: ConstrainedGraphicalModel,
+    observed: Sequence[Any] | dict[int, Any],
+    stop: int,
+    num_samples: int,
+    options: Any,
+    rng: np.random.Generator,
+) -> list[Any]:
+    """``sample(method="mvr_ffbs")``: ``num_samples`` samples of ``P(hidden | observed, C)``.
+
+    The torch generator of the draws is seeded from ``rng``, so the same
+    ``rng`` gives the same samples.
+
+    Raises
+    ------
+    InfeasibleQueryError
+        If no path satisfies the constraints.
+    """
+    device = torch.device(options.device)
+    generator = torch.Generator(device=device)
+    generator.manual_seed(int(rng.integers(2**63 - 1)))
+    paths, *rest = _mvr_sample(
+        model,
+        observed if isinstance(observed, dict) else list(observed),
+        num_samples=num_samples,
+        time_horizon=stop + 1,
+        dtype=torch.float64 if options.dtype is None else options.dtype,
+        device=device,
+        generator=generator,
+        return_indices=True,
+        return_augmented=options.return_augmented,
+    )
+    augmented = rest[1] if options.return_augmented else [None] * len(paths)
+    return [Sample(states=p, augmented=a) for p, a in zip(paths, augmented)]

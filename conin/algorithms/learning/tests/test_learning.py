@@ -5,8 +5,7 @@ from conin.algorithms import learning
 from conin.graphical_models import HiddenMarkovModel
 from conin.algorithms.learning.results import LearningResults
 from conin.exceptions import InvalidInputError
-from conin.algorithms.sampling.oracle import rejection_sample_hidden
-from conin.algorithms.sampling.unconstrained import generate_observed_from_hidden
+from conin.algorithms.sampling import sample
 from conin.algorithms.scoring import log_probability
 import math
 import munch
@@ -297,8 +296,8 @@ def test_mcem_runs_and_returns_log_prob(constrained):
 
     chmm = in_family(tc.sticky_h0_count_hmm(), "oracle")
     rng = np.random.default_rng(0)
-    observed = generate_observed_from_hidden(
-        chmm.model, rejection_sample_hidden(chmm, 11, rng=rng), rng=rng
+    observed = list(
+        sample(chmm, method="rejection", stop=10, rng=rng).samples[0].observed
     )
 
     def run(seed):
@@ -523,12 +522,15 @@ def test_mcem_recovers_the_hmm_that_generated_the_data(monkeypatch):
     # mcem sampled the hidden sequences from the HMM without the observations
     # (P(hidden), not P(hidden | observed)): every emission row became the
     # frequency of the observed symbols and the likelihood never improved.
-    from conin.algorithms.sampling.unconstrained import generate_observed
     from conin.algorithms.scoring import log_probability_query
 
     true = _two_state_hmm(stay=0.9, emit=0.9)
     start = _two_state_hmm(stay=0.6, emit=0.6)
-    observed = generate_observed(true, 200, rng=np.random.default_rng(0))
+    observed = list(
+        sample(true, method="forward", stop=199, rng=np.random.default_rng(0))
+        .samples[0]
+        .observed
+    )
 
     def log_likelihood(hmm):
         evidence = {("E", t): o for t, o in enumerate(observed)}

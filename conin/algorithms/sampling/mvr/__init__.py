@@ -1,5 +1,7 @@
-"""MVR sampling on constrained HMMs (torch): forward-filtering backward-sampling
-and stopped sampling.
+"""MVR sampling on constrained HMMs (torch): stopped sampling.
+
+Forward-filtering backward-sampling is ``sample(method="mvr_ffbs")``
+(:func:`conin.algorithms.sampling.sample`).
 
 The algorithms need torch, so the names below are imported on first access:
 importing this package does not import torch.
@@ -9,7 +11,6 @@ import importlib
 from typing import Any
 
 _EXPORTS = {
-    "mvr_sample": ".ffbs",
     "mvr_stopped_sample": ".stopped_sampling",
 }
 

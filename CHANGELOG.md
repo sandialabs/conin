@@ -852,6 +852,33 @@ Inference
 - A value that fits no member of an option's union type (e.g. str |
   torch.device) gives one part per option in the "Invalid options" message,
   instead of one per union member under pydantic's internal names.
+- New entry point conin.sample(model, method=..., num_samples=...,
+  evidence=..., stop=..., rng=...) returns SampleResults
+  (conin.algorithms.sampling.results), like map_query and learn: samples
+  (each a Sample with states in the format of map_query's solution states,
+  and for an HMM sampled without observations the sampled observed),
+  termination_condition, status, termination_message and solve_time. The
+  methods: forward (BN, DBN and HMM without constraints; a DBN's samples are
+  keyed (node, t) over 0..stop, stop=1 by default), ffbs (the posterior of
+  an HMM given its observations), rejection (HMMs with oracle or smoek
+  constraints, with or without observations) and mvr_ffbs (MVR constraints,
+  torch). Their options (conin.options.ForwardSampleOptions,
+  FFBSSampleOptions, RejectionSampleOptions, MVRFFBSSampleOptions) are
+  validated as the other method options are. New termination condition
+  "completed" (status "ok"): the samples asked for were drawn.
+- Removed, replaced by sample: generate_hidden, generate_observed,
+  generate_observed_from_hidden (method="forward"), rejection_sample_hidden
+  (method="rejection"), mvr_sample (method="mvr_ffbs"; it takes rng instead
+  of a torch generator, and its return_indices flag is gone),
+  DBNSampler (method="forward"; it failed with KeyError on DBNs whose CPD
+  values are dicts keyed by parent state, e.g. conin.examples'
+  weather_dbn) and generate_hidden_until_state (no replacement).
+  rejection_sample_hidden raised RuntimeError when it gave up; rejection
+  sampling now returns the samples accepted so far with termination
+  condition "max_iterations" (status "aborted"), as A* does at its limits.
+  Observations of probability zero (ffbs, rejection) and MVR constraints no
+  path satisfies (mvr_ffbs) give termination condition "infeasible" with no
+  samples, instead of raising.
 - The option solution_with_fixed is removed; use solution_with_evidence,
   which integer_program, toulbar2 and variable_elimination take (it adds the
   evidence to solution.states). On an HMM, whose solutions hold only the
@@ -921,11 +948,9 @@ Scoring
 
 Sampling and learning
 
-- HMM sampling functions:
-  conin.algorithms.sampling.unconstrained.generate_hidden(hmm, T),
-  generate_hidden_until_state, generate_observed_from_hidden,
-  generate_observed. Constrained HMMs:
-  conin.algorithms.sampling.oracle.rejection_sample_hidden.
+- Sampling goes through conin.sample(model, method=...) (see above; the
+  HMM sampling functions, rejection_sample_hidden, DBNSampler and
+  mvr_sample of earlier 2.0 development versions are removed).
 - Every NumPy sampler takes rng (None, a seed or a numpy.random.Generator;
   conin.util.as_rng): the HMM sampling functions, rejection_sample_hidden,
   mcem and DBNSampler(dbn, rng=...). They no longer use NumPy's global random

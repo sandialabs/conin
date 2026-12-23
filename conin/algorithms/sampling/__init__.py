@@ -1,10 +1,9 @@
-"""Sampling algorithms for graphical models and constrained HMMs."""
+"""Sampling of graphical models and constrained HMMs: :func:`sample`.
 
-from .unconstrained import (
-    DBNSampler,
-    generate_hidden,
-    generate_hidden_until_state,
-    generate_observed_from_hidden,
-    generate_observed,
-)
-from .oracle import rejection_sample_hidden
+The torch MVR stopped sampler is ``conin.algorithms.sampling.mvr.mvr_stopped_sample``.
+"""
+
+from .query import SAMPLE_METHODS, sample
+from .results import Sample, SampleResults
+
+__all__ = ["SAMPLE_METHODS", "Sample", "SampleResults", "sample"]

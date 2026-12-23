@@ -41,10 +41,11 @@ class InfeasibleQueryError(InvalidInputError):
     solution (e.g. observations of probability zero).  ``map_query`` (and
     ``mvr_viterbi``/``mvr_marginal_map``) return their no-solution result
     instead (``solution=None``; see
-    :mod:`conin.algorithms.inference.results`).  The MVR queries that have no
+    :mod:`conin.algorithms.inference.results`), and ``sample`` its
+    ``"infeasible"`` result.  The MVR queries that have no
     such result raise it when no path satisfies the constraints:
     ``mvr_satisfaction_probability`` (for a constraint other than the
-    target), ``mvr_satisfaction_time``, ``mvr_sample``, ``mvr_stopped_sample``
+    target), ``mvr_satisfaction_time``, ``mvr_stopped_sample``
     (also when ``min_length`` leaves no stopping time),
     ``mvr_forward_backward`` and ``learn`` with the MVR methods
     (prefixed with the sequence).  It is an ``InvalidInputError``, so callers

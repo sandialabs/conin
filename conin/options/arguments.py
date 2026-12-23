@@ -1,6 +1,6 @@
 """Validating the keyword arguments of the functions that are not query methods.
 
-The MVR queries (``mvr_sample``, ``mvr_satisfaction_probability``, ...) and
+The MVR queries (``mvr_stopped_sample``, ``mvr_satisfaction_probability``, ...) and
 ``supervised_learning`` have no ``method`` to dispatch on, so their options
 are their own keyword arguments rather than an options class.
 :func:`validated` checks them against the function's annotations with

@@ -47,6 +47,7 @@ PUBLIC = {
         "log_potential",
     ],
     conin.algorithms.feasibility: ["is_feasible"],
+    conin.algorithms.sampling: ["sample"],
     conin.algorithms.learning: ["learn", "supervised_learning"],
     conin.io: ["load_model", "save_model"],
     conin.exceptions: [

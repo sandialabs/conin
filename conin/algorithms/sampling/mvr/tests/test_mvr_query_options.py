@@ -17,7 +17,7 @@ from conin.algorithms.other_queries.mvr import (  # noqa: E402
     mvr_satisfaction_probability,
     mvr_satisfaction_time,
 )
-from conin.algorithms.sampling.mvr import mvr_sample, mvr_stopped_sample  # noqa: E402
+from conin.algorithms.sampling.mvr import mvr_stopped_sample  # noqa: E402
 
 OBSERVED = ["o0", "o1", "o1", "o0", "o1"]
 
@@ -33,7 +33,6 @@ def model():
 
 
 QUERIES = {
-    "mvr_sample": (mvr_sample, {}),
     "mvr_stopped_sample": (mvr_stopped_sample, {"target": 0}),
     "mvr_satisfaction_probability": (mvr_satisfaction_probability, {}),
     "mvr_satisfaction_time": (mvr_satisfaction_time, {}),
@@ -60,9 +59,6 @@ def test_wrong_option_types_raise(model, name, option, value):
 @pytest.mark.parametrize(
     "name, option, value",
     [
-        ("mvr_sample", "generator", 1),
-        ("mvr_sample", "return_indices", 1),
-        ("mvr_sample", "return_augmented", "yes"),
         ("mvr_stopped_sample", "generator", 1),
         ("mvr_stopped_sample", "return_times", 1),
         ("mvr_satisfaction_probability", "return_log_weights", 1),

@@ -76,29 +76,31 @@ the start probabilities and each row of transition and emission probabilities
 sum to 1 (``InvalidInputError`` otherwise). The log-probability of a hidden path and its observations is
 ``conin.algorithms.scoring.log_probability(hmm, hidden, observed=observed)``.
 
-Sequences are sampled with ``conin.algorithms.sampling.unconstrained``. Every
-sampler takes ``rng``: a seed, or a ``numpy.random.Generator`` whose stream
-successive calls continue (without ``rng``, each call draws from a fresh
-generator):
+Sequences are sampled with :func:`conin.sample` (see
+:doc:`api_sampling_learning`). ``method="forward"`` draws the hidden states
+and the observations over the times ``0..stop``, ``method="ffbs"`` the hidden
+states given observations. ``rng`` is a seed, or a ``numpy.random.Generator``
+whose stream successive calls continue (without ``rng``, each call draws from
+a fresh generator):
 
 .. testcode::
 
-   from conin.algorithms.sampling.unconstrained import (
-       generate_hidden,
-       generate_observed,
-       generate_observed_from_hidden,
-   )
-
    import numpy as np
+   from conin import sample
 
    rng = np.random.default_rng(0)
-   hidden = generate_hidden(hmm, 5, rng=rng)
-   observed = generate_observed_from_hidden(hmm, hidden, rng=rng)
-   assert len(generate_observed(hmm, 5, rng=rng)) == 5
-   assert generate_hidden(hmm, 5, rng=3) == generate_hidden(hmm, 5, rng=3)
+   results = sample(hmm, method="forward", stop=4, rng=rng)
+   hidden, observed = results.samples[0].states, results.samples[0].observed
+   assert len(hidden) == len(observed) == 5
+   posterior = sample(hmm, method="ffbs", evidence=list(observed), num_samples=10, rng=rng)
+   assert len(posterior.samples) == 10
+   assert sample(hmm, method="forward", stop=4, rng=3).samples == sample(
+       hmm, method="forward", stop=4, rng=3
+   ).samples
 
-For a constrained HMM with oracle constraints, use
-``conin.algorithms.sampling.oracle.rejection_sample_hidden(chmm, time_steps)``.
+For a constrained HMM, ``method="rejection"`` draws until the constraints
+accept (oracle and smoek constraints), and ``method="mvr_ffbs"`` samples the
+posterior given MVR constraints exactly.
 
 Random HMMs
 -----------
