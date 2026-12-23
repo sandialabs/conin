@@ -21,6 +21,12 @@ from .learning import (
     MVRGeneralizedEMLearnOptions,
 )
 from .scoring import VariableEliminationLogProbabilityOptions
+from .sampling import (
+    FFBSSampleOptions,
+    ForwardSampleOptions,
+    MVRFFBSSampleOptions,
+    RejectionSampleOptions,
+)
 
 OPTIONS: dict[tuple[str, str], type[Options]] = {
     ("map", "integer_program"): IntegerProgramMapOptions,
@@ -36,6 +42,10 @@ OPTIONS: dict[tuple[str, str], type[Options]] = {
     ("learn", "mvr_baum_welch"): MVRBaumWelchLearnOptions,
     ("learn", "mvr_generalized_em"): MVRGeneralizedEMLearnOptions,
     ("learn", "mcem"): MCEMLearnOptions,
+    ("sample", "forward"): ForwardSampleOptions,
+    ("sample", "rejection"): RejectionSampleOptions,
+    ("sample", "ffbs"): FFBSSampleOptions,
+    ("sample", "mvr_ffbs"): MVRFFBSSampleOptions,
 }
 """(task, method) -> its options class."""
 

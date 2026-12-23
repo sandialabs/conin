@@ -22,7 +22,7 @@ from conin.algorithms.other_queries.mvr.sat_time import (
     _resolve_target,
     mvr_satisfaction_time,
 )
-from .ffbs import _draw, mvr_sample
+from .ffbs import _draw, _mvr_sample
 
 M = TypeVar("M", bound=BaseMVR)
 
@@ -193,7 +193,7 @@ def mvr_stopped_sample(
         )
         sub_model = model.with_constraints(sub_constraints)
 
-        sampled = mvr_sample(
+        sampled = _mvr_sample(
             sub_model,
             observed,
             num_samples=len(rows),

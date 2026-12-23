@@ -2,7 +2,7 @@
 
 It replaces ``Oracle_CHMM``: the feasibility checks used by A*
 (``map_query(method="a_star")``) and by rejection sampling
-(:func:`conin.algorithms.sampling.oracle.rejection_sample_hidden`), on sequences of
+(``sample(method="rejection")``, :func:`conin.algorithms.sampling.sample`), on sequences of
 internal hidden-state indices.
 """
 

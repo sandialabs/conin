@@ -34,6 +34,7 @@ from .algorithms.feasibility import is_feasible
 from .algorithms.scoring import log_potential, log_probability, log_probability_query
 from .algorithms.inference import map_query
 from .algorithms.learning import learn, supervised_learning
+from .algorithms.sampling import sample
 from . import algorithms, config, representations
 
 __all__ = [
@@ -59,7 +60,8 @@ __all__ = [
     "log_probability",
     "log_potential",
     "is_feasible",
-    # Learning
+    # Sampling and learning
+    "sample",
     "learn",
     "supervised_learning",
     # Model files

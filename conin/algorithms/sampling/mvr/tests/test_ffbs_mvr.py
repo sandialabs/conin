@@ -14,18 +14,13 @@ from conin.constraints.mvr.tests.mvr_builders import (
     score_path,
 )
 from conin.graphical_models import random_hmm
-from conin.exceptions import InfeasibleQueryError, InvalidInputError
+from conin.exceptions import InvalidInputError
 from conin.constrained_models import ConstrainedGraphicalModel
 
-# importorskip only catches ImportError; a broken torch install raises OSError.
-try:
-    import torch
-except (ImportError, OSError) as exc:
-    pytest.skip(f"torch not available: {exc}", allow_module_level=True)
+from conin.algorithms.sampling import sample
+from conin.tests.optional import needs_torch
 
-from conin.algorithms.sampling.mvr.ffbs import (  # noqa: E402
-    mvr_sample,
-)
+pytestmark = needs_torch
 
 # Draws per sweep case.
 NUM_SAMPLES = 20000
@@ -66,17 +61,21 @@ def assert_matches_brute_force(hmm, mvrs, observed, T=None, seed=0):
     expected = brute_force_path_posterior(hmm, mvrs, observed, T)
 
     if not expected:
-        with pytest.raises(InvalidInputError):
-            mvr_sample(model, observed, time_horizon=T)
+        results = sample(model, method="mvr_ffbs", evidence=observed, stop=T - 1)
+        assert results.termination_condition == "infeasible"
+        assert results.samples == ()
         return None
 
-    paths = mvr_sample(
+    results = sample(
         model,
-        observed,
+        method="mvr_ffbs",
+        evidence=observed,
         num_samples=NUM_SAMPLES,
-        time_horizon=T,
-        generator=torch.Generator().manual_seed(seed),
+        stop=T - 1,
+        rng=seed,
     )
+    assert results.termination_condition == "completed"
+    paths = [list(s.values()) if isinstance(s, dict) else s for s in results.states]
 
     assert all(len(path) == T for path in paths)
 
@@ -180,21 +179,17 @@ def test_ffbs_random_instances_match_brute_force(seed):
 # ===========================
 
 
-def test_ffbs_is_reproducible_under_a_seeded_generator(hmm, observed):
+def test_ffbs_is_reproducible_under_a_seed(hmm, observed):
     mvr = make_forbid_mvr(hidden_states=hmm.hidden_states, forbidden_state="B")
     model = ConstrainedGraphicalModel(hmm, mvr)
 
     def draw(seed):
-        return mvr_sample(
-            model,
-            observed,
-            num_samples=32,
-            generator=torch.Generator().manual_seed(seed),
-            return_indices=True,
-        )[1]
+        return sample(
+            model, method="mvr_ffbs", evidence=observed, num_samples=32, rng=seed
+        ).states
 
-    assert torch.equal(draw(4), draw(4))
-    assert not torch.equal(draw(4), draw(5))
+    assert draw(4) == draw(4)
+    assert draw(4) != draw(5)
 
 
 def test_ffbs_return_shapes(hmm, observed):
@@ -203,26 +198,26 @@ def test_ffbs_return_shapes(hmm, observed):
     )
     model = ConstrainedGraphicalModel(hmm, mvr)
 
-    paths, indices, augmented = mvr_sample(
+    results = sample(
         model,
-        observed,
+        method="mvr_ffbs",
+        evidence=observed,
         num_samples=6,
-        generator=torch.Generator().manual_seed(0),
-        return_indices=True,
+        rng=0,
         return_augmented=True,
     )
 
     T = len(observed)
 
-    assert len(paths) == len(augmented) == 6
-    assert indices.shape == (6, T)
-
-    for n in range(6):
-        assert [hmm.hidden_states[i] for i in indices[n].tolist()] == paths[n]
-        assert [entry["hidden_index"] for entry in augmented[n]] == indices[n].tolist()
+    assert len(results.samples) == 6
+    h2i = {h: i for i, h in enumerate(hmm.hidden_states)}
+    for s in results.samples:
+        assert len(s.states) == len(s.augmented) == T
+        assert s.observed is None
+        assert [e["hidden_index"] for e in s.augmented] == [h2i[h] for h in s.states]
 
         # The MVR is windowed, so it reports a mediation state only inside [1, 3].
-        for t, entry in enumerate(augmented[n]):
+        for t, entry in enumerate(s.augmented):
             assert entry["mvr_states"] == ({0: "ok"} if 1 <= t <= 3 else {})
 
 
@@ -232,22 +227,46 @@ def test_ffbs_return_shapes(hmm, observed):
         ({"num_samples": 0}, "num_samples"),
         ({"num_samples": 1.5}, "num_samples"),
         ({"num_samples": True}, "num_samples"),
-        ({"time_horizon": 2}, "shorter than"),
+        ({"stop": 9}, "past the last observation"),
+        ({"return_augmented": "yes"}, "return_augmented"),
     ],
 )
 def test_ffbs_rejects_bad_arguments(hmm, observed, kwargs, match):
     model = ConstrainedGraphicalModel(hmm)
 
     with pytest.raises(InvalidInputError, match=match):
-        mvr_sample(model, observed, **kwargs)
+        sample(model, method="mvr_ffbs", evidence=observed, **kwargs)
 
 
-def test_sample_raises_on_infeasible_constraints(hmm, observed):
+def test_sample_reports_infeasible_constraints(hmm, observed):
     mvrs = [
         make_forbid_mvr(hidden_states=hmm.hidden_states, forbidden_state=h)
         for h in hmm.hidden_states
     ]
     model = ConstrainedGraphicalModel(hmm, mvrs)
 
-    with pytest.raises(InfeasibleQueryError, match="No feasible augmented path"):
-        mvr_sample(model, observed)
+    results = sample(model, method="mvr_ffbs", evidence=observed)
+    assert results.termination_condition == "infeasible"
+    assert results.status == "ok"
+    assert "No feasible augmented path" in results.termination_message
+
+
+@pytest.mark.parametrize(
+    "evidence, match",
+    [
+        ({-1: "o0"}, "non-negative ints"),
+        ({"a": "o0"}, "non-negative ints"),
+        ({}, "needs stop or at least one observation"),
+    ],
+)
+def test_ffbs_rejects_bad_sparse_observations(hmm, evidence, match):
+    with pytest.raises(InvalidInputError, match=match):
+        sample(hmm, method="mvr_ffbs", evidence=evidence)
+
+
+def test_ffbs_sparse_observations_with_a_later_stop(hmm):
+    results = sample(hmm, method="mvr_ffbs", evidence={0: "o0", 2: "o1"}, stop=4)
+    (states,) = results.states
+    assert list(states) == [0, 1, 2, 3, 4]
+    cut = sample(hmm, method="mvr_ffbs", evidence={0: "o0", 3: "o1"}, stop=1)
+    assert list(cut.states[0]) == [0, 1]

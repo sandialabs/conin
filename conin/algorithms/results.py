@@ -2,7 +2,8 @@
 
 Every algorithm that can stop short of its goal returns a subclass of
 :class:`AlgorithmResults`: MAP queries return
-:class:`~conin.algorithms.inference.results.MapQueryResults` and the EM
+:class:`~conin.algorithms.inference.results.MapQueryResults`, the samplers
+:class:`~conin.algorithms.sampling.results.SampleResults` and the EM
 learners :class:`~conin.algorithms.learning.results.LearningResults`.  They
 share
 
@@ -55,6 +56,8 @@ class TerminationCondition(StrEnum):
 
     optimal = "optimal"
     """A MAP query found the solutions asked for (the best ``num_solutions``)."""
+    completed = "completed"
+    """A sampler drew the samples asked for."""
     infeasible = "infeasible"
     """The evidence and the constraints exclude every assignment."""
     zero_probability = "zero_probability"
@@ -90,6 +93,7 @@ _TC = TerminationCondition
 
 STATUS_OF: dict[TerminationCondition, SolverStatus] = {
     _TC.optimal: SolverStatus.ok,
+    _TC.completed: SolverStatus.ok,
     _TC.infeasible: SolverStatus.ok,
     _TC.zero_probability: SolverStatus.ok,
     _TC.infeasible_or_zero_probability: SolverStatus.ok,
@@ -107,6 +111,7 @@ STATUS_OF: dict[TerminationCondition, SolverStatus] = {
 
 DEFAULT_MESSAGES: dict[TerminationCondition, str] = {
     _TC.optimal: "The solutions asked for were found.",
+    _TC.completed: "The samples asked for were drawn.",
     _TC.infeasible: "The evidence or the constraints exclude every assignment.",
     _TC.zero_probability: "Every assignment allowed has probability zero.",
     _TC.infeasible_or_zero_probability: (

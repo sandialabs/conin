@@ -1,4 +1,4 @@
-"""Tests for conin.algorithms.sampling.oracle.rejection_sample_hidden."""
+"""Tests for ``sample(method="rejection")`` on HMMs and the posterior sampler of mcem."""
 
 import collections
 import importlib
@@ -12,11 +12,7 @@ import pytest
 import conin.examples.hidden_markov_model as hex_
 from conin import InvalidInputError
 from conin.algorithms.feasibility import is_feasible
-from conin.algorithms.sampling.oracle import rejection_sample_hidden
-from conin.algorithms.sampling.unconstrained import (
-    generate_hidden,
-    generate_observed_from_hidden,
-)
+from conin.algorithms.sampling import sample
 import conin.examples.hidden_markov_model as tc
 from conin.algorithms.scoring import log_probability
 from conin.constrained_models import ConstrainedGraphicalModel
@@ -32,6 +28,19 @@ rejection_module = importlib.import_module(
 )
 
 
+def _hidden(model, time_steps, **options):
+    """One rejection sample of ``time_steps`` hidden states (its ``states``, a list)."""
+    results = sample(model, method="rejection", stop=time_steps - 1, **options)
+    assert results.termination_condition == "completed", results
+    return list(results.samples[0].states)
+
+
+def _forward_hidden(hmm, time_steps, rng):
+    """One forward sample's hidden states."""
+    results = sample(hmm, method="forward", stop=time_steps - 1, rng=rng)
+    return list(results.samples[0].states)
+
+
 def _at_least_one(state):
     return OracleConstraint(
         func=lambda states: any(v == state for v in states.values()),
@@ -39,21 +48,21 @@ def _at_least_one(state):
     )
 
 
-def test_bare_hmm_draws_like_generate_hidden():
+def test_bare_hmm_draws_like_forward_sampling():
     hmm = hex_.sticky_hmm()
-    assert rejection_sample_hidden(hmm, 7, rng=3) == generate_hidden(hmm, 7, rng=3)
+    assert _hidden(hmm, 7, rng=3) == _forward_hidden(hmm, 7, rng=3)
 
 
-def test_unconstrained_cmodel_draws_like_generate_hidden():
+def test_unconstrained_cmodel_draws_like_forward_sampling():
     hmm = hex_.sticky_hmm()
-    expected = generate_hidden(hmm, 6, rng=5)
-    assert rejection_sample_hidden(ConstrainedGraphicalModel(hmm), 6, rng=5) == expected
+    expected = _forward_hidden(hmm, 6, rng=5)
+    assert _hidden(ConstrainedGraphicalModel(hmm), 6, rng=5) == expected
 
 
 @pytest.mark.parametrize("seed", [0, 1, 2])
 def test_samples_are_feasible(seed):
     chmm = ConstrainedGraphicalModel(hex_.sticky_hmm(), _at_least_one("h0"))
-    hidden = rejection_sample_hidden(chmm, 4, rng=seed)
+    hidden = _hidden(chmm, 4, rng=seed)
     assert len(hidden) == 4
     assert set(hidden) <= {"h0", "h1"}
     assert "h0" in hidden
@@ -62,20 +71,42 @@ def test_samples_are_feasible(seed):
 
 def test_example_oracle_constraints_are_satisfied():
     chmm = in_family(hex_.sticky_h0_count_hmm(), "oracle")
-    hidden = rejection_sample_hidden(chmm, 15, rng=0)
+    hidden = _hidden(chmm, 15, rng=0)
     assert 9 < hidden.count("h0") < 13
     assert is_feasible(chmm, hidden)
 
 
-def test_zero_time_steps_gives_an_empty_sequence():
-    assert rejection_sample_hidden(hex_.sticky_hmm(), 0) == []
+def test_one_time_step():
+    assert len(_hidden(hex_.sticky_hmm(), 1)) == 1
 
 
-def test_infeasible_constraints_raise_after_max_failures():
+def test_infeasible_constraints_stop_at_max_failures():
     impossible = OracleConstraint(func=lambda states: False, name="never")
     chmm = ConstrainedGraphicalModel(hex_.sticky_hmm(), impossible)
-    with pytest.raises(RuntimeError, match="6 samples were rejected"):
-        rejection_sample_hidden(chmm, 3, max_failures=5)
+    results = sample(chmm, method="rejection", stop=2, max_failures=5)
+    assert results.termination_condition == "max_iterations"
+    assert results.status == "aborted"
+    assert results.samples == ()
+    assert "after 6 rejected draws" in results.termination_message
+
+
+def test_samples_accepted_before_the_limit_are_kept():
+    # Accept the first two draws, reject every later one.
+    calls = []
+
+    def first_two(states):
+        calls.append(1)
+        return len(calls) <= 2
+
+    chmm = ConstrainedGraphicalModel(
+        hex_.sticky_hmm(), OracleConstraint(func=first_two, name="first_two")
+    )
+    results = sample(chmm, method="rejection", stop=2, num_samples=5, max_failures=3)
+    assert results.termination_condition == "max_iterations"
+    assert len(results.samples) == 2
+    assert results.num_requested == 5
+    assert "2 of the 5 samples" in results.termination_message
+    assert "(6 draws in all)" in results.termination_message
 
 
 @pytest.mark.parametrize("max_failures", [0, 1, 5])
@@ -99,21 +130,22 @@ def test_every_drawn_sample_is_checked(monkeypatch, max_failures):
     chmm = ConstrainedGraphicalModel(
         hex_.sticky_hmm(), OracleConstraint(func=never, name="never")
     )
-    with pytest.raises(RuntimeError):
-        rejection_sample_hidden(chmm, 3, max_failures=max_failures)
+    results = sample(chmm, method="rejection", stop=2, max_failures=max_failures)
+    assert results.termination_condition == "max_iterations"
     assert len(checked) == max_failures + 1
     assert len(drawn) == max_failures + 1
 
 
-@pytest.mark.parametrize("hmm", [abc_mn(), "hmm", None])
-def test_rejects_models_that_are_not_hmms(hmm):
-    with pytest.raises(TypeError, match="expects a HiddenMarkovModel"):
-        rejection_sample_hidden(hmm, 3)
+@pytest.mark.parametrize("model", ["hmm", None])
+def test_rejects_objects_that_are_not_models(model):
+    with pytest.raises(TypeError):
+        sample(model, method="rejection", stop=2)
 
 
-def test_rejects_a_constrained_model_of_another_type():
-    with pytest.raises(TypeError, match="expects a HiddenMarkovModel"):
-        rejection_sample_hidden(ConstrainedGraphicalModel(abc_mn()), 3)
+@pytest.mark.parametrize("model", [abc_mn(), ConstrainedGraphicalModel(abc_mn())])
+def test_rejects_models_that_are_not_hmms(model):
+    with pytest.raises(InvalidInputError, match="samples hidden Markov models"):
+        sample(model, method="rejection", stop=2)
 
 
 def test_rejects_constraints_without_an_oracle_representation():
@@ -123,13 +155,13 @@ def test_rejects_constraints_without_an_oracle_representation():
 
     chmm = ConstrainedGraphicalModel(hex_.sticky_hmm(), noop)
     with pytest.raises(InvalidInputError, match="'oracle'"):
-        rejection_sample_hidden(chmm, 3)
+        _hidden(chmm, 3)
 
 
-def test_rejects_negative_time_steps():
+def test_rejects_a_negative_stop():
     chmm = ConstrainedGraphicalModel(hex_.sticky_hmm(), _at_least_one("h0"))
     with pytest.raises(InvalidInputError, match="non-negative"):
-        rejection_sample_hidden(chmm, -1)
+        sample(chmm, method="rejection", stop=-1)
 
 
 # ---------------------------------------------------------------------
@@ -259,17 +291,21 @@ def _two_h1():
 def test_rejection_sampling_with_smoek_constraints():
     cmodel = ConstrainedGraphicalModel(tc.sticky_hmm(), _two_h1())
     for seed in range(5):
-        assert rejection_sample_hidden(cmodel, 6, rng=seed).count("h1") >= 2
+        assert _hidden(cmodel, 6, rng=seed).count("h1") >= 2
 
 
 def _reference_generate_hidden(cmodel, time_steps, rng, max_failures=1000):
     """Reference rejection sampler: resample until every constraint holds."""
-    hmm = cmodel.model
-    h2i = hmm.representation("matvec").hidden_to_internal
-    hidden = [h2i[h] for h in generate_hidden(hmm, time_steps, rng=rng)]
+    repn = cmodel.model.representation("matvec")
+    start, transition = repn.start_vec.tolist(), repn.transition_mat.tolist()
+
+    def draw():
+        return rejection_module._hidden_indices(start, transition, time_steps, rng)
+
+    hidden = draw()
     ctr = 0
     while not _reference_is_feasible(cmodel, hidden):
-        hidden = [h2i[h] for h in generate_hidden(hmm, time_steps, rng=rng)]
+        hidden = draw()
         ctr += 1
         if ctr > max_failures:
             raise RuntimeError("failed")
@@ -278,37 +314,18 @@ def _reference_generate_hidden(cmodel, time_steps, rng, max_failures=1000):
 
 @pytest.mark.parametrize("seed", [0, 3, 11])
 def test_rejection_sampling_matches_the_reference(seed):
+    # The observations of a sample are drawn after its hidden states are
+    # accepted, so one sample at a time follows the reference.
     cmodel = in_family(tc.sticky_h0_count_hmm(), "oracle")
-    rng = np.random.default_rng(seed)
-    expected = [_reference_generate_hidden(cmodel, 20, rng) for _ in range(3)]
-    rng = np.random.default_rng(seed)
-    new = [rejection_sample_hidden(cmodel, 20, rng=rng) for _ in range(3)]
-    assert new == expected
-
-
-def test_rejection_sampling_bare_hmm_is_unconstrained_sampling():
-    hmm = tc.sticky_hmm()
-    expected = generate_hidden(hmm, 12, rng=5)
-    assert rejection_sample_hidden(hmm, 12, rng=5) == expected
-    assert (
-        rejection_sample_hidden(ConstrainedGraphicalModel(hmm), 12, rng=5) == expected
-    )
-
-
-def test_rejection_sampling_gives_up_after_max_failures():
-    never = OracleConstraint(func=lambda states: False)
-    cmodel = ConstrainedGraphicalModel(tc.sticky_hmm(), never)
-    with pytest.raises(RuntimeError, match="4 samples were rejected"):
-        rejection_sample_hidden(cmodel, 5, max_failures=3)
+    expected = _reference_generate_hidden(cmodel, 20, np.random.default_rng(seed))
+    assert _hidden(cmodel, 20, rng=np.random.default_rng(seed)) == expected
 
 
 def test_rejection_sampling_rejects_other_families():
     with pytest.raises(InvalidInputError):
-        rejection_sample_hidden(tc.sticky_h0_count_hmm(family="pyomo"), 5)
+        _hidden(tc.sticky_h0_count_hmm(family="pyomo"), 5)
     with pytest.raises(InvalidInputError):
-        rejection_sample_hidden(in_family(tc.sticky_h0_count_hmm(), "recursive"), 5)
-    with pytest.raises(TypeError):
-        rejection_sample_hidden("not a model", 5)
+        _hidden(in_family(tc.sticky_h0_count_hmm(), "recursive"), 5)
 
 
 @pyomo_constraint_fn()
@@ -319,96 +336,37 @@ def pyomo_c(model):
 def test_hmm_rejection_sampling_requires_oracle_family():
     hmm = tc.sticky_hmm()
     oc = OracleConstraint(func=lambda s: True)
-    assert rejection_sample_hidden(ConstrainedGraphicalModel(hmm, oc), 3)
+    assert _hidden(ConstrainedGraphicalModel(hmm, oc), 3)
     with pytest.raises(InvalidInputError):
-        rejection_sample_hidden(ConstrainedGraphicalModel(hmm, pyomo_c), 3)
+        _hidden(ConstrainedGraphicalModel(hmm, pyomo_c), 3)
 
 
 class Test_Oracle_Sampling:
     T = 25
 
-    def test_same_seed_same_sequence(self):
+    def test_same_seed_same_samples(self):
         chmm = in_family(tc.sticky_h0_count_hmm(), "oracle")
-        seq1 = generate_hidden(chmm.model, 10, rng=42)
-        seq2 = generate_hidden(chmm.model, 10, rng=42)
-        assert seq1 == seq2
+        first = sample(chmm, method="rejection", stop=self.T - 1, rng=42).samples
+        again = sample(chmm, method="rejection", stop=self.T - 1, rng=42).samples
+        assert again == first
 
-    def test_generate(self):
-        cpgm = in_family(tc.sticky_h0_count_hmm(), "oracle")
-        observed = generate_observed_from_hidden(
-            cpgm.model,
-            [
-                "h0",
-                "h0",
-                "h0",
-                "h0",
-                "h0",
-                "h0",
-                "h0",
-                "h0",
-                "h0",
-                "h0",
-                "h0",
-            ],
-        )
-        assert len(observed) == 11
-        T = 25
-        observed2 = _generate_observed(cpgm, T)
-        assert len(observed2) == T
-
-        with pytest.raises(InvalidInputError):
-            _generate_observed(cpgm, -1)
-
-    def test_generate_hidden_length(self):
+    def test_samples(self):
         chmm = in_family(tc.sticky_h0_count_hmm(), "oracle")
-        assert len(rejection_sample_hidden(chmm, self.T)) == self.T
-        with pytest.raises(InvalidInputError):
-            rejection_sample_hidden(chmm, -1)
+        results = sample(chmm, method="rejection", stop=self.T - 1, num_samples=3)
+        assert results.termination_condition == "completed"
+        for s in results.samples:
+            assert len(s.states) == len(s.observed) == self.T
+            assert set(s.states) <= {"h0", "h1"}
+            assert set(s.observed) <= {"o0", "o1"}
+            assert is_feasible(chmm, list(s.states))
 
-    def test_generate_hidden_output(self):
+    def test_given_observations(self):
         chmm = in_family(tc.sticky_h0_count_hmm(), "oracle")
-        for h in rejection_sample_hidden(chmm, self.T):
-            assert h in {"h0", "h1"}
-
-    def test_generate_hidden_constraint(self):
-        chmm = in_family(tc.sticky_h0_count_hmm(), "oracle")
-        assert is_feasible(chmm, rejection_sample_hidden(chmm, self.T))
-
-    def test_generate_hidden_negative_time_steps(self):
-        chmm = in_family(tc.sticky_h0_count_hmm(), "oracle")
-        with pytest.raises(InvalidInputError):
-            rejection_sample_hidden(chmm, -1)
-
-    def test_generate_observed_from_hidden_length(self):
-        chmm = in_family(tc.sticky_h0_count_hmm(), "oracle")
-        hidden = rejection_sample_hidden(chmm, self.T)
-        assert len(generate_observed_from_hidden(chmm.model, hidden)) == self.T
-
-    def test_generate_observed_from_hidden_output(self):
-        chmm = in_family(tc.sticky_h0_count_hmm(), "oracle")
-        hidden = rejection_sample_hidden(chmm, self.T)
-        for o in generate_observed_from_hidden(chmm.model, hidden):
-            assert o in {"o0", "o1"}
-
-    def test_generate_observed_length(self):
-        chmm = in_family(tc.sticky_h0_count_hmm(), "oracle")
-        assert len(_generate_observed(chmm, self.T)) == self.T
-        with pytest.raises(InvalidInputError):
-            _generate_observed(chmm, -1)
-
-    def test_generate_observed_output(self):
-        chmm = in_family(tc.sticky_h0_count_hmm(), "oracle")
-        for h in _generate_observed(chmm, self.T):
-            assert h in {"o0", "o1"}
-
-    def test_generate_observed_negative_time_steps(self):
-        chmm = in_family(tc.sticky_h0_count_hmm(), "oracle")
-        with pytest.raises(InvalidInputError):
-            _generate_observed(chmm, -1)
-
-
-def _generate_observed(chmm, T):
-    return generate_observed_from_hidden(chmm.model, rejection_sample_hidden(chmm, T))
+        observed = ["o0"] * 11
+        results = sample(chmm, method="rejection", evidence=observed, num_samples=3)
+        for s in results.samples:
+            assert s.observed is None
+            assert is_feasible(chmm, list(s.states))
 
 
 def _count_h0_at_most(data_key):
@@ -423,7 +381,7 @@ def test_rejection_sampling_sees_the_application_data():
     cmodel = ConstrainedGraphicalModel(
         hex_.sticky_hmm(), constraint, data=munch.Munch(k=2)
     )
-    assert rejection_sample_hidden(cmodel, 6, rng=1).count("h0") <= 2
+    assert _hidden(cmodel, 6, rng=1).count("h0") <= 2
 
 
 def _num_zeros_hmm():
@@ -448,10 +406,9 @@ def _num_zeros_hmm():
 def test_integer_states_oracle_sampling():
     hmm = _num_zeros_hmm()
     chmm = ConstrainedGraphicalModel(hmm, state_count(0, exactly=10).to("oracle"))
-    rng = np.random.default_rng(1)
-    for _ in range(5):
-        hidden = rejection_sample_hidden(chmm, 20, rng=rng)
+    results = sample(chmm, method="rejection", stop=19, num_samples=5, rng=1)
+    for s in results.samples:
+        hidden = list(s.states)
         assert len(hidden) == 20 and hidden.count(0) == 10
         assert is_feasible(chmm, hidden)
-        observed = generate_observed_from_hidden(chmm.model, hidden, rng=rng)
-        assert len(observed) == 20
+        assert len(s.observed) == 20
