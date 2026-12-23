@@ -61,6 +61,11 @@ whose content is malformed, or does not describe a valid model, raises
 ``InvalidInputError``; a model the format cannot hold raises ``TypeError``;
 and a missing optional dependency raises ``ImportError``.
 
+Both functions print nothing unless given ``progress=True``, which prints
+the same timed lines as ``map_query`` (see :doc:`api_inference`), e.g.
+``[    0.00 s] Loading simple.uai`` and
+``[    0.01 s] Loaded a DiscreteBayesianNetwork``.
+
 .. testcode::
 
    from conin.examples.bayesian_network import simple1_bn

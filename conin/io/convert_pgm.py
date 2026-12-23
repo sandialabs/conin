@@ -95,7 +95,7 @@ Examples:
         if not args.quiet:
             print(f"Loading model from: {args.input_file}")
 
-        pgm = load_model(args.input_file, model_type="conin", quiet=args.quiet)
+        pgm = load_model(args.input_file, model_type="conin")
         if isinstance(pgm, ConstrainedGraphicalModel):
             raise TypeError(
                 f"{args.input_file} has constraints, which UAI and BIF files "
@@ -115,7 +115,7 @@ Examples:
             if not args.quiet:
                 print(f"Saving model to UAI format: {output_file}")
 
-            save_model(pgm, output_file, quiet=args.quiet)
+            save_model(pgm, output_file)
 
             if not args.quiet:
                 print(f"Successfully saved to: {output_file}")
@@ -147,7 +147,7 @@ Examples:
                     "Only Bayesian networks are supported."
                 )
 
-            save_model(pgm, output_file, quiet=args.quiet)
+            save_model(pgm, output_file)
 
             if not args.quiet:
                 print(f"Successfully saved to: {output_file}")

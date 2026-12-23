@@ -1,7 +1,6 @@
 import os
 import re
 import itertools
-import pprint
 from collections import defaultdict
 from collections.abc import Iterator
 from typing import Any, cast
@@ -50,7 +49,6 @@ class _Tokens:
 def load_uai(
     filename: str | os.PathLike[str] | None = None,
     string: str | None = None,
-    verbose: bool = False,
 ) -> DiscreteBayesianNetwork | DiscreteMarkovNetwork:
     """Load a CONIN model from a UAI file or string.
 
@@ -60,8 +58,6 @@ def load_uai(
         Path of a ``.uai`` file (gzipped if it ends with ``.gz``).
     string : str, optional
         The UAI text (used when ``filename`` is not given).
-    verbose : bool, optional
-        Print the parsed sections.
 
     Returns
     -------
@@ -88,30 +84,24 @@ def load_uai(
         raise InvalidInputError("Either a filename or a string must be specified")
 
     try:
-        return _load_uai(string, verbose)
+        return _load_uai(string)
     except ModelFileError:
         raise
     except (ValueError, IndexError, InvalidInputError) as e:
         raise ModelFileError(f"Invalid UAI data: {e}") from e
 
 
-def _load_uai(
-    string: str, verbose: bool
-) -> DiscreteBayesianNetwork | DiscreteMarkovNetwork:
+def _load_uai(string: str) -> DiscreteBayesianNetwork | DiscreteMarkovNetwork:
     global lineno
     lineno = -1
 
     tokens = _Tokens(tokenize(string))
 
     pgmtype = next(tokens)
-    if verbose:  # pragma:nocover
-        print(f"TYPE {pgmtype}")
     is_bayes = pgmtype == "BAYES"
 
     # Parse vars
     nvars = int(next(tokens))
-    if verbose:  # pragma:nocover
-        print(f"NVars {nvars}")
     vcard = [int(next(tokens)) for i in range(nvars)]
     vname = [f"var{i}" for i in range(nvars)]
 
@@ -126,8 +116,6 @@ def _load_uai(
 
     # Parse factor/cpd definitions
     nfun = int(next(tokens))
-    if verbose:  # pragma:nocover
-        print(f"NFun {nfun}")
     fun = []
     for i in range(nfun):
         n = int(next(tokens))
@@ -149,9 +137,6 @@ def _load_uai(
         map_values: dict[Any, Any]
         values: list[float] | dict[Any, float]
         if is_bayes:
-            if verbose:  # pragma:nocover
-                print("")
-                print(f[-1])
             if len(f) == 1:
                 map_values = {i: float(next(tokens)) for i in range(vcard[f[0]])}
 
@@ -175,9 +160,6 @@ def _load_uai(
 
                 parents = [vname[v] for v in f[:-1]]
 
-            if verbose:  # pragma:nocover
-                pprint.pprint(map_values)
-                print("")
             factors.append(
                 DiscreteCPD(node=vname[f[-1]], parents=parents, values=map_values)
             )
@@ -191,9 +173,6 @@ def _load_uai(
                     index: float(next(tokens)) for index in itertools.product(*vlist)
                 }
 
-            if verbose:  # pragma:nocover
-                pprint.pprint(values)
-                print("")
             factors.append(
                 DiscreteFactor(
                     nodes=[vname[v] for v in f],
@@ -212,9 +191,7 @@ def _load_uai(
         raise ModelFileError(f"Invalid UAI model: {e}") from e
 
 
-def save_uai(
-    pgm: GraphicalModel, name: str | os.PathLike[str], quiet: bool = True
-) -> None:
+def save_uai(pgm: GraphicalModel, name: str | os.PathLike[str]) -> None:
     """Serialize a CONIN model in UAI format.
 
     Parameters
@@ -225,8 +202,6 @@ def save_uai(
         :func:`~conin.graphical_models.create_bn_from_dbn` first.
     name : str
         Output filename. Its extension (if any) is replaced by ``.uai``.
-    quiet : bool, optional
-        Accepted for API compatibility and currently unused.
 
     Raises
     ------

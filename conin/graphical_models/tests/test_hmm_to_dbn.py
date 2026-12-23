@@ -40,3 +40,8 @@ def test_hmm_to_dbn(create_hmm, start, transition, emission):
     bn = create_bn_from_dbn(dbn=dbn, start=0, stop=3)
     nodes = {cpd.node for cpd in bn.cpds}
     assert nodes == {("H", t) for t in range(4)}.union({("E", t) for t in range(4)})
+
+
+def test_hmm_to_dbn_has_no_debug_flag():
+    with pytest.raises(TypeError, match="unexpected keyword argument"):
+        create_dbn_from_hmm(tc.sticky_hmm(), debug=True)

@@ -4,13 +4,14 @@ from typing import Any
 from conin.graphical_models import GraphicalModel
 
 from conin.exceptions import InvalidInputError
+from conin.util.progress import Progress
 from .uai import save_uai
 from .json_format import save_json
 from .bif import save_bif
 
 
 def save_model(
-    pgm: GraphicalModel, name: str, model_type: str = "conin", quiet: bool = True
+    pgm: GraphicalModel, name: str, model_type: str = "conin", progress: bool = False
 ) -> None:
     """Save a probabilistic graphical model to a file.
 
@@ -28,8 +29,10 @@ def save_model(
         :func:`conin.io.save_bif`).
     model_type : str, optional
         Only ``"conin"`` (the default).
-    quiet : bool, optional
-        Accepted for API compatibility.
+    progress : bool, optional
+        Print a line, with the seconds since the call started, when saving
+        starts and when it is done (``[    0.00 s] Saving ...``), as
+        :func:`~conin.inference.map_query` does.
 
     Raises
     ------
@@ -41,15 +44,19 @@ def save_model(
     """
 
     if model_type == "conin":
-        return save_conin_model(pgm, name, quiet=quiet)
+        say = Progress(progress)
+        say(f"Saving a {type(pgm).__name__} to {name}")
+        save_conin_model(pgm, name)
+        say("Saved")
+        return
 
     raise InvalidInputError(f"Unexpected model type: {model_type!r} (expected 'conin')")
 
 
 # pgm is Any: each format's saver checks that it can hold the model.
-def save_conin_model(pgm: Any, name: str, quiet: bool = True) -> None:
+def save_conin_model(pgm: Any, name: str) -> None:
     if name.endswith(".uai"):
-        return save_uai(pgm, name, quiet)
+        return save_uai(pgm, name)
 
     if name.endswith(".json"):
         return save_json(pgm, name)

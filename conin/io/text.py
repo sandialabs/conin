@@ -6,9 +6,7 @@ import os
 from conin.exceptions import ModelFileError
 
 
-def read_text(
-    name: str | os.PathLike[str], quiet: bool = True, missing: str = "Missing file"
-) -> str:
+def read_text(name: str | os.PathLike[str], missing: str = "Missing file") -> str:
     """The text of ``name``, decompressed if it ends with ``.gz``.
 
     Raises
@@ -21,8 +19,6 @@ def read_text(
     name = os.fspath(name)
     if not os.path.exists(name):
         raise FileNotFoundError(f"{missing} {name}")
-    if not quiet:  # pragma:nocover
-        print(f"  Loading model from {name}")
     try:
         if name.endswith(".gz"):
             with gzip.open(name) as INPUT:
