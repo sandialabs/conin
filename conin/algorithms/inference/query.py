@@ -308,6 +308,16 @@ def map_query(
         penalty, so that it is feasible whenever the constraints and evidence
         are, and tells ``"infeasible"`` from ``"zero_probability"``.
 
+        Two options say what the query prints (both ``False`` by default):
+        ``solver_output=True`` shows the log of the outside solver that CONIN
+        calls (the MIP solver for ``integer_program``, toulbar2 for
+        ``toulbar2``), as that solver writes it; ``progress=True`` prints
+        CONIN's own steps, one line each with the seconds since the query
+        started: building the model and its size, solving, the termination
+        condition, and for ``a_star`` the search state every 100 iterations.
+        ``progress`` is taken by every method except ``viterbi`` and
+        ``mvr_viterbi``, which print nothing.
+
     Returns
     -------
     MapQueryResults
