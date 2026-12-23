@@ -252,6 +252,12 @@ Migration table (old -> new)
                                        solver_output=v >= 0)
   map_query(..., debug=b), map_query(..., timing=b)
                                     -> map_query(..., progress=b)
+  load_model(f, quiet=b), save_model(m, f, quiet=b)
+                                    -> load_model(f, progress=not b),
+                                       save_model(m, f, progress=not b)
+  save_uai(m, f, quiet=b)           -> save_uai(m, f)
+  load_uai(f, verbose=b)            -> load_uai(f)
+  create_dbn_from_hmm(h, debug=b)   -> create_dbn_from_hmm(h)
   inference.viterbi_mvr(m, o, time_horizon=T)
                                     -> map_query(m, method="mvr_viterbi",
                                        evidence=o, stop=T - 1) (a stop past
@@ -786,6 +792,13 @@ Inference
   progress=True (debug=True) on network flow without constraints no
   longer raises AttributeError (it printed an index set the model does not
   have).
+- load_model and save_model take progress=True (False by default), which
+  prints the same timed lines as map_query ("Loading <file>", "Loaded a
+  DiscreteBayesianNetwork"). It replaces their quiet argument: quiet did
+  nothing in save_model and save_uai, and in load_model quiet=False printed
+  one untimed line. load_uai's verbose (a dump of the parsed sections) and
+  create_dbn_from_hmm's debug (a print of the CPDs) are removed. The old
+  names raise TypeError. The convert_pgm command keeps --quiet.
 - The option solution_with_fixed is removed; use solution_with_evidence,
   which integer_program, toulbar2 and variable_elimination take (it adds the
   evidence to solution.states). On an HMM, whose solutions hold only the

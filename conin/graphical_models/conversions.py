@@ -18,7 +18,7 @@ def create_mn_from_bn(bn: DiscreteBayesianNetwork) -> DiscreteMarkovNetwork:
 
 
 def create_dbn_from_hmm(
-    hmm: HiddenMarkovModel, debug: bool = False
+    hmm: HiddenMarkovModel,
 ) -> DynamicDiscreteBayesianNetwork:
     """Create a dynamic Bayesian network representation of an HMM.
 
@@ -26,8 +26,6 @@ def create_dbn_from_hmm(
     ----------
     hmm : HiddenMarkovModel
         Hidden Markov model to convert.
-    debug : bool, optional
-        If ``True``, print the generated CPDs.
 
     Returns
     -------
@@ -86,8 +84,4 @@ def create_dbn_from_hmm(
         cpds=[cpd_H_0, cpd_H_t, cpd_E_t],
         t=t,
     )
-    if debug:
-        for cpd in dbn.cpds:
-            print(cpd)
-
     return dbn

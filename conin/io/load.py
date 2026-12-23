@@ -10,6 +10,7 @@ from .cfn import load_cfn
 from .json_format import load_json
 from .bif import load_bif
 from .text import read_text
+from conin.util.progress import Progress
 
 # The CONIN loaders, by suffix: each takes string= (and the options).
 _LOADERS: dict[str, Callable[..., GraphicalModel | ConstrainedGraphicalModel]] = {
@@ -21,7 +22,7 @@ _LOADERS: dict[str, Callable[..., GraphicalModel | ConstrainedGraphicalModel]] =
 
 
 def load_model(
-    name: str, model_type: str = "conin", quiet: bool = True, **options: Any
+    name: str, model_type: str = "conin", progress: bool = False, **options: Any
 ) -> GraphicalModel | ConstrainedGraphicalModel:
     """Load a probabilistic graphical model from a file.
 
@@ -34,8 +35,10 @@ def load_model(
         optionally gzipped (``.uai.gz``, ...).
     model_type : str, optional
         The type of model to create: only ``"conin"`` (the default).
-    quiet : bool, optional
-        If False, print diagnostic information.
+    progress : bool, optional
+        Print a line, with the seconds since the call started, when loading
+        starts and when it is done (``[    0.00 s] Loading ...``), as
+        :func:`~conin.inference.map_query` does.
     **options
         Format-specific options for CONIN models.  CFN files accept
         ``cost_scale``; see
@@ -54,13 +57,17 @@ def load_model(
     """
 
     if model_type == "conin":
-        return load_conin_model(name, quiet=quiet, **options)
+        say = Progress(progress)
+        say(f"Loading {name}")
+        model = load_conin_model(name, **options)
+        say(f"Loaded a {type(model).__name__}")
+        return model
 
     raise InvalidInputError(f"Unexpected model type: {model_type!r} (expected 'conin')")
 
 
 def load_conin_model(
-    name: str, quiet: bool = True, **options: Any
+    name: str, **options: Any
 ) -> GraphicalModel | ConstrainedGraphicalModel:
     """Load a CONIN model from a UAI, BIF, Toulbar2 CFN or CONIN JSON file.
 
@@ -69,8 +76,6 @@ def load_conin_model(
     name : str
         Name of a ``.uai``, ``.bif``, ``.cfn`` or ``.json`` file, optionally
         gzipped (``.uai.gz``, ``.bif.gz``, ``.cfn.gz``, ``.json.gz``).
-    quiet : bool, optional
-        If False, print diagnostic information.
     **options
         Additional options passed to the format-specific loader.  CFN files
         accept ``cost_scale``; see
@@ -88,4 +93,4 @@ def load_conin_model(
             f"Cannot load a conin model from {name}: unknown file suffix "
             f"(expected one of {', '.join(_LOADERS)}, optionally with .gz)"
         )
-    return loader(read_text(name, quiet=quiet), **options)
+    return loader(read_text(name), **options)
