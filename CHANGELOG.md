@@ -778,6 +778,11 @@ Inference
   (solver_output=True is toulbar2's verbosity 0, the default -1). progress
   replaces debug (a_star and network flow) and the timing= keyword of
   map_query. The old names raise TypeError like any unknown option.
+  The progress lines are the same for every method: each starts with the
+  seconds since the query started and says, in words, which model is built
+  (with its numbers of variables and constraints), which solver runs, and
+  how it ended; they replace each backend's own debug lines (internal
+  function names, network-flow index-set sizes, "ninfeas").
   progress=True (debug=True) on network flow without constraints no
   longer raises AttributeError (it printed an index set the model does not
   have).

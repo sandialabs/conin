@@ -9,6 +9,8 @@ from typing import Any
 
 import munch
 
+from conin.util.progress import QUIET, Progress
+
 
 def map_query_args(
     *,
@@ -19,13 +21,15 @@ def map_query_args(
     start: int = 0,
     stop: int | None = None,
     options: Any = None,
+    progress: Progress = QUIET,
 ) -> munch.Munch:
     """The query that :func:`~conin.algorithms.inference.map_query` passes to the solvers.
 
     ``model`` is the queried model without its constraints (the solutions are
     scored on it).  ``evidence`` is the evidence as given; for an HMM,
     ``observed`` is the list of observations.  ``options`` are the method
-    options (:mod:`conin.options`).
+    options (:mod:`conin.options`), and ``progress`` prints the steps
+    (:class:`~conin.util.progress.Progress`, set by the ``progress`` option).
     """
     return munch.Munch(
         model=model,
@@ -35,6 +39,7 @@ def map_query_args(
         start=start,
         stop=stop,
         options=options,
+        progress=progress,
     )
 
 

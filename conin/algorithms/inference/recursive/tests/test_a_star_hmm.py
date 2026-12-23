@@ -246,9 +246,10 @@ def test_limits_that_are_not_reached_do_not_change_the_result():
     assert results.termination_condition == "optimal"
 
 
-def test_debug_prints_progress(capsys):
+def test_progress_prints_the_search_state(capsys):
     cmodel = ConstrainedGraphicalModel(tc.sticky_hmm(), _num_h0(10, 12))
     map_query(
         cmodel, method="a_star", evidence=["o1"] * 20, max_iterations=150, progress=True
     )
-    assert "Iteration: 100" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "] Iteration 100: " in out and "] Searched: 150 iterations, " in out

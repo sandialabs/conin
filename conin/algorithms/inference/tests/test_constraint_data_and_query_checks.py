@@ -21,6 +21,7 @@ from conin.constraints import (
     toulbar2_constraint_fn,
 )
 from conin.algorithms.inference import map_query
+from conin.util.progress import messages
 from conin.util import try_import
 from conin.tests.optional import needs_mip
 
@@ -341,7 +342,9 @@ def test_integer_program_progress_on_dbns_and_hmms(capsys, make, kwds):
         solver=default_mip_solver,
         **kwds,
     )
-    assert "optimize_map_query_model - START" in capsys.readouterr().out
+    lines = messages(capsys.readouterr().out)
+    assert lines[1] == "Building the integer program (markov_network)"
+    assert lines[-1] == "Done: optimal, 1 solution"
 
 
 def test_map_query_has_no_timing_keyword():
@@ -359,4 +362,10 @@ def test_strictly_feasible_progress(capsys):
         progress=True,
         solver=default_mip_solver,
     )
-    assert "optimize_map_query_model - START" in capsys.readouterr().out
+    lines = messages(capsys.readouterr().out)
+    assert lines[1] == "Building the integer program (strictly_feasible)"
+    assert lines[3:] == [
+        f"Solving with {default_mip_solver}",
+        "Solved: optimal",
+        "Done: optimal, 1 solution",
+    ]

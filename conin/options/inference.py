@@ -75,8 +75,7 @@ class IntegerProgramMapOptions(Options):
     )
     progress: bool = opt(
         False,
-        doc="Print the steps of building and solving the model and their times "
-        "(network flow: also the model sizes).",
+        doc="Print CONIN's steps: building the model and its size, solving.",
     )
 
     @field_validator("ip_formulation", mode="before")
@@ -106,7 +105,7 @@ class Toulbar2MapOptions(Options):
     )
     solver_output: bool = opt(False, doc="Show toulbar2's output.")
     progress: bool = opt(
-        False, doc="Print the steps of building and solving the model and their times."
+        False, doc="Print CONIN's steps: building the model and its size, solving."
     )
     write_uai_file: str | Path | None = opt(
         None, doc="Write the UAI file that toulbar2 reads to this path."
@@ -124,9 +123,7 @@ class VariableEliminationMapOptions(Options):
     write_uai_file: str | Path | None = opt(
         None, doc="Write the factor model, with the constraint factors, to this file."
     )
-    progress: bool = opt(
-        False, doc="Print the start and end of the solve and its time."
-    )
+    progress: bool = opt(False, doc="Print CONIN's steps: the model size, solving.")
 
 
 class AStarMapOptions(Options):
@@ -136,7 +133,9 @@ class AStarMapOptions(Options):
     max_iterations: int | None = opt(None, doc="Stop after this many iterations.")
     max_time: float | None = opt(None, doc="Stop after this many seconds.")
     max_prefixes: int | None = opt(None, doc="Stop after this many prefixes.")
-    progress: bool = opt(False, doc="Print the search state every 100 iterations.")
+    progress: bool = opt(
+        False, doc="Print the search state every 100 iterations, and its end."
+    )
 
 
 class ViterbiMapOptions(Options):

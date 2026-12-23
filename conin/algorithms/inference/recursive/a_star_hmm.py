@@ -7,6 +7,7 @@ from conin.algorithms.inference.results import (
 )
 from conin.representations.matvec import MatVecHMMRepresentation
 from conin.representations.recursive import RecursiveHMMRepresentation
+from conin.util.progress import QUIET, Progress
 
 
 def _recursive_a_star(
@@ -14,7 +15,7 @@ def _recursive_a_star(
     *,
     observed: list[Any],
     num_solutions: int = 1,
-    progress: bool = False,
+    progress: Progress = QUIET,
     max_iterations: int | None = None,
     max_time: float | None = None,
     max_prefixes: int | None = None,

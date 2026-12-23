@@ -13,6 +13,7 @@ from typing import Any, ClassVar
 import munch
 
 from conin.config import mip_solver
+from conin.util.progress import QUIET, Progress, plural
 from conin.exceptions import InfeasibleQueryError
 from conin.graphical_models import HiddenMarkovModel
 from conin.algorithms.inference.hmm_results import key_solutions_by_time
@@ -30,10 +31,15 @@ from conin.algorithms.inference.results import (
 )
 
 import pyomo.environ as pyo
-from pyomo.common.timing import tic, toc, TicTocTimer
+from pyomo.common.timing import TicTocTimer
 from pyomo.contrib.alternative_solutions.aos_utils import get_model_variables
 
 logger = logging.getLogger("conin")
+
+
+def _solver_name(solver: str | None) -> str:
+    """``solver`` for the progress lines; it may be ``None`` (the default MIP solver)."""
+    return "the default MIP solver" if solver is None else solver
 
 
 def _solver_factory(
@@ -74,7 +80,7 @@ def _solve_network_flow(
     options = dict(
         solver=o.solver,
         solver_options=o.solver_options,
-        progress=o.progress,
+        progress=q.progress,
         solver_output=o.solver_output,
     )
     if repn.constraints or o.solver == "or_topas":
@@ -100,12 +106,11 @@ def _lp_inference(
     observed: list[Any],
     solver: str | None = None,
     solver_options: Mapping[str, Any] | None = None,
-    progress: bool = False,
+    progress: Progress = QUIET,
     solver_output: bool = False,
 ) -> RawMapResults:
     """Solve the network-flow LP of an unconstrained HMM (one solution)."""
-    if progress:
-        tic("Generating Model - START")
+    progress("Building the network-flow model")
     timer = TicTocTimer()
     timer.tic(None)
     try:
@@ -117,20 +122,17 @@ def _lp_inference(
             TerminationCondition.zero_probability,
             str(e),
         )
-    if progress:
-        toc("Generating Model - STOP")
-    if progress:
-        tic("Optimizing Model - START")
+    progress(f"Built: {M.nvariables()} variables, {M.nconstraints()} constraints")
     opt = _solver_factory(solver, solver_options)
+    progress(f"Solving with {_solver_name(solver)}")
 
     timer.tic(None)
     res, tc, message = solve_model(opt, M, tee=solver_output)
     solve_time = timer.toc(None)
 
+    progress(f"Solved: {tc.value}")
     if tc != TerminationCondition.optimal:
         return RawMapResults.none(solve_time, tc, message)
-    if progress:
-        toc("Optimizing Model - STOP")
 
     T = len(observed)
 
@@ -148,15 +150,6 @@ def _lp_inference(
         solutions=[RawSolution(states=hidden, solver_objective=objective)],
         solve_time=solve_time,
     )
-    if progress:
-        print(f"E: {len(data.hmm.E)}")
-        print(f"F: {len(data.hmm.F)}")
-        print(f"Gt: {len(data.hmm.Gt)}")
-        print(f"Ge: {len(data.hmm.Ge)}")
-        print(f"GG: {len(data.hmm.GG)}")
-        print(f"FF: {len(data.hmm.FF)}")
-        print(f"T: {len(data.T)}")
-        print(f"A: {len(data.hmm.A)}")
     return ans
 
 
@@ -166,15 +159,14 @@ def _ip_inference(
     observed: list[Any],
     solver: str | None = None,
     solver_options: Mapping[str, Any] | None = None,
-    progress: bool = False,
+    progress: Progress = QUIET,
     solver_output: bool = False,
     num_solutions: int = 1,
     topas_method: str = "balas",
 ) -> RawMapResults:
     """Solve the network-flow integer program of a constrained HMM (or with ``solver="or_topas"``)."""
     hmm = repn.hidden_markov_model
-    if progress:
-        tic("Generating Model - START")
+    progress("Building the network-flow model")
     build_timer = TicTocTimer()
     build_timer.tic(None)
     try:
@@ -187,12 +179,12 @@ def _ip_inference(
             str(e),
         )
     T = len(observed)
-    if progress:
-        toc("Generating Model - STOP")
+    progress(f"Built: {M.nvariables()} variables, {M.nconstraints()} constraints")
     if solver == "or_topas":
-        if progress:
-            tic("Optimizing Model with OR_TOPAS - START")
-
+        progress(
+            f"Solving with or_topas ({topas_method}, "
+            f"{plural(num_solutions, 'solution')})"
+        )
         aos_solutions, solve_time, tc, message = solve_with_or_topas(
             M,
             solver_options,
@@ -201,8 +193,7 @@ def _ip_inference(
             topas_method=topas_method,
         )
 
-        if progress:
-            toc("Optimizing Model with OR_TOPAS - STOP")
+        progress(f"Solved: {tc.value}")
 
         solutions = [
             parse_aos_solution_pyomo_ip_inference(
@@ -212,19 +203,17 @@ def _ip_inference(
         ]
     else:
         # this is solver != "or_topas"
-        if progress:
-            tic("Optimizing Model - START")
         opt = _solver_factory(solver, solver_options)
+        progress(f"Solving with {_solver_name(solver)}")
 
         timer = TicTocTimer()
         timer.tic(None)
         res, tc, message = solve_model(opt, M, tee=solver_output)
         solve_time = timer.toc(None)
 
+        progress(f"Solved: {tc.value}")
         if tc != TerminationCondition.optimal:
             return RawMapResults.none(solve_time, tc, message)
-        if progress:
-            toc("Optimizing Model - STOP")
 
         # We are maximizing, so the lower bound is the best incumbent found
         # by the solver.
@@ -235,16 +224,6 @@ def _ip_inference(
                 M=M, hmm=hmm, T=T, objective=objective, data=data
             )
         ]
-
-    if progress:
-        print(f"E: {len(data.hmm.E)}")
-        print(f"F: {len(data.hmm.F)}")
-        print(f"Gt: {len(data.hmm.Gt)}")
-        print(f"Ge: {len(data.hmm.Ge)}")
-        print(f"GG: {len(data.hmm.GG)}")
-        print(f"FF: {len(data.hmm.FF)}")
-        print(f"T: {len(data.T)}")
-        print(f"A: {len(data.hmm.A)}")
 
     return RawMapResults(
         solutions=solutions,

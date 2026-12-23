@@ -1,8 +1,8 @@
 """Run a variable elimination MAP query and package the result."""
 
 import math
-from collections.abc import Callable, Collection, Mapping
-from typing import Any, TypeVar
+from collections.abc import Collection, Mapping
+from typing import Any
 
 import munch
 
@@ -19,8 +19,6 @@ from conin.graphical_models import DiscreteMarkovNetwork
 from conin.representations.variable_elimination import (
     VariableEliminationRepresentation,
 )
-
-R = TypeVar("R")
 
 
 def _max_product(
@@ -52,20 +50,6 @@ def _max_product(
     return RawMapResults(solutions=[RawSolution(states=states)], solve_time=solve_time)
 
 
-def _with_progress(progress: bool, func: Callable[[], R]) -> R:
-    """Call ``func()``, printing START/STOP timer lines if ``progress``."""
-    if progress:
-        timer = TicTocTimer()
-        timer.tic("map_query - START")
-
-    result = func()
-
-    if progress:
-        timer.toc("map_query - STOP")
-
-    return result
-
-
 def _solve_variable_elimination(
     repn: VariableEliminationRepresentation, q: munch.Munch
 ) -> RawMapResults:
@@ -74,8 +58,7 @@ def _solve_variable_elimination(
     ``q`` is the query of :func:`~conin.algorithms.inference.map_query` (``variables``,
     ``evidence`` and ``options``).  The options are
     ``write_uai_file`` (save the factor model, with the constraint factors,
-    to this file), ``progress`` (print the start and end of the solve) and
-    ``solution_with_evidence`` (add the evidence to
+    to this file) and ``solution_with_evidence`` (add the evidence to
     ``solution.states``, as for the integer program and toulbar2).  An HMM is
     solved as its unrolled DBN
     (:func:`~conin.algorithms.inference.hmm_results.solve_unrolled_hmm`).
@@ -84,12 +67,15 @@ def _solve_variable_elimination(
     write_uai_file = o.write_uai_file
     solution_with_evidence = o.get("solution_with_evidence")
 
-    def _execute() -> RawMapResults:
-        if write_uai_file:
-            save_model(repn.ve_model, write_uai_file)
-        raw = _max_product(repn.ve_model, variables=q.variables, evidence=q.evidence)
-        if solution_with_evidence and q.evidence:
-            raw.map_states(lambda s: {**s.states, **q.evidence})
-        return raw
-
-    return _with_progress(q.options.progress, _execute)
+    if write_uai_file:
+        save_model(repn.ve_model, write_uai_file)
+    model = repn.ve_model
+    q.progress(
+        f"Eliminating variables: {len(model.nodes)} variables, "
+        f"{len(model.factors)} factors"
+    )
+    raw = _max_product(model, variables=q.variables, evidence=q.evidence)
+    q.progress(f"Solved: {raw.termination_condition.value}")
+    if solution_with_evidence and q.evidence:
+        raw.map_states(lambda s: {**s.states, **q.evidence})
+    return raw

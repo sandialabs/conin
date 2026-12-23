@@ -70,6 +70,7 @@ from conin.representations.methods import (
     check_method,
     representation_kind,
 )
+from conin.util.progress import Progress, plural
 from conin.options import (
     Context,
     Options,
@@ -400,6 +401,10 @@ def map_query(
             ],
         ),
     )
+    progress = Progress(
+        opts.progress if "progress" in type(opts).model_fields else False
+    )
+    progress(f"map_query(method={method!r}) on the {kind!r} representation")
     query = map_query_args(
         model=cmodel.model,
         variables=variables,
@@ -408,9 +413,14 @@ def map_query(
         start=start,
         stop=stop,
         options=opts,
+        progress=progress,
     )
     results = _solve_map_query(repn, query)
     finish_options(opts, what)
+    progress(
+        f"Done: {results.termination_condition}, "
+        f"{plural(len(results.solutions), 'solution')}"
+    )
     return results
 
 
@@ -515,22 +525,23 @@ def _solve_map_query(repn: MatVecHMMRepresentation, q):
 
 @ovld
 def _solve_map_query(repn: OracleHMMRepresentation, q):
-    return _hmm_search(_a_star, repn, q, **_a_star_options(q.options))
+    return _hmm_search(_a_star, repn, q, **_a_star_options(q))
 
 
 @ovld
 def _solve_map_query(repn: RecursiveHMMRepresentation, q):
-    return _hmm_search(_recursive_a_star, repn, q, **_a_star_options(q.options))
+    return _hmm_search(_recursive_a_star, repn, q, **_a_star_options(q))
 
 
-def _a_star_options(o: Any) -> dict[str, Any]:
+def _a_star_options(q: munch.Munch) -> dict[str, Any]:
     """The keyword arguments of both A* searches."""
+    o = q.options
     return dict(
         num_solutions=o.num_solutions,
         max_iterations=o.max_iterations,
         max_time=o.max_time,
         max_prefixes=o.max_prefixes,
-        progress=o.progress,
+        progress=q.progress,
     )
 
 

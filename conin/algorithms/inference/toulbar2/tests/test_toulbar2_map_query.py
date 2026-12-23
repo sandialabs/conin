@@ -13,6 +13,7 @@ from conin.examples.tests.expected import expected_states
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints import toulbar2_constraint_fn
 from conin.algorithms.inference import map_query
+from conin.util.progress import messages
 from conin.util import try_import
 
 with try_import() as pytoulbar2_available:
@@ -75,7 +76,14 @@ def test_solver_output_shows_toulbar2s_output(example, kwds, capfd):
 def test_progress_prints_the_steps(capsys):
     map_query(mex.abc_mn(), method="toulbar2", progress=True)
     out = capsys.readouterr().out
-    assert "toulbar2 create_model - START" in out
+    assert messages(out) == [
+        "map_query(method='toulbar2') on the 'toulbar2' representation",
+        "Building the toulbar2 model",
+        "Built: 3 variables",
+        "Solving with toulbar2",
+        "Solved: optimal",
+        "Done: optimal, 1 solution",
+    ]
     assert "Optimum" not in out
 
 

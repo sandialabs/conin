@@ -22,7 +22,6 @@ import munch
 import pyomo.environ as pyo
 from pyomo.repn import generate_standard_repn
 from pyomo.common.collections import ComponentMap
-from pyomo.common.timing import TicTocTimer
 
 from conin.constraints.base import Constraint
 from conin.constraints.disjunction import add_smoek_to_pyomo_block, smoek_available
@@ -225,7 +224,6 @@ class Toulbar2FactorRepresentation(Representation):
         variables: Any = None,
         verbose: int = -1,
         write_uai_file: str | None = None,
-        progress: bool = False,
     ) -> Any:
         """Build a fresh ``pytoulbar2.CFN`` for one query.
 
@@ -239,8 +237,6 @@ class Toulbar2FactorRepresentation(Representation):
             The toulbar2 verbosity (``-1``: no messages).
         write_uai_file : str, optional
             Write the UAI text to this file (and read the CFN from it).
-        progress : bool, optional
-            Print the steps and their times.
 
         Returns
         -------
@@ -248,10 +244,6 @@ class Toulbar2FactorRepresentation(Representation):
             With ``V`` (a :class:`Toulbar2VarWrapper`), ``states``
             (variable index -> states) and ``V_evidence`` (the assigned nodes).
         """
-        if progress:
-            timer = TicTocTimer()
-            timer.tic("toulbar2 create_model - START")
-
         if write_uai_file:
             model = self._read(write_uai_file, verbose)
         else:
@@ -279,8 +271,6 @@ class Toulbar2FactorRepresentation(Representation):
                 ),
             )
 
-        if progress:
-            timer.toc("toulbar2 create_model - STOP")
         return model
 
     def _read(self, filename: str, verbose: int) -> Any:

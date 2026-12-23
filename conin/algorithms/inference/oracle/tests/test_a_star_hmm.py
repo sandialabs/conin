@@ -191,13 +191,14 @@ def test_limits_that_are_not_reached_do_not_change_the_result():
     assert results.termination_condition == "optimal"
 
 
-def test_debug_prints_progress(capsys):
+def test_progress_prints_the_search_state(capsys):
     cmodel = in_family(tc.sticky_h0_count_hmm(), "oracle")
     map_query(
         cmodel, method="a_star", evidence=["o0"] * 20, max_iterations=250, progress=True
     )
     out = capsys.readouterr().out
-    assert "Iteration: 100" in out and "Iteration: 200" in out
+    assert "] Iteration 100: " in out and "] Iteration 200: " in out
+    assert "] Searched: 250 iterations, " in out
 
 
 def test_infeasible_model_is_reported():

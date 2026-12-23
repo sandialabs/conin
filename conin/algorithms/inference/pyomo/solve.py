@@ -27,6 +27,7 @@ from conin.representations.pyomo import (
     PyomoStrictlyFeasibleFactorRepresentation,
 )
 from conin.util import try_import
+from conin.util.progress import QUIET, Progress, plural
 
 with try_import() as or_topas_available:
     import or_topas.aos as aos
@@ -283,14 +284,14 @@ def _solve_pyomo(
     """
     o = q.options
     reject_partial_query(q.variables, repn.nodes)
-    model = repn.create_model(
-        evidence=q.evidence,
-        omit_c5=o.use_cut_generation,
-        progress=q.options.progress,
+    q.progress(f"Building the integer program ({o.ip_formulation})")
+    model = repn.create_model(evidence=q.evidence, omit_c5=o.use_cut_generation)
+    q.progress(
+        f"Built: {model.nvariables()} variables, {model.nconstraints()} constraints"
     )
     return _solve_ip_model(
         model,
-        progress=q.options.progress,
+        progress=q.progress,
         evidence=q.evidence,
         solver=o.solver,
         solver_output=o.solver_output,
@@ -311,7 +312,7 @@ def _solve_ip_model(
     solver: str | None = None,
     solver_output: bool = False,
     solution_with_evidence: bool = False,
-    progress: bool = False,
+    progress: Progress = QUIET,
     solver_options: Mapping[str, Any] | None = None,
     evidence: Mapping[Any, Any] | None = None,
     write_lp_file: str | None = None,
@@ -333,9 +334,6 @@ def _solve_ip_model(
     (:func:`termination_of`).
     """
     solver = mip_solver(solver)
-    if progress:
-        timer = TicTocTimer()
-        timer.tic("optimize_map_query_model - START")
 
     cut_stats = None
     if model.has_omitted_c5 and solver != "gurobi":
@@ -347,9 +345,10 @@ def _solve_ip_model(
         #
         # AOS solver in or_topas
         #
-        if progress:
-            timer.toc("Initialize solver")
-
+        progress(
+            f"Solving with or_topas ({topas_method}, "
+            f"{plural(num_solutions, 'solution')})"
+        )
         aos_solutions, solve_time, tc, message = solve_with_or_topas(
             model,
             solver_options,
@@ -359,8 +358,7 @@ def _solve_ip_model(
         )
         tc = infeasible_condition(model, tc)
 
-        if progress:
-            timer.toc("Completed optimization")
+        progress(f"Solved: {tc.value}")
 
         solutions = [
             parse_aos_solution_pyomo_map_query(model, aos_solution)
@@ -401,9 +399,7 @@ def _solve_ip_model(
                 opt.set_gurobi_param("PreCrush", 1)
             opt.set_callback(cut_generator)
 
-        if progress:
-            timer.toc("Initialize solver")
-
+        progress(f"Solving with {solver}")
         solver_timer = TicTocTimer()
         solver_timer.tic(None)
         res = opt.solve(tee=solver_output, save_results=False)
@@ -411,8 +407,7 @@ def _solve_ip_model(
         tc, message = termination_of(res)
         tc = infeasible_condition(model, tc)
 
-        if progress:
-            timer.toc("Completed optimization")
+        progress(f"Solved: {tc.value}")
 
         if tc != TerminationCondition.optimal:
             return RawMapResults.none(
@@ -436,17 +431,14 @@ def _solve_ip_model(
         if solver_options:
             opt.options = solver_options
 
-        if progress:
-            timer.toc("Initialize solver")
-
+        progress(f"Solving with {solver}")
         solver_timer = TicTocTimer()
         solver_timer.tic(None)
         res, tc, message = solve_model(opt, model, tee=solver_output)
         tc = infeasible_condition(model, tc)
         solve_time = solver_timer.toc(None)
 
-        if progress:
-            timer.toc("Completed optimization")
+        progress(f"Solved: {tc.value}")
 
         if tc != TerminationCondition.optimal:
             return RawMapResults.none(
@@ -461,12 +453,10 @@ def _solve_ip_model(
         for soln in solutions:
             soln.states = {k: v for k, v in soln.states.items() if k not in evidence}
 
-    if progress:
-        timer.toc("optimize_map_query_model - STOP")
-
     if cut_stats is not None:
-        if progress:
-            timer.toc(f"cut statistics: {cut_stats}")
+        progress(
+            f"Cuts: {cut_stats.num_lazy_cuts} lazy, {cut_stats.num_user_cuts} user"
+        )
 
     return RawMapResults(
         solutions=solutions,

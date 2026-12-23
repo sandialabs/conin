@@ -20,6 +20,7 @@ import pytest
 import conin.examples.hidden_markov_model as hex_
 import conin.examples.markov_network as mex
 from conin.algorithms.inference import map_query
+from conin.util.progress import messages
 from conin.exceptions import InvalidInputError
 
 solve_module = importlib.import_module("conin.algorithms.inference.pyomo.solve")
@@ -283,7 +284,7 @@ def test_solver_output_is_the_solvers_tee(
     [hex_.sticky_hmm, functools.partial(hex_.sticky_h0_count_hmm, family="pyomo")],
     ids=["lp", "ip"],
 )
-def test_network_flow_progress_prints_the_model_sizes(make, capsys):
+def test_network_flow_progress(make, capsys):
     options = dict(
         method="integer_program",
         ip_formulation="network_flow",
@@ -293,7 +294,14 @@ def test_network_flow_progress_prints_the_model_sizes(make, capsys):
     quiet = map_query(make(), **options)
     assert capsys.readouterr().out == ""
     results = map_query(make(), progress=True, **options)
-    assert "E: " in capsys.readouterr().out
+    lines = messages(capsys.readouterr().out)
+    assert lines[1] == "Building the network-flow model"
+    assert re.fullmatch(r"Built: \d+ variables, \d+ constraints", lines[2])
+    assert lines[3:] == [
+        "Solving with glpk",
+        "Solved: optimal",
+        "Done: optimal, 1 solution",
+    ]
     assert results.solutions == quiet.solutions
 
 
@@ -308,8 +316,12 @@ def test_or_topas_progress(monkeypatch, solve, capsys):
     monkeypatch.setattr(solve_module, "or_topas_available", True)
     monkeypatch.setattr(solve_module, "aos", _raising_aos(error), raising=False)
     solve({}, progress=True)
-    out = capsys.readouterr().out
-    assert "START" in out and ("STOP" in out or "Completed" in out)
+    lines = messages(capsys.readouterr().out)
+    assert lines[-3:] == [
+        "Solving with or_topas (balas, 1 solution)",
+        "Solved: infeasible_or_zero_probability",
+        "Done: infeasible_or_zero_probability, 0 solutions",
+    ]
 
 
 def _raising_aos(error):
