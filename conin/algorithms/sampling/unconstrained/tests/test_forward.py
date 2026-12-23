@@ -69,6 +69,15 @@ def test_dbn_samples_follow_the_unrolled_distribution():
     _assert_matches([_key(s) for s in results.states], expected)
 
 
+def test_dbn_with_cpds_keyed_by_parent_state():
+    # DBNSampler failed with KeyError on this example's CPDs.
+    import conin.examples.dynamic_bayesian_network as dbn_models
+
+    dbn = dbn_models.weather_dbn()
+    (states,) = sample(dbn, method="forward", stop=2, rng=0).states
+    assert set(states) == {(n, t) for n in "HOTW" for t in range(3)}
+
+
 def test_dbn_stop():
     dbn = dbn_examples.create_ddbn0()
     (states,) = sample(dbn, method="forward", stop=4, rng=0).states
