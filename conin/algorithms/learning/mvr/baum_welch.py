@@ -21,7 +21,7 @@ from conin.constrained_models import ConstrainedGraphicalModel
 from conin.exceptions import InvalidInputError
 
 from conin.graphical_models import HiddenMarkovModel
-from conin.algorithms.learning.results import LearningResults, em_termination
+from conin.algorithms.learning.results import LearningResults, _em_termination
 from conin.util.progress import Progress
 from conin.algorithms.util.mvr_kernels import (
     ACCUM_DTYPE,
@@ -492,7 +492,7 @@ def _mvr_baum_welch(
         )
         iterations += 1
 
-    tc, message = em_termination(
+    tc, message = _em_termination(
         name="EM", converged=converged, history=history, max_iter=max_iter, tol=tol
     )
     return LearningResults(

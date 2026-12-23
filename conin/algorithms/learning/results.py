@@ -27,7 +27,7 @@ from typing import Any, ClassVar
 
 from conin.algorithms.results import AlgorithmResults, TerminationCondition
 
-__all__ = ["LEARNING_TERMINATION_CONDITIONS", "LearningResults", "em_termination"]
+__all__ = ["LEARNING_TERMINATION_CONDITIONS", "LearningResults"]
 
 _TC = TerminationCondition
 
@@ -70,7 +70,7 @@ class LearningResults(AlgorithmResults):
             raise ValueError(f"iterations must be >= 0 (got {self.iterations})")
 
 
-def em_termination(
+def _em_termination(
     *,
     name: str,
     converged: bool,

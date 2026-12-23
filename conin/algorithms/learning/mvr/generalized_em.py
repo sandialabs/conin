@@ -10,7 +10,7 @@ import torch
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.exceptions import InvalidInputError
 from conin.graphical_models import HiddenMarkovModel
-from conin.algorithms.learning.results import LearningResults, em_termination
+from conin.algorithms.learning.results import LearningResults, _em_termination
 from conin.util.progress import Progress
 
 from conin.algorithms.util.mvr_kernels import (
@@ -259,7 +259,7 @@ def _mvr_generalized_em(
             ):
                 break
 
-    tc, message = em_termination(
+    tc, message = _em_termination(
         name="GEM",
         converged=converged,
         stalled=failed,
