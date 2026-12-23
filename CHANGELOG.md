@@ -866,6 +866,12 @@ Inference
   FFBSSampleOptions, RejectionSampleOptions, MVRFFBSSampleOptions) are
   validated as the other method options are. New termination condition
   "completed" (status "ok"): the samples asked for were drawn.
+- sample's method is optional: by default the model and its constraints
+  choose (conin.algorithms.sampling.default_method): forward, ffbs for an
+  HMM with observations, and for a constrained HMM mvr_ffbs (MVR
+  constraints, observations, torch installed) or else rejection.
+  results.method names the method that ran; pass it as method= to keep the
+  same draws for a seed if a later version changes the default.
 - Removed, replaced by sample: generate_hidden, generate_observed,
   generate_observed_from_hidden (method="forward"), rejection_sample_hidden
   (method="rejection"), mvr_sample (method="mvr_ffbs"; it takes rng instead

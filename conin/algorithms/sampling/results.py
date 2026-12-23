@@ -8,6 +8,11 @@
     A tuple of :class:`Sample`, in the order they were drawn.
 ``num_requested``
     The number of samples asked for (``num_samples``).
+``method``
+    The method that drew them: the one given, or the default
+    (:func:`~conin.algorithms.sampling.query.default_method`).  Pass it as
+    ``method=`` to get the same draws for a seed in a later CONIN version,
+    whose default may be a new, better method.
 
 The termination condition is one of :data:`SAMPLE_TERMINATION_CONDITIONS`:
 
@@ -84,6 +89,8 @@ class SampleResults(AlgorithmResults):
     samples: Sequence[Sample] = ()
     """A tuple (a sequence passed in is converted)."""
     num_requested: int = 1
+    method: str | None = None
+    """The method that drew the samples (the default one if none was given)."""
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "samples", tuple(self.samples))

@@ -6,11 +6,15 @@ Sampling
 
 ``sample(model, method=..., num_samples=..., evidence=..., stop=...)`` draws
 samples with one of the methods below, as ``map_query`` solves MAP queries
-(:mod:`conin.algorithms.sampling.query`).  Every method takes ``rng``
+(:mod:`conin.algorithms.sampling.query`). Without ``method``, the model and its
+constraints choose one (:func:`~conin.algorithms.sampling.default_method`), and
+``results.method`` says which.  Every method takes ``rng``
 (``None``, a seed or a ``numpy.random.Generator``; see
 :func:`conin.util.as_rng`) and never uses NumPy's global random state.
 
 .. autofunction:: conin.algorithms.sampling.sample
+
+.. autofunction:: conin.algorithms.sampling.default_method
 
 .. autofunction:: conin.util.as_rng
 

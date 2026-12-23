@@ -8,6 +8,7 @@ work), and draws the samples.
 """
 
 import dataclasses
+import importlib.util
 import time
 from typing import Any
 
@@ -46,7 +47,7 @@ from .unconstrained.hmm import (
     _posterior_indices,
 )
 
-SAMPLE_METHODS = ("forward", "rejection", "ffbs", "mvr_ffbs")
+SAMPLE_METHODS = ("forward", "ffbs", "rejection", "mvr_ffbs")
 """The ``method`` values of :func:`sample`."""
 
 _MODELS = {
@@ -107,7 +108,7 @@ def _check_model(method: str, cmodel: ConstrainedGraphicalModel, what: str) -> N
 def sample(
     model: GraphicalModel | ConstrainedGraphicalModel,
     *,
-    method: str,
+    method: str | None = None,
     num_samples: int = 1,
     evidence: Any = None,
     stop: int | None = None,
@@ -140,8 +141,14 @@ def sample(
     model : GraphicalModel or ConstrainedGraphicalModel
         The model; a bare model has no constraints.  Convert a pgmpy model
         with :func:`conin.util.pgmpy.convert_pgmpy_to_conin` first.
-    method : str
-        The sampler (see the table).
+    method : str, optional
+        The sampler (see the table).  By default (``None``) the model and
+        its constraints choose (:func:`default_method`): ``forward``, or
+        ``ffbs`` for an HMM with observations; for a constrained HMM,
+        ``mvr_ffbs`` if it can (MVR constraints, observations, torch
+        installed), otherwise ``rejection``.  ``results.method`` says which
+        method ran; pass it to keep the same draws for a seed if a later
+        version changes the default.
     num_samples : int, optional
         The number of samples to draw (default 1).
     evidence : list or dict, optional
@@ -209,23 +216,27 @@ def sample(
     ...     emission_probs={("a", "x"): 0.8, ("a", "y"): 0.2,
     ...                     ("b", "x"): 0.2, ("b", "y"): 0.8},
     ... )
-    >>> results = sample(hmm, method="forward", stop=4, num_samples=3, rng=0)
+    >>> results = sample(hmm, stop=4, num_samples=3, rng=0)
+    >>> results.method
+    'forward'
     >>> results.termination_condition
     <TerminationCondition.completed: 'completed'>
     >>> [len(s.states) for s in results.samples]
     [5, 5, 5]
-    >>> posterior = sample(hmm, method="ffbs", evidence=["x", "x", "y"], rng=0)
-    >>> len(posterior.states[0])
-    3
+    >>> posterior = sample(hmm, evidence=["x", "x", "y"], rng=0)
+    >>> posterior.method, len(posterior.states[0])
+    ('ffbs', 3)
     """
-    check_method(method, SAMPLE_METHODS, "sampling method")
-    what = f"sample(method={method!r})"
-    opts = parse("sample", method, options, option_keywords, what)
     if isinstance(num_samples, bool) or not isinstance(num_samples, int):
         raise InvalidInputError(f"num_samples must be an int, got {num_samples!r}")
     if num_samples < 1:
         raise InvalidInputError(f"num_samples must be at least 1, got {num_samples}")
     cmodel = ConstrainedGraphicalModel.ensure(model)
+    if method is None:
+        method = default_method(cmodel, evidence=evidence)
+    check_method(method, SAMPLE_METHODS, "sampling method")
+    what = f"sample(method={method!r})"
+    opts = parse("sample", method, options, option_keywords, what)
     start_options(opts, _context(cmodel), what)
     _check_model(method, cmodel, what)
     observed, stop = _times(method, cmodel, evidence, stop, what)
@@ -255,10 +266,66 @@ def sample(
             for s in results["samples"]
         ]
     out = SampleResults(
-        **results, num_requested=num_samples, solve_time=time.perf_counter() - begin
+        **results,
+        method=method,
+        num_requested=num_samples,
+        solve_time=time.perf_counter() - begin,
     )
     progress(f"Done: {out.termination_condition}, {plural(len(out.samples), 'sample')}")
     return out
+
+
+def default_method(
+    model: GraphicalModel | ConstrainedGraphicalModel, *, evidence: Any = None
+) -> str:
+    """The method :func:`sample` uses when ``method`` is not given.
+
+    Without constraints, ``forward``, or for an HMM with observations
+    ``ffbs``.  With constraints (HMMs only), ``mvr_ffbs`` if there are
+    observations, the constraints all have an ``"mvr"`` representation and
+    torch is installed (it samples exactly and never gives up), otherwise
+    ``rejection`` if they have an ``"oracle"`` one.  The representations decide (a library constraint goes to the
+    first family it can be written in that the method takes), so the default
+    is a method that supports the constraints.
+
+    Raises
+    ------
+    InvalidInputError
+        If no method supports the model and its constraints (the message of
+        the ``rejection`` method's representation, or the model type).
+    """
+    cmodel = ConstrainedGraphicalModel.ensure(model)
+    if not cmodel.constraints:
+        if isinstance(cmodel.model, HiddenMarkovModel) and evidence is not None:
+            return "ffbs"
+        return "forward"
+    if not isinstance(cmodel.model, HiddenMarkovModel):
+        raise InvalidInputError(
+            "sample has no method for constrained "
+            f"{type(cmodel.model).__name__} models yet (only constrained HMMs)"
+        )
+    # mvr_ffbs samples the hidden states given observations only.
+    if evidence is not None and _torch_installed():
+        try:
+            cmodel.representation("mvr")
+        except InvalidInputError:
+            pass
+        else:
+            return "mvr_ffbs"
+    try:
+        cmodel.representation("oracle")
+    except InvalidInputError as error:
+        raise InvalidInputError(
+            "sample has no default method for these constraints: neither "
+            "mvr_ffbs (MVR constraints, with observations) nor rejection "
+            f"(oracle or smoek constraints) takes them. {error}"
+        ) from None
+    return "rejection"
+
+
+def _torch_installed() -> bool:
+    """Whether torch can be imported (without importing it)."""
+    return importlib.util.find_spec("torch") is not None
 
 
 def _times(

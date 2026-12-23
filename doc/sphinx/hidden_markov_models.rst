@@ -100,7 +100,9 @@ a fresh generator):
 
 For a constrained HMM, ``method="rejection"`` draws until the constraints
 accept (oracle and smoek constraints), and ``method="mvr_ffbs"`` samples the
-posterior given MVR constraints exactly.
+posterior given MVR constraints exactly. Without ``method``, ``sample`` picks one from
+the model, its constraints and the evidence (``forward`` here, ``ffbs`` with
+observations), and ``results.method`` says which.
 
 Random HMMs
 -----------
