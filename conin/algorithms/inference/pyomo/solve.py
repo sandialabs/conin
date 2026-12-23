@@ -273,7 +273,7 @@ def _solve_pyomo(
     """Solve a MAP query on a ``"pyomo"`` or ``"pyomo_strictly_feasible"`` representation of an MN, BN or DBN.
 
     ``q`` is the query of :func:`~conin.algorithms.inference.map_query` (``variables``,
-    ``evidence``, ``timing`` and ``options``).  The options are
+    ``evidence`` and ``options``).  The options are
     ``use_cut_generation`` (omit the c5 constraints and generate them as cuts
     with gurobi) and the options of :func:`_solve_ip_model`.
     An HMM is solved as its unrolled DBN
@@ -286,11 +286,11 @@ def _solve_pyomo(
     model = repn.create_model(
         evidence=q.evidence,
         omit_c5=o.use_cut_generation,
-        timing=q.timing,
+        progress=q.options.progress,
     )
     return _solve_ip_model(
         model,
-        timing=q.timing,
+        progress=q.options.progress,
         evidence=q.evidence,
         solver=o.solver,
         solver_output=o.solver_output,
@@ -311,7 +311,7 @@ def _solve_ip_model(
     solver: str | None = None,
     solver_output: bool = False,
     solution_with_evidence: bool = False,
-    timing: bool = False,
+    progress: bool = False,
     solver_options: Mapping[str, Any] | None = None,
     evidence: Mapping[Any, Any] | None = None,
     write_lp_file: str | None = None,
@@ -333,7 +333,7 @@ def _solve_ip_model(
     (:func:`termination_of`).
     """
     solver = mip_solver(solver)
-    if timing:  # pragma:nocover
+    if progress:
         timer = TicTocTimer()
         timer.tic("optimize_map_query_model - START")
 
@@ -347,7 +347,7 @@ def _solve_ip_model(
         #
         # AOS solver in or_topas
         #
-        if timing:  # pragma:nocover
+        if progress:
             timer.toc("Initialize solver")
 
         aos_solutions, solve_time, tc, message = solve_with_or_topas(
@@ -359,7 +359,7 @@ def _solve_ip_model(
         )
         tc = infeasible_condition(model, tc)
 
-        if timing:  # pragma:nocover
+        if progress:
             timer.toc("Completed optimization")
 
         solutions = [
@@ -401,7 +401,7 @@ def _solve_ip_model(
                 opt.set_gurobi_param("PreCrush", 1)
             opt.set_callback(cut_generator)
 
-        if timing:  # pragma:nocover
+        if progress:
             timer.toc("Initialize solver")
 
         solver_timer = TicTocTimer()
@@ -411,7 +411,7 @@ def _solve_ip_model(
         tc, message = termination_of(res)
         tc = infeasible_condition(model, tc)
 
-        if timing:  # pragma:nocover
+        if progress:
             timer.toc("Completed optimization")
 
         if tc != TerminationCondition.optimal:
@@ -436,7 +436,7 @@ def _solve_ip_model(
         if solver_options:
             opt.options = solver_options
 
-        if timing:  # pragma:nocover
+        if progress:
             timer.toc("Initialize solver")
 
         solver_timer = TicTocTimer()
@@ -445,7 +445,7 @@ def _solve_ip_model(
         tc = infeasible_condition(model, tc)
         solve_time = solver_timer.toc(None)
 
-        if timing:  # pragma:nocover
+        if progress:
             timer.toc("Completed optimization")
 
         if tc != TerminationCondition.optimal:
@@ -461,11 +461,11 @@ def _solve_ip_model(
         for soln in solutions:
             soln.states = {k: v for k, v in soln.states.items() if k not in evidence}
 
-    if timing:  # pragma:nocover
+    if progress:
         timer.toc("optimize_map_query_model - STOP")
 
     if cut_stats is not None:
-        if timing:  # pragma:nocover
+        if progress:
             timer.toc(f"cut statistics: {cut_stats}")
 
     return RawMapResults(

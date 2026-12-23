@@ -31,7 +31,7 @@ def _solve_toulbar2(
     """Solve a MAP query on a ``"toulbar2"`` representation of an MN, BN or DBN.
 
     ``q`` is the query of :func:`~conin.algorithms.inference.map_query` (``variables``,
-    ``evidence``, ``timing`` and ``options``).  The options are ``solver_output``
+    ``evidence`` and ``options``).  The options are ``solver_output``
     (show toulbar2's output: its verbosity 0 instead of -1), ``write_uai_file`` (write the
     UAI file that toulbar2 reads to this path), and the options of
     :func:`_solve_cfn`.  An HMM is solved as its unrolled
@@ -56,7 +56,7 @@ def _solve_toulbar2(
             evidence=q.evidence,
             verbose=verbose,
             write_uai_file=write_uai_file,
-            timing=q.timing,
+            progress=q.options.progress,
         )
     except Contradiction:
         # toulbar2 found while the model was built (a constraint that the
@@ -66,11 +66,13 @@ def _solve_toulbar2(
             termination_message="toulbar2 found a contradiction while building the "
             "model: the evidence or the constraints exclude every assignment.",
         )
-    return _solve_cfn(model, timing=q.timing, solution_with_evidence=with_evidence)
+    return _solve_cfn(
+        model, progress=q.options.progress, solution_with_evidence=with_evidence
+    )
 
 
 def _solve_cfn(
-    model: Any, *, solution_with_evidence: bool = False, timing: bool = False
+    model: Any, *, solution_with_evidence: bool = False, progress: bool = False
 ) -> RawMapResults:
     """Solve a model built by a ``"toulbar2"`` representation (unfinished results).
 
@@ -79,7 +81,7 @@ def _solve_cfn(
     solution's ``solver_objective`` is the CFN's primal bound; a CFN without
     a solution gives ``infeasible_or_zero_probability``.
     """
-    if timing:  # pragma:nocover
+    if progress:
         timer = TicTocTimer()
         timer.tic("CFN_map_query - START")
 
@@ -87,11 +89,11 @@ def _solve_cfn(
     solver_timer.tic(None)
     res = model.Solve()
     solve_time = solver_timer.toc(None)
+    if progress:
+        timer.toc("Completed optimization")
     if res is None:
         # pytoulbar2 returns None when no solution exists; conin sets no time
         # limit, so this is never a search that stopped early.
-        if timing:  # pragma:nocover
-            timer.toc("Completed optimization")
         return RawMapResults.none(solve_time)
     solution, primal_bound, num_solutions = res
     var = {
@@ -100,8 +102,4 @@ def _solve_cfn(
         if solution_with_evidence or name not in model.V_evidence
     }
     soln = RawSolution(states=var, solver_objective=primal_bound)
-
-    if timing:  # pragma:nocover
-        timer.toc("Completed optimization")
-
     return RawMapResults(solutions=[soln], solve_time=solve_time)

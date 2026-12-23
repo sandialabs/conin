@@ -297,6 +297,21 @@ def test_network_flow_progress_prints_the_model_sizes(make, capsys):
     assert results.solutions == quiet.solutions
 
 
+@SOLVES
+def test_or_topas_progress(monkeypatch, solve, capsys):
+    # The first solve fails (no solution): the progress lines around the
+    # or_topas call still print.
+    error = Exception(
+        "No-good cut analysis cannot be applied, SolverStatus = error, "
+        "TerminationCondition = infeasible"
+    )
+    monkeypatch.setattr(solve_module, "or_topas_available", True)
+    monkeypatch.setattr(solve_module, "aos", _raising_aos(error), raising=False)
+    solve({}, progress=True)
+    out = capsys.readouterr().out
+    assert "START" in out and ("STOP" in out or "Completed" in out)
+
+
 def _raising_aos(error):
     def run(model, **options):
         raise error

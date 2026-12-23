@@ -323,7 +323,6 @@ def _query(**kwds):
     q = munch.Munch(
         variables=None,
         evidence=None,
-        timing=False,
         start=0,
         stop=None,
         options={},

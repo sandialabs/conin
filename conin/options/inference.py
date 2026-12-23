@@ -75,8 +75,8 @@ class IntegerProgramMapOptions(Options):
     )
     progress: bool = opt(
         False,
-        applies=When(ip_formulation="network_flow"),
-        doc="Print the steps of the solve and the model sizes.",
+        doc="Print the steps of building and solving the model and their times "
+        "(network flow: also the model sizes).",
     )
 
     @field_validator("ip_formulation", mode="before")
@@ -105,6 +105,9 @@ class Toulbar2MapOptions(Options):
         doc="Include the evidence in each solution's ``states``.",
     )
     solver_output: bool = opt(False, doc="Show toulbar2's output.")
+    progress: bool = opt(
+        False, doc="Print the steps of building and solving the model and their times."
+    )
     write_uai_file: str | Path | None = opt(
         None, doc="Write the UAI file that toulbar2 reads to this path."
     )
@@ -120,6 +123,9 @@ class VariableEliminationMapOptions(Options):
     )
     write_uai_file: str | Path | None = opt(
         None, doc="Write the factor model, with the constraint factors, to this file."
+    )
+    progress: bool = opt(
+        False, doc="Print the start and end of the solve and its time."
     )
 
 

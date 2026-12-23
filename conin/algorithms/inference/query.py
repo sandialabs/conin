@@ -232,7 +232,6 @@ def map_query(
     method: str,
     variables: Collection[Any] | None = None,
     evidence: Any = None,
-    timing: bool = False,
     start: int = 0,
     stop: int | None = None,
     options: Options | None = None,
@@ -280,9 +279,6 @@ def map_query(
         the times ``0..T-1`` (the hidden states are then returned keyed by
         time index); ``mvr_viterbi`` also accepts a sparse ``{time: label}``
         dictionary.
-    timing : bool, optional
-        If ``True``, print timing information.
-        Not used by every method.
     start : int, optional
         Initial time index for dynamic models (ignored by static models).
         Only ``0`` is supported: any other value raises
@@ -409,7 +405,6 @@ def map_query(
         variables=variables,
         evidence=evidence,
         observed=observed,
-        timing=timing,
         start=start,
         stop=stop,
         options=opts,

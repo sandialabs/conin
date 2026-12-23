@@ -225,7 +225,7 @@ class Toulbar2FactorRepresentation(Representation):
         variables: Any = None,
         verbose: int = -1,
         write_uai_file: str | None = None,
-        timing: bool = False,
+        progress: bool = False,
     ) -> Any:
         """Build a fresh ``pytoulbar2.CFN`` for one query.
 
@@ -239,8 +239,8 @@ class Toulbar2FactorRepresentation(Representation):
             The toulbar2 verbosity (``-1``: no messages).
         write_uai_file : str, optional
             Write the UAI text to this file (and read the CFN from it).
-        timing : bool, optional
-            Print timing information.
+        progress : bool, optional
+            Print the steps and their times.
 
         Returns
         -------
@@ -248,7 +248,7 @@ class Toulbar2FactorRepresentation(Representation):
             With ``V`` (a :class:`Toulbar2VarWrapper`), ``states``
             (variable index -> states) and ``V_evidence`` (the assigned nodes).
         """
-        if timing:  # pragma:nocover
+        if progress:
             timer = TicTocTimer()
             timer.tic("toulbar2 create_model - START")
 
@@ -279,7 +279,7 @@ class Toulbar2FactorRepresentation(Representation):
                 ),
             )
 
-        if timing:  # pragma:nocover
+        if progress:
             timer.toc("toulbar2 create_model - STOP")
         return model
 

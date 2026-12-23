@@ -71,6 +71,14 @@ def test_solver_output_shows_toulbar2s_output(example, kwds, capfd):
     assert results.solution.states == expected
 
 
+@skipif_toulbar2_not_available
+def test_progress_prints_the_steps(capsys):
+    map_query(mex.abc_mn(), method="toulbar2", progress=True)
+    out = capsys.readouterr().out
+    assert "toulbar2 create_model - START" in out
+    assert "Optimum" not in out
+
+
 @pytest.mark.parametrize("old", [dict(verbose=0), dict(verbose=-1)])
 def test_verbose_is_not_an_option(old):
     with pytest.raises(TypeError, match="solver_output"):

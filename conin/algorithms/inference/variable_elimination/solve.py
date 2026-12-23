@@ -52,15 +52,15 @@ def _max_product(
     return RawMapResults(solutions=[RawSolution(states=states)], solve_time=solve_time)
 
 
-def _with_timing(timing: bool, func: Callable[[], R]) -> R:
-    """Call ``func()``, printing START/STOP timer lines if ``timing``."""
-    if timing:
+def _with_progress(progress: bool, func: Callable[[], R]) -> R:
+    """Call ``func()``, printing START/STOP timer lines if ``progress``."""
+    if progress:
         timer = TicTocTimer()
         timer.tic("map_query - START")
 
     result = func()
 
-    if timing:
+    if progress:
         timer.toc("map_query - STOP")
 
     return result
@@ -72,9 +72,10 @@ def _solve_variable_elimination(
     """Solve a MAP query on a ``"variable_elimination"`` representation of an MN, BN or DBN.
 
     ``q`` is the query of :func:`~conin.algorithms.inference.map_query` (``variables``,
-    ``evidence``, ``timing`` and ``options``).  The options are
+    ``evidence`` and ``options``).  The options are
     ``write_uai_file`` (save the factor model, with the constraint factors,
-    to this file) and ``solution_with_evidence`` (add the evidence to
+    to this file), ``progress`` (print the start and end of the solve) and
+    ``solution_with_evidence`` (add the evidence to
     ``solution.states``, as for the integer program and toulbar2).  An HMM is
     solved as its unrolled DBN
     (:func:`~conin.algorithms.inference.hmm_results.solve_unrolled_hmm`).
@@ -91,4 +92,4 @@ def _solve_variable_elimination(
             raw.map_states(lambda s: {**s.states, **q.evidence})
         return raw
 
-    return _with_timing(q.timing, _execute)
+    return _with_progress(q.options.progress, _execute)

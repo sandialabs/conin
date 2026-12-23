@@ -117,6 +117,20 @@ def test_abc_mn_evidence_gurobi_cut_generation():
 
 
 @skipif_gurobi_not_available
+def test_gurobi_cut_generation_progress(capsys):
+    results = map_query(
+        examples.abc_mn(),
+        method="integer_program",
+        solver="gurobi",
+        use_cut_generation=True,
+        progress=True,
+        solver_options=dict(GUROBI_QUIET),
+    )
+    assert "cut statistics: CutStats(" in capsys.readouterr().out
+    assert results.solution.states == {"A": 2, "B": 2, "C": 1}
+
+
+@skipif_gurobi_not_available
 @needs_mip
 @skipif_no_other_mip_solvers
 @pytest.mark.parametrize("density", [1.0, 0.7])

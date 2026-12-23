@@ -375,9 +375,15 @@ def test_hmm_integer_program_with_infeasible_constraints_has_no_solution(
 
 
 @needs_toulbar2
-def test_hmm_toulbar2_with_infeasible_constraints_has_no_solution():
+@pytest.mark.parametrize("progress", [False, True])
+def test_hmm_toulbar2_with_infeasible_constraints_has_no_solution(progress):
     _check_no_solution(
-        map_query(_hmm_never_x_at_time_1(), method="toulbar2", evidence=["a", "a"])
+        map_query(
+            _hmm_never_x_at_time_1(),
+            method="toulbar2",
+            evidence=["a", "a"],
+            progress=progress,
+        )
     )
 
 

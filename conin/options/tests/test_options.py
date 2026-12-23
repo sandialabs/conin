@@ -251,11 +251,15 @@ def test_several_solutions_need_or_topas():
         ("integer_program", "debug"),
         ("toulbar2", "verbose"),
         ("a_star", "debug"),
+        ("integer_program", "timing"),
+        ("toulbar2", "timing"),
+        ("variable_elimination", "timing"),
+        ("a_star", "timing"),
     ],
 )
 def test_old_output_option_names_raise(method, old):
-    # tee, quiet and toulbar2's verbose became solver_output, debug became
-    # progress; the old names are unknown options.
+    # tee, quiet and toulbar2's verbose became solver_output, debug and the
+    # timing keyword became progress; the old names are unknown options.
     with pytest.raises(TypeError, match=f"Unexpected options .*: {old} "):
         parse("map", method, None, {old: True}, "q")
 
@@ -265,3 +269,15 @@ def test_solver_output_applies_to_every_formulation(formulation):
     given = dict(ip_formulation=formulation, solver_output=True)
     opts = parse("map", "integer_program", None, given, "q")
     assert opts.solver_output is True
+
+
+@pytest.mark.parametrize("formulation", ["markov_network", "network_flow"])
+def test_progress_applies_to_every_formulation(formulation):
+    given = dict(ip_formulation=formulation, progress=True)
+    assert parse("map", "integer_program", None, given, "q").progress is True
+
+
+@pytest.mark.parametrize("method", ["viterbi", "mvr_viterbi"])
+def test_methods_that_print_nothing_take_no_progress(method):
+    with pytest.raises(TypeError, match="Unexpected options .*: progress"):
+        parse("map", method, None, dict(progress=True), "q")

@@ -119,8 +119,8 @@ def test_hmm_bad_observations(evidence, match):
         _ve(hex_.sticky_hmm(), evidence=evidence, **kwargs)
 
 
-def test_hmm_timing(capsys):
-    _ve(hex_.sticky_hmm(), evidence=OBSERVED, timing=True)
+def test_hmm_progress(capsys):
+    _ve(hex_.sticky_hmm(), evidence=OBSERVED, progress=True)
     out = capsys.readouterr().out
     assert "map_query - START" in out and "map_query - STOP" in out
 

@@ -250,7 +250,8 @@ Migration table (old -> new)
   map_query(..., method="toulbar2", verbose=v)
                                     -> map_query(..., method="toulbar2",
                                        solver_output=v >= 0)
-  map_query(..., debug=b)           -> map_query(..., progress=b)
+  map_query(..., debug=b), map_query(..., timing=b)
+                                    -> map_query(..., progress=b)
   inference.viterbi_mvr(m, o, time_horizon=T)
                                     -> map_query(m, method="mvr_viterbi",
                                        evidence=o, stop=T - 1) (a stop past
@@ -731,8 +732,8 @@ Inference
   and True raised RuntimeError).
 - integer_program, toulbar2 and variable_elimination have one solver per
   backend for MN, BN and DBN, and solve an HMM as its unrolled DBN, so the
-  options mean the same for every model type: timing=True is
-  honoured by the integer program on DBNs and HMMs (it was ignored).
+  options mean the same for every model type: progress=True (timing=True
+  before) is honoured by the integer program on DBNs and HMMs (it was ignored).
 - Method options are validated by one pydantic class per (task, method),
   in the new conin.options (pydantic is a new dependency); the docs list
   each method's options and when each applies. Every method raises
@@ -765,15 +766,18 @@ Inference
   options=conin.options.<Method>Options(...). CONIN raises
   conin.options.OptionsBugError if its code reads an option that does not
   apply, or never reads one that does.
-- The output options have one name per kind of output, for every method
-  that has it: solver_output=True shows the outside solver's output
-  (integer_program with every formulation, including or_topas, and
-  toulbar2; False by default), and progress=True prints CONIN's own progress
-  (a_star and network flow). They replace tee (the factor formulations),
-  quiet (network flow, where quiet=True was the default; now solver_output=False),
-  toulbar2's numeric verbose (solver_output=True is toulbar2's verbosity 0,
-  the default -1) and debug (a_star and network flow). The old names raise
-  TypeError like any unknown option; timing= is unchanged.
+- What a MAP query prints is set by two options, with the same name for
+  every method that has them (both False by default). solver_output=True
+  shows the outside solver's output (integer_program with every
+  formulation, including or_topas, and toulbar2). progress=True prints
+  CONIN's own steps: their times (integer_program, toulbar2,
+  variable_elimination), the model sizes (network flow) and the search
+  state (a_star); viterbi and mvr_viterbi print nothing and do not take it.
+  solver_output replaces tee (the factor formulations), quiet (network
+  flow, where quiet=True was the default) and toulbar2's numeric verbose
+  (solver_output=True is toulbar2's verbosity 0, the default -1). progress
+  replaces debug (a_star and network flow) and the timing= keyword of
+  map_query. The old names raise TypeError like any unknown option.
   progress=True (debug=True) on network flow without constraints no
   longer raises AttributeError (it printed an index set the model does not
   have).
@@ -1096,7 +1100,7 @@ Bug fixes
   - a UAI file with an inconsistent function table raises ModelFileError, a
     missing UAI file FileNotFoundError (as for CFN files), and MapCPD
     argument errors ValueError.
-- The timing=True output of variable elimination prints its STOP line with
+- The progress=True (timing=True) output of variable elimination prints its STOP line with
   the elapsed time.
 - mcem stops when the average log-probability converges (it never updated
   the previous value, so it always ran max_iterations iterations), and no
