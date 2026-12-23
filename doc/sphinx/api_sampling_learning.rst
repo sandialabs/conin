@@ -25,7 +25,10 @@ MVR samplers take a ``torch.Generator`` (``generator``).
 
 .. autofunction:: conin.algorithms.sampling.oracle.rejection_sample_hidden
 
-MVR sampling (torch):
+MVR sampling (torch). The keyword options of the MVR samplers and queries
+below are validated as the method options are (:mod:`conin.options`): an
+unknown keyword raises ``TypeError`` and a value of the wrong type or out of
+range ``InvalidInputError``.
 
 .. autofunction:: conin.algorithms.sampling.mvr.ffbs.mvr_sample
 

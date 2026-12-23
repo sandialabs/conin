@@ -9,6 +9,7 @@ from typing import Any, Literal, overload
 
 import torch
 
+from conin.options.arguments import validated
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.exceptions import InfeasibleQueryError
 from conin.graphical_models import HiddenMarkovModel
@@ -85,6 +86,7 @@ def mvr_satisfaction_probability(
 ) -> tuple[float, torch.Tensor]: ...
 
 
+@validated(skip=("target",))
 def mvr_satisfaction_probability(
     model: HiddenMarkovModel | ConstrainedGraphicalModel,
     observed: Sequence[Any] | dict[int, Any],
@@ -92,7 +94,7 @@ def mvr_satisfaction_probability(
     target: int | str | None = None,
     time_horizon: int | None = None,
     dtype: torch.dtype = torch.float64,
-    device: Device = "cpu",
+    device: "str | torch.device" = "cpu",
     return_log_weights: bool = False,
 ) -> float | tuple[float, torch.Tensor]:
     """Probability that a target MVR is satisfied.

@@ -833,6 +833,25 @@ Inference
   list of one sequence, like the other learners. A constraint family the
   method does not support raises InvalidInputError before learning starts.
 - supervised_learning and learn are exported by conin.
+- The keyword options of mvr_sample, mvr_stopped_sample,
+  mvr_satisfaction_probability, mvr_satisfaction_time and
+  supervised_learning are validated as the method options are (the new
+  conin.options.validated checks them against the function's annotations):
+  an unknown keyword raises TypeError with the same message ("Unexpected
+  options for mvr_sample: ... (it takes: ...)"), and a value of the wrong
+  type or out of range raises InvalidInputError ("Invalid options for
+  mvr_sample: dtype='float64': ..."). dtype, device, generator and the
+  return_* flags were not checked (a wrong one failed inside torch, or a
+  truthy return_* value was taken as True); num_samples and min_length
+  raised InvalidInputError("... must be a positive integer"), now the
+  pydantic message.
+- supervised_learning takes the labelled sequences as hidden= and observed=
+  lists, besides simulations= records (exactly one of the two). Its
+  tolerances default to 1e-4 in the signature (None meant 1e-4) and must be
+  finite and at least 0 (InvalidInputError; None is no longer taken).
+- A value that fits no member of an option's union type (e.g. str |
+  torch.device) gives one part per option in the "Invalid options" message,
+  instead of one per union member under pydantic's internal names.
 - The option solution_with_fixed is removed; use solution_with_evidence,
   which integer_program, toulbar2 and variable_elimination take (it adds the
   evidence to solution.states). On an HMM, whose solutions hold only the

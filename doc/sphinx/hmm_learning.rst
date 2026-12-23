@@ -33,7 +33,8 @@ Supervised Learning
 -------------------
 
 ``supervised_learning`` estimates start, transition, and emission probabilities
-from simulations where both hidden and observed states are known.
+from sequences where both hidden and observed states are known, given as
+``hidden=`` and ``observed=`` lists (or as ``simulations=`` records, see above).
 
 .. testcode::
 
@@ -44,12 +45,9 @@ from simulations where both hidden and observed states are known.
    hidden = [["h0", "h0", "h1"], ["h1", "h1", "h1", "h0"]]
    observed = [["o0", "o0", "o0"], ["o1", "o1", "o1", "o1"]]
 
-   simulations = learning.convert_to_simulations(
-       hidden_list=hidden,
-       observed_list=observed,
-   )
    hmm = learning.supervised_learning(
-       simulations=simulations,
+       hidden=hidden,
+       observed=observed,
        hidden_states=hidden_states,
        observable_states=observable_states,
        start_tolerance=0,

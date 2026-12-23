@@ -6,13 +6,15 @@ every constraint.
 
 import math
 from collections.abc import Sequence
-from typing import Any, Literal, overload
+from typing import Annotated, Any, Literal, overload
 
 import numpy as np
 import torch
 
+from pydantic import Field
+
+from conin.options.arguments import validated
 from conin.constrained_models import ConstrainedGraphicalModel
-from conin.exceptions import InvalidInputError
 from conin.graphical_models import HiddenMarkovModel
 
 from conin.algorithms.util.mvr_kernels import (
@@ -28,12 +30,6 @@ from conin.algorithms.util.mvr_kernels import (
 # ======================================================================
 # Helpers
 # ======================================================================
-
-
-def _positive_int(name: str, value: Any) -> None:
-    """Reject anything that is not a positive integer, ``bool`` included."""
-    if not isinstance(value, (int, np.integer)) or isinstance(value, bool) or value < 1:
-        raise InvalidInputError(f"{name} must be a positive integer, got {value!r}.")
 
 
 def _draw(
@@ -151,14 +147,15 @@ def mvr_sample(
 ) -> list[list[Any]] | tuple[Any, ...]: ...
 
 
+@validated
 def mvr_sample(
     model: HiddenMarkovModel | ConstrainedGraphicalModel,
     observed: Sequence[Any] | dict[int, Any],
     *,
-    num_samples: int = 1,
+    num_samples: Annotated[int, Field(ge=1)] = 1,
     time_horizon: int | None = None,
     dtype: torch.dtype = torch.float64,
-    device: Device = "cpu",
+    device: "str | torch.device" = "cpu",
     generator: "torch.Generator | None" = None,
     return_indices: bool = False,
     return_augmented: bool = False,
@@ -209,7 +206,6 @@ def mvr_sample(
     augmented : list[list[dict]], optional
         Returned when ``return_augmented`` is ``True``.
     """
-    _positive_int("num_samples", num_samples)
 
     hmm, constraints = _model_parts(model)
     ctx = _build_sumprod_ctx(
