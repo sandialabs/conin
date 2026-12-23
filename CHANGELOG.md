@@ -207,8 +207,8 @@ Migration table (old -> new)
                                        mvr_satisfaction_time),
                                        .sampling.mvr (mvr_sample,
                                        mvr_stopped_sample), .learning.mvr
-                                       (mvr_forward_backward,
-                                       mvr_baum_welch, mvr_generalized_em)
+                                       (mvr_forward_backward); the MVR
+                                       learners are learn() methods
   data.hmm.T (time steps in the data of HMM constraint functions)
                                     -> data.T (as for DBNs)
   conin.constraints.factor_oracle   -> conin.constraints.oracle
@@ -242,8 +242,9 @@ Migration table (old -> new)
                                        RecursiveConstraints)
   HMMApplication                    -> ConstrainedGraphicalModel with
                                        RecursiveConstraint or data=...
-  supervised_learning, mcem, add_unknowns, convert_to_simulations
+  supervised_learning, add_unknowns, convert_to_simulations
                                     -> conin.algorithms.learning
+                                       (supervised_learning also conin)
   map_query(..., tee=b)             -> map_query(..., solver_output=b)
   map_query(..., quiet=b)           -> map_query(...,
                                        solver_output=not b)
@@ -269,10 +270,22 @@ Migration table (old -> new)
                                     -> conin.algorithms.other_queries.mvr
                                        (mvr_satisfaction_probability,
                                        mvr_satisfaction_time)
-  learning.baum_welch_mvr, learning.generalized_em_mvr
-                                    -> conin.algorithms.learning.mvr
-                                       (mvr_baum_welch, mvr_generalized_em,
-                                       mvr_forward_backward)
+  learning.baum_welch_mvr(m, obs, max_iter=n, tol=t, verbose=v),
+  learning.mvr.mvr_baum_welch(...)  -> learn(m, obs, method="mvr_baum_welch",
+                                       max_iterations=n, tolerance=t,
+                                       progress=v)
+  learning.generalized_em_mvr, learning.mvr.mvr_generalized_em(...,
+  inner_max_iter=k, inner_tol=u)    -> learn(m, obs,
+                                       method="mvr_generalized_em",
+                                       inner_max_iterations=k,
+                                       inner_tolerance=u) (and as above)
+  learning.mcem(app=m, observed=o, hidden_states=..., observable_states=...,
+  convergence_tolerance=t)          -> learn(m, [o], method="mcem",
+                                       tolerance=t) (the states come from
+                                       the model)
+  results.model of a learner        -> results.model.model when the model
+                                       was a ConstrainedGraphicalModel
+                                       (results.model keeps its constraints)
   sampling.ffbs_mvr, sampling.stopped_sampling_mvr
                                     -> conin.algorithms.sampling.mvr
                                        (mvr_sample, mvr_stopped_sample)
@@ -670,9 +683,9 @@ Inference
   MVR Viterbi's MvrViterbiSolution (augmented). map_solution is
   replaced by MapSolution(states=...), and map_results and
   no_solution_results by MapQueryResults.of(...).
-- mvr_baum_welch, mvr_generalized_em and mcem return LearningResults
+- The learners (now learn methods) return LearningResults
   (conin.algorithms.learning.results: model, history, iterations and a
-  termination condition "converged", "fixed_iterations" for tol <= 0,
+  termination condition "converged", "fixed_iterations" for tolerance <= 0,
   "max_iterations" or "stalled") instead of (hmm, history), or for mcem the
   last average log-probability (the fitted HMM was discarded). The
   "stopped at max_iter without reaching tol" UserWarning and the
@@ -799,6 +812,27 @@ Inference
   one untimed line. load_uai's verbose (a dump of the parsed sections) and
   create_dbn_from_hmm's debug (a print of the CPDs) are removed. The old
   names raise TypeError. The convert_pgm command keeps --quiet.
+- New learn(model, observations, method=...), the one entry point of the EM
+  learners, as map_query is for MAP queries: method="mvr_baum_welch",
+  "mvr_generalized_em" or "mcem" (required, no default: they maximise
+  different objectives). mvr_baum_welch, mvr_generalized_em and mcem are no
+  longer public. Their options are validated by one class per method in
+  conin.options (MVRBaumWelchLearnOptions, MVRGeneralizedEMLearnOptions,
+  MCEMLearnOptions), with the same names for every learner:
+  max_iterations, tolerance and progress (max_iter, tol,
+  convergence_tolerance, inner_max_iter, inner_tol and verbose are gone and
+  raise TypeError). progress=True prints each iteration's objective with
+  the seconds since the start, as map_query does. Options of the wrong type
+  or out of range raise InvalidInputError, including NaN and infinite
+  tolerances, which mvr_baum_welch and mcem took.
+- learn returns the learned HMM with the constraints of the model it was
+  given: results.model is a ConstrainedGraphicalModel for a constrained
+  input (the learners returned the bare HMM, dropping the constraints), and
+  goes straight into map_query. mcem takes its states from the model
+  (hidden_states and observable_states are gone) and its observations as a
+  list of one sequence, like the other learners. A constraint family the
+  method does not support raises InvalidInputError before learning starts.
+- supervised_learning and learn are exported by conin.
 - The option solution_with_fixed is removed; use solution_with_evidence,
   which integer_program, toulbar2 and variable_elimination take (it adds the
   evidence to solution.states). On an HMM, whose solutions hold only the

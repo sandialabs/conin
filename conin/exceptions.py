@@ -46,7 +46,7 @@ class InfeasibleQueryError(InvalidInputError):
     ``mvr_satisfaction_probability`` (for a constraint other than the
     target), ``mvr_satisfaction_time``, ``mvr_sample``, ``mvr_stopped_sample``
     (also when ``min_length`` leaves no stopping time),
-    ``mvr_forward_backward``, ``mvr_baum_welch`` and ``mvr_generalized_em``
+    ``mvr_forward_backward`` and ``learn`` with the MVR methods
     (prefixed with the sequence).  It is an ``InvalidInputError``, so callers
     that caught that error before still do.
     """

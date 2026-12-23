@@ -1,6 +1,5 @@
 """Generalized EM for the conditional likelihood P(observations | constraints)."""
 
-import math
 import time
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
@@ -11,11 +10,11 @@ import torch
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.exceptions import InvalidInputError
 from conin.graphical_models import HiddenMarkovModel
-from conin.algorithms.learning.results import LearningResults, em_termination
+from conin.algorithms.learning.results import LearningResults, _em_termination
+from conin.util.progress import Progress
 
 from conin.algorithms.util.mvr_kernels import (
     ACCUM_DTYPE,
-    Device,
     _build_static_context,
     _build_sumprod_ctx,
     _forward_messages,
@@ -105,62 +104,35 @@ def _chain_gradient(
     return gradients
 
 
-def mvr_generalized_em(
+def _mvr_generalized_em(
     model: HiddenMarkovModel | ConstrainedGraphicalModel,
-    observations: Iterable[Sequence[Any] | dict[int, Any]],
-    *,
-    time_horizons: int | Iterable[int | None] | None = None,
-    max_iter: int = 50,
-    tol: float = 1e-6,
-    pseudocount: float = 1e-8,
-    update: Iterable[str] = ("start", "transition", "emission"),
-    dtype: torch.dtype = torch.float64,
-    device: Device = "cpu",
-    verbose: bool = False,
-    inner_max_iter: int = 10,
-    inner_tol: float = 1e-6,
-    step_size: float = 1.0,
-    max_backtracks: int = 30,
+    observations: list[Sequence[Any] | dict[int, Any]],
+    o: Any,
+    progress: Progress,
 ) -> LearningResults:
     """Fit ``sum_i log P(y_i | constraints)`` by generalized EM, starting from ``model``.
 
-    ``model`` is a constrained HMM with ``"mvr"`` constraints
-    (or a bare ``HiddenMarkovModel``); it is not modified.
-
-    Arguments shared with ``mvr_baum_welch`` mean the same, as do the
-    results (a :class:`~conin.algorithms.learning.results.LearningResults`).
-    Emissions take the closed-form update; initial vector, transition matrix take gradient steps.
-    Start and transition take up to ``inner_max_iter``; a failed line search
-    stops the learner with termination condition ``"stalled"`` (status
-    ``"warning"``) and returns the last accepted parameters, which
-    ``history[-1]`` then scores.  ``max_iter=0`` returns the model unchanged
-    (``"fixed_iterations"``, empty ``history``).
-    Invalid budgets or tolerances raise ``InvalidInputError``.
+    Emissions take the closed-form update; the start and transition
+    probabilities take up to ``inner_max_iterations`` gradient steps per
+    iteration.  A failed line search stops the learner with termination
+    condition ``"stalled"`` (status ``"warning"``) and returns the last
+    accepted parameters, which ``history[-1]`` then scores.
+    ``max_iterations=0`` returns the model unchanged (``"fixed_iterations"``,
+    empty ``history``).  The options are those of
+    :class:`conin.options.MVRGeneralizedEMLearnOptions`.
     """
+    time_horizons = o.time_horizons
+    max_iter = o.max_iterations
+    tol = o.tolerance
+    pseudocount = o.pseudocount
+    update = o.update
+    dtype = torch.float64 if o.dtype is None else o.dtype
+    device = o.device
+    inner_max_iter = o.inner_max_iterations
+    inner_tol = o.inner_tolerance
+    step_size = o.step_size
+    max_backtracks = o.max_backtracks
     start_time = time.perf_counter()
-    update = tuple(update)
-    unknown = set(update) - {"start", "transition", "emission"}
-    if unknown:
-        raise InvalidInputError(f"Unknown update targets: {sorted(unknown)}")
-    if (
-        any(
-            not isinstance(v, int) or v < minimum
-            for v, minimum in ((max_iter, 0), (inner_max_iter, 1), (max_backtracks, 1))
-        )
-        or not math.isfinite(step_size)
-        or step_size <= 0
-        or not math.isfinite(inner_tol)
-        or inner_tol < 0
-        or not math.isfinite(tol)
-        or not math.isfinite(pseudocount)
-        or pseudocount < 0
-    ):
-        raise InvalidInputError(
-            "GEM budgets, step_size, tolerances, and pseudocount must be valid."
-        )
-    observations = list(observations)
-    if not observations:
-        raise InvalidInputError("observations must contain at least one sequence.")
     horizons = _resolve_time_horizons(observations, time_horizons)
     hmm, constraints = _model_parts(model)
     emission_support = _support_masks(hmm)["emission"]
@@ -227,8 +199,7 @@ def mvr_generalized_em(
         )
         likelihood = joint - float(normalizer)
         history.append(likelihood)
-        if verbose:
-            print(f"GEM iter {iteration:3d}  loglik = {likelihood:.10f}")
+        progress(f"Iteration {iteration}: log-likelihood {likelihood:.10g}")
         if failed:
             break
         if len(history) > 1 and abs(history[-1] - history[-2]) < tol:
@@ -288,7 +259,7 @@ def mvr_generalized_em(
             ):
                 break
 
-    tc, message = em_termination(
+    tc, message = _em_termination(
         name="GEM",
         converged=converged,
         stalled=failed,

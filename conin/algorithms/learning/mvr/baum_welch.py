@@ -21,7 +21,8 @@ from conin.constrained_models import ConstrainedGraphicalModel
 from conin.exceptions import InvalidInputError
 
 from conin.graphical_models import HiddenMarkovModel
-from conin.algorithms.learning.results import LearningResults, em_termination
+from conin.algorithms.learning.results import LearningResults, _em_termination
+from conin.util.progress import Progress
 from conin.algorithms.util.mvr_kernels import (
     ACCUM_DTYPE,
     Device,
@@ -383,18 +384,11 @@ def mvr_forward_backward(
     return gamma, xi, loglik
 
 
-def mvr_baum_welch(
+def _mvr_baum_welch(
     model: HiddenMarkovModel | ConstrainedGraphicalModel,
-    observations: Iterable[Sequence[Any] | dict[int, Any]],
-    *,
-    time_horizons: int | Iterable[int | None] | None = None,
-    max_iter: int = 50,
-    tol: float = 1e-6,
-    pseudocount: float = 1e-8,
-    update: Iterable[str] = ("start", "transition", "emission"),
-    dtype: torch.dtype = torch.float64,
-    device: Device = "cpu",
-    verbose: bool = False,
+    observations: list[Sequence[Any] | dict[int, Any]],
+    o: Any,
+    progress: Progress,
 ) -> LearningResults:
     """Fit an HMM by EM, conditioning on the MVR constraints being satisfied.
 
@@ -406,63 +400,17 @@ def mvr_baum_welch(
     WARNING: Entries that are zero in ``model``'s HMM are treated as structural and stay
     zero; a ``UserWarning`` will be raised in this case.
 
-    Parameters
-    ----------
-    model : HiddenMarkovModel or ConstrainedGraphicalModel (of an HMM)
-        Hidden Markov model with ``"mvr"`` constraints (a bare HMM has none).
-        It is not modified. The MVRs are built once, from its ``"mvr"``
-        representation, and kept for every iteration: the re-estimated HMMs
-        keep the hidden-state order, so the MVRs stay aligned.
-    observations : sequence
-        Observed sequences, each a dense list or a sparse ``{time: label}`` map.
-    time_horizons : int or sequence of int, optional
-        Horizon per sequence. A single int applies to all. Required for any
-        sequence given as a map.
-    max_iter : int, optional
-        Maximum EM iterations. One iteration is one E step followed by one M
-        step.
-    tol : float, optional
-        Stop when the total log-likelihood changes by less than this. Stopping
-        without reaching it warns. Pass ``0`` to run exactly ``max_iter``
-        iterations without that warning.
-    pseudocount : float, optional
-        Added to expected counts on their support before normalizing.
-    update : tuple of str, optional
-        Which parameter blocks the M-step rewrites; the rest are carried over
-        unchanged.
-    dtype : torch.dtype, optional
-        Floating dtype for torch tensors.
-    device : str or torch.device, optional
-        Torch device.
-    verbose : bool, optional
-        Print the log-likelihood each iteration.
-
-    Returns
-    -------
-    LearningResults
-        ``model``: the fitted HMM, with the label indexing of the input
-        preserved.  ``history``: the total log-likelihood at the **start** of
-        each iteration, so ``history[0]`` scores the model passed in.
-        ``iterations``: the number of M steps applied.  The termination
-        condition is ``"converged"`` (``history[-1]`` scores the returned
-        model exactly), ``"fixed_iterations"`` (``tol <= 0``: the ``max_iter``
-        iterations asked for were run) or ``"max_iterations"`` (status
-        ``"aborted"``: ``max_iter`` stopped EM before it reached ``tol``).
-        After ``max_iter`` iterations one further update was applied, so the
-        model is a step ahead of ``history[-1]``.  See
-        :mod:`conin.algorithms.learning.results`.
+    The options are those of :class:`conin.options.MVRBaumWelchLearnOptions`;
+    see :func:`conin.algorithms.learning.learn` for the results.
     """
+    time_horizons = o.time_horizons
+    max_iter = o.max_iterations
+    tol = o.tolerance
+    pseudocount = o.pseudocount
+    update = o.update
+    dtype = torch.float64 if o.dtype is None else o.dtype
+    device = o.device
     start_time = time.perf_counter()
-    unknown = set(update) - {"start", "transition", "emission"}
-
-    if unknown:
-        raise InvalidInputError(f"Unknown update targets: {sorted(unknown)}")
-
-    observations = list(observations)
-
-    if not observations:
-        raise InvalidInputError("observations must contain at least one sequence.")
-
     horizons = _resolve_time_horizons(observations, time_horizons)
 
     hmm, constraints = _model_parts(model)
@@ -528,8 +476,7 @@ def mvr_baum_welch(
 
         history.append(total_loglik)
 
-        if verbose:
-            print(f"EM iter {iteration:3d}  loglik = {total_loglik:.10f}")
+        progress(f"Iteration {iteration}: log-likelihood {total_loglik:.10g}")
 
         # Break before the M step, so history[-1] scores exactly the model returned.
         if len(history) > 1 and abs(history[-1] - history[-2]) < tol:
@@ -545,7 +492,7 @@ def mvr_baum_welch(
         )
         iterations += 1
 
-    tc, message = em_termination(
+    tc, message = _em_termination(
         name="EM", converged=converged, history=history, max_iter=max_iter, tol=tol
     )
     return LearningResults(

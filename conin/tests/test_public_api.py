@@ -9,6 +9,7 @@ import conin
 import conin.algorithms.feasibility
 import conin.algorithms.inference
 import conin.algorithms.inference.mvr
+import conin.algorithms.learning
 import conin.algorithms.learning.mvr
 import conin.algorithms.other_queries.mvr
 import conin.algorithms.sampling.mvr
@@ -46,6 +47,7 @@ PUBLIC = {
         "log_potential",
     ],
     conin.algorithms.feasibility: ["is_feasible"],
+    conin.algorithms.learning: ["learn", "supervised_learning"],
     conin.io: ["load_model", "save_model"],
     conin.exceptions: [
         "InvalidInputError",
