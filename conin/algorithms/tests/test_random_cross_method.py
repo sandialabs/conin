@@ -29,7 +29,7 @@ import pytest
 
 from conin import log_probability_query, map_query
 from conin.config import default_mip_solver
-from conin.algorithms.inference.results import NO_SOLUTION, TerminationCondition
+from conin.algorithms.full_map.results import NO_SOLUTION, TerminationCondition
 from conin.exceptions import InvalidInputError
 from conin.graphical_models import create_bn_from_dbn
 from conin.tests.optional import needs_mip, torch_installed as torch_available

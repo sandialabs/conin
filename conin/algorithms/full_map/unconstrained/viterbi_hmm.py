@@ -1,0 +1,97 @@
+from collections.abc import Sequence
+from typing import Any
+
+import numpy as np
+from pyomo.common.timing import TicTocTimer
+
+from conin.algorithms.full_map.results import (
+    RawMapResults,
+    RawSolution,
+    TerminationCondition,
+)
+from conin.representations.matvec import MatVecHMMRepresentation
+
+
+def viterbi_(*, observed: Sequence[int], hmm: MatVecHMMRepresentation) -> RawMapResults:
+    """
+    Performs the Viterbi algorithm to find the most likely sequence of hidden states.
+
+    This function works on internal indices.
+
+    Parameters:
+        observed (list): The internal indices of the observed states.
+        hmm (MatVecHMMRepresentation): The HMM parameters
+            (``representation("matvec")`` of the HMM).
+
+    Returns:
+        RawMapResults: The unfinished result
+        (:func:`~conin.algorithms.full_map.results.finish` makes the
+        ``MapQueryResults``); the ``states`` of the solution are internal
+        indices and its ``log_potential`` is the Viterbi score.  If every
+        hidden sequence has probability zero with the observations, there is
+        no solution (``zero_probability``).
+    """
+    timer = TicTocTimer()
+    timer.tic(None)
+    time_steps = len(observed)
+    hidden_states = range(hmm.num_hidden_states)
+    # Lists of log-probabilities (-inf for zeros): faster to index than arrays
+    log_start = hmm.log_start_vec.tolist()
+    log_tprob = hmm.log_transition_mat.tolist()
+    log_eprob = hmm.log_emission_mat.tolist()
+    viterbi_recursion = np.zeros((hmm.num_hidden_states, time_steps))
+    backpointer = np.zeros((hmm.num_hidden_states, time_steps), dtype=int)
+
+    # Initialization step
+    obs = observed[0]
+    for h in hidden_states:
+        viterbi_recursion[h, 0] = log_start[h] + log_eprob[h][obs]
+        backpointer[h, 0] = -1
+
+    # Recursion step
+    for t in range(1, time_steps):
+        obs = observed[t]
+        for h1 in hidden_states:
+            max_prob = -np.inf
+            max_state = -1
+            e_prob = log_eprob[h1][obs]
+            for h2 in hidden_states:
+                prob = viterbi_recursion[h2, t - 1] + log_tprob[h2][h1] + e_prob
+                if prob > max_prob:
+                    max_prob = prob
+                    max_state = h2
+            viterbi_recursion[h1, t] = max_prob
+            backpointer[h1, t] = max_state
+
+    # Termination step
+    max_prob = -np.inf
+    last_state = -1
+    for h in hidden_states:
+        if viterbi_recursion[h, time_steps - 1] > max_prob:
+            max_prob = viterbi_recursion[h, time_steps - 1]
+            last_state = h
+
+    if max_prob == -np.inf:
+        # Every path has probability zero; the backpointers are meaningless.
+        return RawMapResults.none(
+            timer.toc(None),
+            TerminationCondition.zero_probability,
+            "Every hidden sequence has probability zero with the observations.",
+        )
+
+    # Path backtracking
+    hidden = [0] * time_steps
+    hidden[time_steps - 1] = last_state
+    for t in range(time_steps - 2, -1, -1):
+        hidden[t] = backpointer[hidden[t + 1], t + 1]
+
+    soln = RawSolution(states=hidden, log_potential=max_prob)
+    return RawMapResults(solutions=[soln], solve_time=timer.toc(None))
+
+
+def _viterbi(repn: MatVecHMMRepresentation, *, observed: list[Any]) -> RawMapResults:
+    """``fmap_query(method="viterbi")`` on a ``"matvec"`` representation (external labels, unscored)."""
+    observed_ = [repn.observable_to_internal[o] for o in observed]
+    raw = viterbi_(observed=observed_, hmm=repn)
+    # Convert internal indices back to external labels
+    return raw.map_states(lambda sol: [repn.hidden_states[h] for h in sol.states])
