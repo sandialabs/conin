@@ -2,7 +2,7 @@
 
 import pytest
 
-from conin.algorithms.inference import map_query
+from conin.algorithms.map import map_query
 from conin.algorithms.learning import LEARN_METHODS, learn
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints.mvr.tests.mvr_builders import make_forbid_mvr
