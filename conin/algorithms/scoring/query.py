@@ -1,11 +1,10 @@
 """The ``log_probability_query`` entry point: marginal and conditional log-probabilities.
 
-A query goes through the same steps as ``map_query``:
+A query goes through the following steps:
 
 1. normalise the model (a bare model is wrapped with no constraints);
 2. pick the representation kind from ``method`` (only
-   ``"variable_elimination"``, whose kind has the same name, for now; the
-   table is shared with ``map_query``, :mod:`conin.representations.methods`);
+   ``"variable_elimination"``, whose kind has the same name, for now.
 3. build that representation with its structure parameters (DBNs and HMMs
    are unrolled over ``start..stop``);
 4. compute the query with the overload of :func:`_solve_log_probability` for
@@ -46,7 +45,6 @@ METHODS = LOG_PROBABILITY_METHODS
 def _representation_kind(method: str) -> str:
     """Return the representation kind that ``method`` computes the query on.
 
-    The same as for :func:`~conin.algorithms.inference.map_query`
     (:mod:`conin.representations.methods`).
     """
     # No log-probability method's kind depends on the model.
