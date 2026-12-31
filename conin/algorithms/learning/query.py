@@ -1,6 +1,6 @@
 """The ``learn`` entry point: fit an HMM to observations by EM.
 
-Like :func:`~conin.algorithms.inference.map_query`, ``learn`` normalises the
+``learn`` normalises the
 model to a constrained model, validates the method's options
 (:mod:`conin.options.learning`), checks that the method supports the
 constraints (by building its representation), and runs the learner.  The
@@ -84,8 +84,8 @@ def learn(
         section of the learning API docs (:mod:`conin.options.learning`).
         Every learner takes ``max_iterations``, ``tolerance`` (``0`` runs
         exactly ``max_iterations`` iterations) and ``progress`` (print the
-        objective of each iteration, with the seconds since the start, as
-        ``map_query`` does).  An unknown option raises ``TypeError``.
+        objective of each iteration, with the seconds since the start).
+        An unknown option raises ``TypeError``.
 
     Returns
     -------
