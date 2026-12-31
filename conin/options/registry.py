@@ -20,15 +20,17 @@ from .learning import (
     MVRBaumWelchLearnOptions,
     MVRGeneralizedEMLearnOptions,
 )
+from .marginal_map import MINLPMarginalMapOptions
 from .scoring import VariableEliminationLogProbabilityOptions
 
 OPTIONS: dict[tuple[str, str], type[Options]] = {
-    ("map", "integer_program"): IntegerProgramMapOptions,
-    ("map", "toulbar2"): Toulbar2MapOptions,
-    ("map", "variable_elimination"): VariableEliminationMapOptions,
-    ("map", "a_star"): AStarMapOptions,
-    ("map", "viterbi"): ViterbiMapOptions,
-    ("map", "mvr_viterbi"): MVRViterbiMapOptions,
+    ("full_map", "integer_program"): IntegerProgramMapOptions,
+    ("full_map", "toulbar2"): Toulbar2MapOptions,
+    ("full_map", "variable_elimination"): VariableEliminationMapOptions,
+    ("full_map", "a_star"): AStarMapOptions,
+    ("full_map", "viterbi"): ViterbiMapOptions,
+    ("full_map", "mvr_viterbi"): MVRViterbiMapOptions,
+    ("marginal_map", "minlp"): MINLPMarginalMapOptions,
     (
         "log_probability",
         "variable_elimination",

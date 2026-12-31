@@ -21,7 +21,7 @@ HMM = Context(model="hmm")
 
 
 def _started(context=MN, **kwds):
-    opts = parse("map", "integer_program", None, kwds, "q")
+    opts = parse("full_map", "integer_program", None, kwds, "q")
     start(opts, context, "q")
     return opts
 
@@ -37,14 +37,14 @@ def test_unknown_option_raises_type_error_naming_the_options():
         TypeError,
         match=r"^Unexpected options for q: solvr \(it takes: ip_formulation, solver, ",
     ):
-        parse("map", "integer_program", None, dict(solvr="glpk"), "q")
+        parse("full_map", "integer_program", None, dict(solvr="glpk"), "q")
 
 
 def test_wrong_value_raises_invalid_input_error():
     with pytest.raises(
         InvalidInputError, match=r"^Invalid options for q: num_solutions='x': "
     ):
-        parse("map", "a_star", None, dict(num_solutions="x"), "q")
+        parse("full_map", "a_star", None, dict(num_solutions="x"), "q")
 
 
 def test_option_that_does_not_apply_raises_before_the_query():
@@ -92,13 +92,13 @@ def test_none_ip_formulation_is_the_default():
 
 def test_options_object_is_copied_and_checked():
     given = AStarMapOptions(num_solutions=2)
-    opts = parse("map", "a_star", given, {}, "q")
+    opts = parse("full_map", "a_star", given, {}, "q")
     assert opts is not given and opts.num_solutions == 2
     assert opts.model_fields_set == {"num_solutions"}
     with pytest.raises(TypeError, match="not both"):
-        parse("map", "a_star", given, dict(progress=True), "q")
+        parse("full_map", "a_star", given, dict(progress=True), "q")
     with pytest.raises(TypeError, match="takes options of class AStarMapOptions"):
-        parse("map", "a_star", IntegerProgramMapOptions(), {}, "q")
+        parse("full_map", "a_star", IntegerProgramMapOptions(), {}, "q")
 
 
 def test_options_are_frozen():
@@ -146,7 +146,7 @@ def test_get_reads_an_option_only_where_it_applies():
 def test_with_default_fills_unset_options_only():
     from conin.options import with_default
 
-    opts = parse("map", "integer_program", None, dict(solver_output=True), "q")
+    opts = parse("full_map", "integer_program", None, dict(solver_output=True), "q")
     filled = with_default(opts, "q", solver="gurobi", solver_output=False)
     assert filled.solver == "gurobi" and filled.solver_output is True
     assert filled.model_fields_set == {"solver", "solver_output"}
@@ -154,7 +154,7 @@ def test_with_default_fills_unset_options_only():
     start(
         with_default(
             parse(
-                "map",
+                "full_map",
                 "integer_program",
                 None,
                 dict(c5_user_cuts=True, use_cut_generation=True),
@@ -184,14 +184,14 @@ def test_values_are_not_converted(kwds):
     # Strict: a string or float where an int or bool belongs is an error,
     # not converted ("no" would have become False).
     with pytest.raises(InvalidInputError, match="^Invalid options for q: "):
-        parse("map", "a_star", None, kwds, "q")
+        parse("full_map", "a_star", None, kwds, "q")
 
 
 def test_numpy_scalars_and_ints_for_floats_are_taken():
     import numpy as np
 
     opts = parse(
-        "map",
+        "full_map",
         "a_star",
         None,
         dict(num_solutions=np.int64(3), progress=np.True_, max_time=np.float32(0.5)),
@@ -199,14 +199,14 @@ def test_numpy_scalars_and_ints_for_floats_are_taken():
     )
     assert (opts.num_solutions, opts.progress, opts.max_time) == (3, True, 0.5)
     assert type(opts.num_solutions) is int and type(opts.progress) is bool
-    assert parse("map", "a_star", None, dict(max_time=2), "q").max_time == 2.0
+    assert parse("full_map", "a_star", None, dict(max_time=2), "q").max_time == 2.0
 
 
 def test_file_options_take_paths():
     import pathlib
 
     opts = parse(
-        "map", "toulbar2", None, dict(write_uai_file=pathlib.Path("m.uai")), "q"
+        "full_map", "toulbar2", None, dict(write_uai_file=pathlib.Path("m.uai")), "q"
     )
     assert opts.write_uai_file == pathlib.Path("m.uai")
 
@@ -217,7 +217,7 @@ def test_num_solutions_is_at_least_one(method, value):
     with pytest.raises(
         InvalidInputError, match="num_solutions=.*greater than or equal to 1"
     ):
-        parse("map", method, None, dict(num_solutions=value), "q")
+        parse("full_map", method, None, dict(num_solutions=value), "q")
 
 
 def test_topas_method_applies_only_to_or_topas():
@@ -232,13 +232,13 @@ def test_topas_method_applies_only_to_or_topas():
 def test_several_solutions_need_or_topas():
     from conin.options import with_default
 
-    parse("map", "integer_program", None, dict(num_solutions=3, solver="or_topas"), "q")
+    parse("full_map", "integer_program", None, dict(num_solutions=3, solver="or_topas"), "q")
     with pytest.raises(
         InvalidInputError, match="num_solutions=3 needs solver='or_topas'"
     ):
-        parse("map", "integer_program", None, dict(num_solutions=3, solver="glpk"), "q")
-    # Without a solver it is checked once map_query fills in the default one.
-    opts = parse("map", "integer_program", None, dict(num_solutions=3), "q")
+        parse("full_map", "integer_program", None, dict(num_solutions=3, solver="glpk"), "q")
+    # Without a solver it is checked once fmap_query fills in the default one.
+    opts = parse("full_map", "integer_program", None, dict(num_solutions=3), "q")
     with pytest.raises(InvalidInputError, match="needs solver='or_topas'"):
         with_default(opts, "q", solver="glpk")
 
@@ -261,23 +261,23 @@ def test_old_output_option_names_raise(method, old):
     # tee, quiet and toulbar2's verbose became solver_output, debug and the
     # timing keyword became progress; the old names are unknown options.
     with pytest.raises(TypeError, match=f"Unexpected options .*: {old} "):
-        parse("map", method, None, {old: True}, "q")
+        parse("full_map", method, None, {old: True}, "q")
 
 
 @pytest.mark.parametrize("formulation", ["markov_network", "network_flow"])
 def test_solver_output_applies_to_every_formulation(formulation):
     given = dict(ip_formulation=formulation, solver_output=True)
-    opts = parse("map", "integer_program", None, given, "q")
+    opts = parse("full_map", "integer_program", None, given, "q")
     assert opts.solver_output is True
 
 
 @pytest.mark.parametrize("formulation", ["markov_network", "network_flow"])
 def test_progress_applies_to_every_formulation(formulation):
     given = dict(ip_formulation=formulation, progress=True)
-    assert parse("map", "integer_program", None, given, "q").progress is True
+    assert parse("full_map", "integer_program", None, given, "q").progress is True
 
 
 @pytest.mark.parametrize("method", ["viterbi", "mvr_viterbi"])
 def test_methods_that_print_nothing_take_no_progress(method):
     with pytest.raises(TypeError, match="Unexpected options .*: progress"):
-        parse("map", method, None, dict(progress=True), "q")
+        parse("full_map", method, None, dict(progress=True), "q")

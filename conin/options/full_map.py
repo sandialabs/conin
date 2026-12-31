@@ -1,4 +1,4 @@
-"""The options of each :func:`~conin.algorithms.inference.map_query` method.
+"""The options of each :func:`~conin.algorithms.full_map.fmap_query` method.
 
 Each method's class lists all its options; an option that two methods share
 is written in both, so a class can be read on its own.
@@ -16,7 +16,7 @@ _FACTOR_IP = OneOf("markov_network", "strictly_feasible")
 
 
 class IntegerProgramMapOptions(Options):
-    """``map_query(method="integer_program")``."""
+    """``fmap_query(method="integer_program")``."""
 
     ip_formulation: Literal["markov_network", "strictly_feasible", "network_flow"] = (
         opt(
@@ -85,7 +85,7 @@ class IntegerProgramMapOptions(Options):
 
     @model_validator(mode="after")
     def _several_solutions_need_or_topas(self) -> "IntegerProgramMapOptions":
-        # Checked again when map_query fills in the default solver.
+        # Checked again when fmap_query fills in the default solver.
         n, solver = self._peek("num_solutions"), self._peek("solver")
         if n != 1 and solver is not None and solver != "or_topas":
             raise ValueError(
@@ -96,7 +96,7 @@ class IntegerProgramMapOptions(Options):
 
 
 class Toulbar2MapOptions(Options):
-    """``map_query(method="toulbar2")``."""
+    """``fmap_query(method="toulbar2")``."""
 
     solution_with_evidence: bool = opt(
         False,
@@ -113,7 +113,7 @@ class Toulbar2MapOptions(Options):
 
 
 class VariableEliminationMapOptions(Options):
-    """``map_query(method="variable_elimination")``."""
+    """``fmap_query(method="variable_elimination")``."""
 
     solution_with_evidence: bool = opt(
         False,
@@ -127,7 +127,7 @@ class VariableEliminationMapOptions(Options):
 
 
 class AStarMapOptions(Options):
-    """``map_query(method="a_star")``."""
+    """``fmap_query(method="a_star")``."""
 
     num_solutions: int = opt(1, ge=1, doc="Number of solutions, best first.")
     max_iterations: int | None = opt(None, doc="Stop after this many iterations.")
@@ -139,11 +139,11 @@ class AStarMapOptions(Options):
 
 
 class ViterbiMapOptions(Options):
-    """``map_query(method="viterbi")`` (no options)."""
+    """``fmap_query(method="viterbi")`` (no options)."""
 
 
 class MVRViterbiMapOptions(Options):
-    """``map_query(method="mvr_viterbi")``."""
+    """``fmap_query(method="mvr_viterbi")``."""
 
     dtype: Any = opt(None, doc="The torch dtype (default ``torch.float32``).")
     device: Any = opt("cpu", doc="The torch device.")
