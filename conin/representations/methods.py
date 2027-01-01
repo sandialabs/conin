@@ -37,6 +37,7 @@ REPRESENTATION_KINDS: dict[str, str | Callable[[ConstrainedModel, Any], str]] = 
     "a_star": _a_star_kind,
     "viterbi": "matvec",
     "mvr_viterbi": "mvr",
+    "minlp": "pyomo_mmap_minlp",
 }
 """Method -> representation kind, or a function ``(cmodel, options) -> kind``."""
 
@@ -50,7 +51,7 @@ FULL_MAP_METHODS = (
 )
 """The ``method`` values of :func:`~conin.algorithms.map.map_query` (full MAP)."""
 
-MARGINAL_MAP_METHODS = ("variable_elimination",)
+MARGINAL_MAP_METHODS = ("variable_elimination", "minlp")
 """Those of a marginal MAP query, ``map_query(variables=...)``."""
 
 LOG_PROBABILITY_METHODS = ("variable_elimination",)

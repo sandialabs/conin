@@ -62,7 +62,11 @@ from conin.algorithms.map.results import (
 from conin.algorithms.map.variable_elimination.solve import (
     _solve_variable_elimination,
 )
-from conin.representations.methods import FULL_MAP_METHODS, check_method
+from conin.representations.methods import (
+    FULL_MAP_METHODS,
+    MARGINAL_MAP_METHODS,
+    check_method,
+)
 from conin.options import Options, parse, with_default
 from .hmm_results import key_solutions_by_time, solve_unrolled_hmm
 from .oracle.a_star_hmm import _a_star
@@ -95,6 +99,11 @@ def fmap_query(
     messages and the progress output name ``map_query``, the function that
     users call.
     """
+    if method in MARGINAL_MAP_METHODS and method not in METHODS:
+        raise NotImplementedError(
+            f"method={method!r} only supports marginal MAP queries: pass the query "
+            "variables (variables=...)"
+        )
     check_method(method, METHODS, "inference type")
     what = f"map_query(method={method!r})"
     opts = parse("map", method, options, option_keywords, what)

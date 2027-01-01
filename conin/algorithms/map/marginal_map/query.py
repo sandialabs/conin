@@ -6,7 +6,8 @@ query (:mod:`conin.algorithms.map.full_map.query`), and is solved with the
 overload of :func:`_solve_mmap_query` for the representation's class.
 """
 
-from collections.abc import Collection
+from collections.abc import Callable, Collection
+from functools import partial
 from typing import Any
 
 import munch
@@ -15,15 +16,14 @@ from ovld import ovld
 from conin.algorithms.map.query_checks import run_query
 from conin.algorithms.map.results import (
     MapQueryResults,
-    RawSolution,
+    RawMapResults,
     finish,
-    hmm_scorer,
-    model_scorer,
     order_states,
 )
 from conin.algorithms.map.variable_elimination.solve import (
     _solve_variable_elimination,
 )
+from conin.algorithms.scoring.assignment import hmm_path_log_potential, log_potential
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.exceptions import InvalidInputError
 from conin.graphical_models import GraphicalModel
@@ -33,11 +33,17 @@ from conin.representations.methods import (
     MARGINAL_MAP_METHODS,
     check_method,
 )
+from conin.representations.pyomo import (
+    PyomoHMM_MMAP_MINLP_Representation,
+    PyomoMMAPMINLPRepresentation,
+)
 from conin.representations.unrolled import unrolled_evidence
 from conin.representations.variable_elimination import (
     VariableEliminationHMMRepresentation,
     VariableEliminationRepresentation,
 )
+
+from .pyomo.solve import _solve_mmap_minlp
 
 METHODS = MARGINAL_MAP_METHODS
 """The ``method`` values of :func:`mmap_query`."""
@@ -59,7 +65,8 @@ def mmap_query(
     The variables in neither ``variables`` nor ``evidence`` are summed out
     (:func:`~conin.algorithms.map.full_map.fmap_query` maximises over them
     instead).  With constraints, only the assignments that satisfy them are
-    summed.  The only method is ``"variable_elimination"``.
+    summed.  The methods are ``"variable_elimination"`` and ``"minlp"``, which
+    solves a mixed-integer nonlinear program with Gurobi.
 
     :func:`~conin.algorithms.map.map_query`, the public entry point, documents
     the parameters, results and errors.  The error messages and the progress
@@ -68,8 +75,8 @@ def mmap_query(
     if method in FULL_MAP_METHODS and method not in METHODS:
         raise NotImplementedError(
             "Marginal MAP queries (variables=...) are only supported by "
-            f"method='variable_elimination', not by method={method!r}; leave out "
-            "variables for a full MAP query"
+            f"the methods {', '.join(map(repr, METHODS))}, not by "
+            f"method={method!r}; leave out variables for a full MAP query"
         )
     check_method(method, METHODS, "inference type")
     what = f"map_query(method={method!r})"
@@ -89,26 +96,54 @@ def mmap_query(
     )
 
 
-@ovld
-def _solve_mmap_query(repn: VariableEliminationRepresentation, q):
-    raw = order_states(_solve_variable_elimination(repn, q), repn.nodes)
-    return finish(raw, model_scorer(repn.pgm, evidence=q.evidence, nodes=repn.nodes))
+def _factor_solve(
+    solve: Callable[[Any, munch.Munch], RawMapResults], repn: Any, q: munch.Munch
+) -> MapQueryResults:
+    """Solve an MN, BN or DBN query (``solve`` scores the solution too)."""
+    return finish(order_states(solve(repn, q), repn.nodes))
 
 
-@ovld
-def _solve_mmap_query(repn: VariableEliminationHMMRepresentation, q):
+def _unrolled_hmm_solve(
+    solve: Callable[[Any, munch.Munch], RawMapResults], repn: Any, q: munch.Munch
+) -> MapQueryResults:
     """Solve the query on the unrolled DBN; key the hidden states by time.
 
     The query variables may be any of the times, so the states are a dict for
     list observations too.
     """
     evidence = unrolled_evidence(q.observed, repn.start, repn.stop)
-    raw = _solve_variable_elimination(repn, munch.Munch(q, evidence=evidence))
+    raw = solve(repn, munch.Munch(q, evidence=evidence))
     order_states(raw, repn.nodes)
-    raw.map_states(lambda s: {t: state for (_, t), state in s.states.items()})
-    score = hmm_scorer(q.model, q.observed)
+    return finish(
+        raw.map_states(lambda s: {t: state for (_, t), state in s.states.items()})
+    )
 
-    def score_full_path(soln: RawSolution) -> float | None:
-        return score(soln) if len(soln.states) == len(q.observed) else None
 
-    return finish(raw, score_full_path)
+@ovld
+def _solve_mmap_query(repn: VariableEliminationRepresentation, q):
+    return _factor_solve(_solve_variable_elimination, repn, q)
+
+
+@ovld
+def _solve_mmap_query(repn: VariableEliminationHMMRepresentation, q):
+    return _unrolled_hmm_solve(_solve_variable_elimination, repn, q)
+
+
+@ovld
+def _solve_mmap_query(repn: PyomoMMAPMINLPRepresentation, q):
+    solve = partial(
+        _solve_mmap_minlp, log_potential=lambda states: log_potential(repn.pgm, states)
+    )
+    return _factor_solve(solve, repn, q)
+
+
+@ovld
+def _solve_mmap_query(repn: PyomoHMM_MMAP_MINLP_Representation, q):
+    # Scored on the HMM: repn.pgm is its DBN, which cannot score a single time.
+    observed = dict(enumerate(q.observed))
+
+    def score(states: dict[Any, Any]) -> float:
+        hidden = [states["H", t] for t in repn.time_steps]
+        return hmm_path_log_potential(q.model, hidden, observed)
+
+    return _unrolled_hmm_solve(partial(_solve_mmap_minlp, log_potential=score), repn, q)

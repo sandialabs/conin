@@ -32,7 +32,11 @@ from conin.config import default_mip_solver
 from conin.algorithms.map.results import NO_SOLUTION, TerminationCondition
 from conin.exceptions import InvalidInputError
 from conin.graphical_models import create_bn_from_dbn
-from conin.tests.optional import needs_mip, torch_installed as torch_available
+from conin.tests.optional import (
+    needs_gurobi_minlp,
+    needs_mip,
+    torch_installed as torch_available,
+)
 from conin.util import try_import
 
 from . import random_models as rm
@@ -74,6 +78,16 @@ HMM_METHODS = STATIC_METHODS + [
     ("viterbi", "viterbi", {}, [None]),
     ("a_star", "a_star", {}, [None, "oracle", "recursive", "smoek"]),
     ("mvr_viterbi", "mvr_viterbi", {}, [None, "mvr"]),
+]
+
+# (method, constraint family) of the marginal MAP queries
+MARGINAL_METHODS = [
+    ("variable_elimination", None),
+    ("variable_elimination", "factor_oracle"),
+    ("variable_elimination", "smoek"),
+    pytest.param("minlp", None, marks=needs_gurobi_minlp),
+    pytest.param("minlp", "pyomo", marks=needs_gurobi_minlp),
+    pytest.param("minlp", "smoek", marks=needs_gurobi_minlp),
 ]
 
 
@@ -397,8 +411,8 @@ def _random_subset(rng, names, low, high):
 @pytest.mark.parametrize(
     "kind,i", _ids(["mn", "bn", "dbn", "tiny-mn", "tiny-bn", "tiny-dbn"])
 )
-@pytest.mark.parametrize("family", [None, "factor_oracle", "smoek"])
-def test_marginal_map_variable_elimination_agrees_with_brute_force(kind, i, family):
+@pytest.mark.parametrize("method,family", MARGINAL_METHODS)
+def test_marginal_map_agrees_with_brute_force(kind, i, method, family):
     c = case(kind, i)
     rng = _rng("partial", i)
     free = [v for v in c.domains if v not in c.evidence]
@@ -414,7 +428,7 @@ def test_marginal_map_variable_elimination_agrees_with_brute_force(kind, i, fami
     totals = {key: rm.logsumexp(v) for key, v in totals.items()}
     results = map_query(
         constrained_model(c, family),
-        method="variable_elimination",
+        method=method,
         variables=variables,
         **c.query,
     )
@@ -427,6 +441,7 @@ def test_marginal_map_variable_elimination_agrees_with_brute_force(kind, i, fami
     assert totals.get(tuple(states[v] for v in variables), -math.inf) == pytest.approx(
         best, abs=TOL
     )
+    assert results.solution.log_potential == pytest.approx(best, abs=TOL)
 
 
 def _log_probability_case(c, rng):

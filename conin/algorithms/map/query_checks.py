@@ -119,6 +119,7 @@ def _structure_params(
     if kind not in (
         "pyomo",
         "pyomo_strictly_feasible",
+        "pyomo_mmap_minlp",
         "toulbar2",
         "variable_elimination",
     ):

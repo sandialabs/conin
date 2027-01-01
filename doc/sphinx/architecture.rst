@@ -149,7 +149,8 @@ Representations and dispatch
   ``conin.representations.methods``), build the representation with its
   structure parameters, and dispatch with ``ovld`` on the representation
   class. The factor backends have one solver each (``_solve_pyomo``,
-  ``_solve_toulbar2``, ``_solve_variable_elimination``), registered on the
+  ``_solve_toulbar2``, ``_solve_variable_elimination``, and
+  ``_solve_mmap_minlp`` for marginal MAP), registered on the
   backend's base representation class for MN, BN and DBN; their HMM
   representations are solved as the unrolled DBN by ``solve_unrolled_hmm``
   (``conin.algorithms.map.full_map.hmm_results``). Network flow, Viterbi, A*,

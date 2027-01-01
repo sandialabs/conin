@@ -79,6 +79,10 @@ You can also pass a solver explicitly to ``map_query``:
    pgm = abc_mn()
    results = map_query(pgm, method="integer_program", solver=default_mip_solver)
 
+The marginal MAP method ``"minlp"`` solves a nonlinear program, so it does not
+use these solvers: by default it uses ``gurobi_direct_minlp``, which needs
+``gurobipy`` 12 or later.
+
 If no supported solver is installed, Pyomo model construction may still work,
 but optimization-based inference will not be able to solve the model.
 
@@ -202,6 +206,8 @@ Quick Selection Guide
      - Base package plus the selected inference backend
    * - Run integer-programming inference
      - Pyomo plus ``gurobi``, ``highs``, or ``glpk``
+   * - Run marginal MAP inference with ``method="minlp"``
+     - Pyomo plus ``gurobipy`` 12 or later
    * - Enumerate several optimal solutions
      - ``or_topas`` plus a MIP solver
    * - Run Toulbar2/CFN inference

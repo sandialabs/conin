@@ -126,6 +126,39 @@ class VariableEliminationMapOptions(Options):
     progress: bool = opt(False, doc="Print CONIN's steps: the model size, solving.")
 
 
+class MINLPMapOptions(Options):
+    """``map_query(method="minlp")`` (marginal MAP queries only)."""
+
+    solver: str = opt(
+        "gurobi_direct_minlp",
+        doc="The Pyomo solver: a global MINLP solver that supports ``exp``.",
+    )
+    solver_options: dict[str, Any] = opt(
+        {}, doc="Options passed to the solver as they are."
+    )
+    solution_with_evidence: bool = opt(
+        False,
+        applies=When(model=Not("hmm")),
+        doc="Include the evidence in the solution's ``states``.",
+    )
+    solver_output: bool = opt(False, doc="Show the solver's output.")
+    progress: bool = opt(
+        False,
+        doc="Print CONIN's steps: building the model and its size, solving.",
+    )
+
+    @field_validator("solver")
+    @classmethod
+    def _solver_takes_exp(cls, value: str) -> str:
+        # The names that the integer program solves with linear interfaces.
+        if value in ("gurobi", "or_topas"):
+            raise ValueError(
+                "it solves integer programs only; use 'gurobi_direct_minlp' "
+                "for Gurobi"
+            )
+        return value
+
+
 class AStarMapOptions(Options):
     """``map_query(method="a_star")``."""
 
