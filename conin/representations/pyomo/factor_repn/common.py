@@ -172,7 +172,7 @@ class C5LazyCutGenerator:
                 self.num_user_cuts += 1
 
 
-def _create_pyomo_map_query_model(
+def _create_pyomo_fmap_query_model(
     *,
     S: SDict,
     X: XDict,
@@ -289,7 +289,7 @@ class PyomoFactorRepresentation(Representation):
     ----------
     S, X, assignment, w : dict
         The factor representation (see
-        :func:`_create_pyomo_map_query_model`).
+        :func:`_create_pyomo_fmap_query_model`).
     var_index_map : dict or None
         Node -> internal variable name, or ``None`` (nodes used as-is).
     pgm : GraphicalModel
@@ -377,7 +377,7 @@ class PyomoFactorRepresentation(Representation):
         -------
         pyomo.environ.ConcreteModel
         """
-        model = _create_pyomo_map_query_model(
+        model = _create_pyomo_fmap_query_model(
             S=self.S,
             X=self.X,
             assignment=self.assignment,
