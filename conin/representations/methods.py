@@ -1,7 +1,8 @@
 """The query methods and the representation kind each one runs on.
 
-One table for :func:`~conin.algorithms.inference.map_query` and
-:func:`~conin.algorithms.scoring.log_probability_query`: a method that both queries
+One table for :func:`~conin.algorithms.full_map.fmap_query`,
+:func:`~conin.algorithms.marginal_map.mmap_query` and
+:func:`~conin.algorithms.scoring.log_probability_query`: a method that two queries
 support (``"variable_elimination"``) runs on the same representation for
 both.  Which (model type, constraint family) pairs a method supports is
 decided by the representation registry, not here.
@@ -37,10 +38,11 @@ REPRESENTATION_KINDS: dict[str, str | Callable[[ConstrainedModel, Any], str]] = 
     "a_star": _a_star_kind,
     "viterbi": "matvec",
     "mvr_viterbi": "mvr",
+    "minlp": "pyomo_mmap_minlp",
 }
 """Method -> representation kind, or a function ``(cmodel, options) -> kind``."""
 
-MAP_METHODS = (
+FULL_MAP_METHODS = (
     "integer_program",
     "toulbar2",
     "a_star",
@@ -48,7 +50,10 @@ MAP_METHODS = (
     "variable_elimination",
     "mvr_viterbi",
 )
-"""The ``method`` values of :func:`~conin.algorithms.inference.map_query`."""
+"""The ``method`` values of :func:`~conin.algorithms.full_map.fmap_query`."""
+
+MARGINAL_MAP_METHODS = ("minlp",)
+"""The ``method`` values of :func:`~conin.algorithms.marginal_map.mmap_query`."""
 
 LOG_PROBABILITY_METHODS = ("variable_elimination",)
 """The ``method`` values of :func:`~conin.algorithms.scoring.log_probability_query`."""

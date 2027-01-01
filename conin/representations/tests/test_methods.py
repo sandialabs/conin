@@ -1,4 +1,4 @@
-"""The method table shared by map_query and log_probability_query."""
+"""The method table shared by fmap_query, mmap_query and log_probability_query."""
 
 import importlib
 
@@ -6,32 +6,34 @@ import pytest
 
 from conin.representations.methods import (
     LOG_PROBABILITY_METHODS,
-    MAP_METHODS,
+    FULL_MAP_METHODS,
+    MARGINAL_MAP_METHODS,
     REPRESENTATION_KINDS,
     check_method,
     representation_kind,
 )
 
-mq = importlib.import_module("conin.algorithms.inference.query")
+mq = importlib.import_module("conin.algorithms.full_map.query")
 lpq = importlib.import_module("conin.algorithms.scoring.query")
 
 
 def test_every_method_has_a_representation_kind():
-    assert set(MAP_METHODS) | set(LOG_PROBABILITY_METHODS) == set(REPRESENTATION_KINDS)
+    methods = {*FULL_MAP_METHODS, *MARGINAL_MAP_METHODS, *LOG_PROBABILITY_METHODS}
+    assert methods == set(REPRESENTATION_KINDS)
 
 
 def test_the_entry_points_use_the_table():
-    assert mq.METHODS is MAP_METHODS
+    assert mq.METHODS is FULL_MAP_METHODS
     assert lpq.METHODS is LOG_PROBABILITY_METHODS
 
 
 def test_a_method_of_both_queries_runs_on_the_same_kind():
-    for method in set(MAP_METHODS) & set(LOG_PROBABILITY_METHODS):
+    for method in set(FULL_MAP_METHODS) & set(LOG_PROBABILITY_METHODS):
         assert lpq._representation_kind(method) == representation_kind(method, None, {})
 
 
 def test_check_method():
-    check_method("viterbi", MAP_METHODS, "inference type")
+    check_method("viterbi", FULL_MAP_METHODS, "inference type")
     with pytest.raises(
         ValueError, match="Unsupported thing: bogus. Expected one of: a, b"
     ):
