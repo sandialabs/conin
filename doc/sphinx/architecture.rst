@@ -36,6 +36,10 @@ Package layout
    ``conin.algorithms.learning`` and ``conin.algorithms.sampling`` are each
    organised by representation (``unconstrained``, ``pyomo``, ``toulbar2``,
    ``variable_elimination``, ``oracle``, ``recursive``, ``mvr``);
+   in ``conin.algorithms.map``, the full MAP algorithms and their query
+   ``fmap_query`` are in ``full_map``, which the public ``map_query`` calls,
+   and ``results`` and ``variable_elimination`` are beside it, to be shared
+   with marginal MAP;
    ``conin.algorithms.other_queries.mvr`` has the MVR satisfaction
    probability and first satisfaction time queries;
    ``conin.algorithms.scoring`` scores assignments (``log_potential``,
@@ -147,10 +151,10 @@ Representations and dispatch
   ``_solve_toulbar2``, ``_solve_variable_elimination``), registered on the
   backend's base representation class for MN, BN and DBN; their HMM
   representations are solved as the unrolled DBN by ``solve_unrolled_hmm``
-  (``conin.algorithms.map.hmm_results``). Network flow, Viterbi, A*,
+  (``conin.algorithms.map.full_map.hmm_results``). Network flow, Viterbi, A*,
   recursive A* and the MVR Viterbi have their own overloads. A* and
   recursive A* are thin wrappers around one search
-  (``conin.algorithms.map.hmm_a_star``), which sees the constraints
+  (``conin.algorithms.map.full_map.hmm_a_star``), which sees the constraints
   through a search state (``initial``, ``update``, ``feasible_partial``,
   ``feasible``); for oracle constraints the state is the prefix itself, so no
   prefixes are merged.
@@ -161,7 +165,7 @@ Representations and dispatch
   the status from the termination condition and lets each subclass reject
   the conditions (and condition/answer combinations) it cannot have. What
   only one method reports is a field of a subclass defined next to that
-  method (``IntegerProgramResults.cut_stats`` in ``map.pyomo``,
+  method (``IntegerProgramResults.cut_stats`` in ``map.full_map.pyomo``,
   ``NetworkFlowSolution.variables``, ``MvrViterbiSolution.augmented``), so
   the shared classes name nothing backend-specific and the import goes from
   the method to ``map.results``, never back.

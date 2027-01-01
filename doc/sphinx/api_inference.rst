@@ -85,13 +85,13 @@ Results
 
 Methods that report more return subclasses, defined with the method:
 
-.. autoclass:: conin.algorithms.map.pyomo.IntegerProgramResults
+.. autoclass:: conin.algorithms.map.full_map.pyomo.IntegerProgramResults
 
-.. autoclass:: conin.algorithms.map.pyomo.CutStats
+.. autoclass:: conin.algorithms.map.full_map.pyomo.CutStats
 
-.. autoclass:: conin.algorithms.map.pyomo.NetworkFlowSolution
+.. autoclass:: conin.algorithms.map.full_map.pyomo.NetworkFlowSolution
 
-.. autoclass:: conin.algorithms.map.mvr.viterbi.MvrViterbiSolution
+.. autoclass:: conin.algorithms.map.full_map.mvr.viterbi.MvrViterbiSolution
 
 .. autodata:: conin.algorithms.map.results.NO_SOLUTION
    :no-value:
@@ -189,7 +189,7 @@ Marginal MAP over chosen times is a different query from MAP; until it has a
 query function of its own, it is called directly. It needs torch, which is
 imported on first use.
 
-.. autofunction:: conin.algorithms.map.mvr.marginal_map.mvr_marginal_map
+.. autofunction:: conin.algorithms.map.full_map.mvr.marginal_map.mvr_marginal_map
 
 The MVR satisfaction probability and first satisfaction time queries are in
 :doc:`api_sampling_learning`.

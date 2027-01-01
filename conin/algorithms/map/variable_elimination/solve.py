@@ -61,7 +61,7 @@ def _solve_variable_elimination(
     to this file) and ``solution_with_evidence`` (add the evidence to
     ``solution.states``, as for the integer program and toulbar2).  An HMM is
     solved as its unrolled DBN
-    (:func:`~conin.algorithms.map.hmm_results.solve_unrolled_hmm`).
+    (:func:`~conin.algorithms.map.full_map.hmm_results.solve_unrolled_hmm`).
     """
     o = q.options
     write_uai_file = o.write_uai_file

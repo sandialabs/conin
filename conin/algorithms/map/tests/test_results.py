@@ -23,7 +23,7 @@ import conin.examples.markov_network as mex
 from conin.config import default_mip_solver
 from conin.graphical_models import DiscreteBayesianNetwork, DiscreteCPD
 from conin.algorithms.map import map_query
-from conin.algorithms.map.pyomo import (
+from conin.algorithms.map.full_map.pyomo import (
     CutStats,
     IntegerProgramResults,
     NetworkFlowSolution,
@@ -515,7 +515,7 @@ def test_termination_of_pyomo_results():
     # "aborted" and any other solver failure "error", with the details.
     from pyomo.opt import SolverResults, SolverStatus, TerminationCondition as PTC
 
-    from conin.algorithms.map.pyomo.solve import termination_of
+    from conin.algorithms.map.full_map.pyomo.solve import termination_of
 
     def results(status, condition, message=None):
         res = SolverResults()
@@ -654,7 +654,7 @@ def test_partial_map_query_has_no_log_potential():
 
 
 def test_toulbar2_without_pytoulbar2_raises_import_error(monkeypatch):
-    import conin.algorithms.map.toulbar2.solve as mod
+    import conin.algorithms.map.full_map.toulbar2.solve as mod
 
     monkeypatch.setattr(mod, "pytoulbar2_available", False)
     with pytest.raises(ImportError, match="needs pytoulbar2"):

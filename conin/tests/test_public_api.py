@@ -8,7 +8,7 @@ import pytest
 import conin
 import conin.algorithms.feasibility
 import conin.algorithms.map
-import conin.algorithms.map.mvr
+import conin.algorithms.map.full_map.mvr
 import conin.algorithms.learning
 import conin.algorithms.learning.mvr
 import conin.algorithms.other_queries.mvr
@@ -117,7 +117,7 @@ def test_exception_hierarchy():
 # The torch MVR modules import their names on first access (see
 # test_layering.test_import_conin_does_not_import_torch).
 LAZY_MODULES = [
-    conin.algorithms.map.mvr,
+    conin.algorithms.map.full_map.mvr,
     conin.algorithms.learning.mvr,
     conin.algorithms.other_queries.mvr,
     conin.algorithms.sampling.mvr,
@@ -141,11 +141,11 @@ def test_lazy_module_names_resolve(module):
 @pytest.mark.parametrize(
     "package",
     [
-        "unconstrained",
-        "oracle",
-        "recursive",
-        "pyomo",
-        "toulbar2",
+        "full_map.unconstrained",
+        "full_map.oracle",
+        "full_map.recursive",
+        "full_map.pyomo",
+        "full_map.toulbar2",
         "variable_elimination",
     ],
 )
@@ -161,7 +161,7 @@ def test_map_query_is_the_only_map_function(package):
         if not name.startswith("_") and inspect.isfunction(obj)
     ]
     assert functions == []
-    assert conin.algorithms.map.mvr.__all__ == [
+    assert conin.algorithms.map.full_map.mvr.__all__ == [
         "MvrMarginalMapSolution",
         "MvrViterbiSolution",
         "mvr_marginal_map",

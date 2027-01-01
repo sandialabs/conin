@@ -14,7 +14,7 @@ frozen :class:`~conin.algorithms.results.AlgorithmResults` with
     The number of solutions asked for (``num_solutions``, 1 by default).
 
 A method that reports more subclasses :class:`MapQueryResults` (the integer
-program's :class:`~conin.algorithms.map.pyomo.IntegerProgramResults`
+program's :class:`~conin.algorithms.map.full_map.pyomo.IntegerProgramResults`
 adds ``cut_stats``) or :class:`MapSolution` (the network-flow integer
 program's solutions add ``variables``, the MVR Viterbi's ``augmented``), in
 the package of that method.

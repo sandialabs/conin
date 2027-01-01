@@ -8,4 +8,4 @@ per-file-ignores =
     __init__.py:F401
     # ovld overloads redefine the same function name.
     conin/algorithms/feasibility/checks.py:F811
-    conin/algorithms/map/query.py:F811
+    conin/algorithms/map/full_map/query.py:F811

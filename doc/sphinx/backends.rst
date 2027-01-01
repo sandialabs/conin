@@ -161,7 +161,7 @@ and its variable elimination does not need pgmpy.
 torch (MVR algorithms)
 ----------------------
 
-The MVR algorithms in ``conin.algorithms.map.mvr``,
+The MVR algorithms in ``conin.algorithms.map.full_map.mvr``,
 ``conin.algorithms.other_queries.mvr``, ``conin.algorithms.learning.mvr`` and
 ``conin.algorithms.sampling.mvr``, and
 ``map_query(..., method="mvr_viterbi")``, require ``torch`` (the ``torch``

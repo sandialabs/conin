@@ -40,7 +40,8 @@ Highlights
   satisfaction queries in conin.algorithms.other_queries), with scoring in
   conin.algorithms.scoring and the feasibility checks in
   conin.algorithms.feasibility; the torch MVR code no longer loads with
-  import conin.
+  import conin. The full MAP algorithms are in conin.algorithms.map.full_map,
+  whose fmap_query runs the queries of map_query.
 - The top-level conin package exports the everyday API (conin.__all__): the
   model and constrained model classes, the constraint helpers, map_query,
   log_probability_query, log_probability, log_potential, is_feasible,
@@ -199,7 +200,7 @@ Migration table (old -> new)
                                        num_states=, ..., rng=)
   conin.algorithms.mvr (namespace of the MVR algorithms)
                                     -> their packages:
-                                       conin.algorithms.map.mvr
+                                       conin.algorithms.map.full_map.mvr
                                        (mvr_marginal_map; MVR Viterbi is
                                        map_query(method="mvr_viterbi")),
                                        .other_queries.mvr
@@ -264,7 +265,7 @@ Migration table (old -> new)
                                        evidence=o, stop=T - 1) (a stop past
                                        the observations needs them as a
                                        {time: label} dict)
-  inference.marginal_map_mvr        -> conin.algorithms.map.mvr
+  inference.marginal_map_mvr        -> conin.algorithms.map.full_map.mvr
                                        .mvr_marginal_map
   other_queries.sat_prob_mvr, other_queries.sat_time_mvr
                                     -> conin.algorithms.other_queries.mvr
@@ -678,7 +679,7 @@ Inference
   them next to the results, e.g. {**results.to_dict(), "total_time": t}). What only one
   method reports lives in a subclass next to that method: the integer
   program on an MN, BN or DBN returns IntegerProgramResults (cut_stats, a
-  CutStats, from conin.algorithms.map.pyomo), the network-flow
+  CutStats, from conin.algorithms.map.full_map.pyomo), the network-flow
   integer program's solutions are NetworkFlowSolution (variables) and the
   MVR Viterbi's MvrViterbiSolution (augmented). map_solution is
   replaced by MapSolution(states=...), and map_results and
@@ -982,7 +983,7 @@ I/O and conversion
   untested code) are removed.
 - conin/mediation_variables (an unused NumPy prototype of the mediation
   variable algorithms, with its notebooks) is removed; the MVR algorithms are
-  in conin.algorithms.map.mvr, conin.algorithms.other_queries.mvr,
+  in conin.algorithms.map.full_map.mvr, conin.algorithms.other_queries.mvr,
   conin.algorithms.learning.mvr and conin.algorithms.sampling.mvr.
 - The format loaders and saver are renamed to match: load_uai, save_uai and
   load_cfn (were load_conin_model_from_uai, save_model_uai and
@@ -1143,7 +1144,7 @@ Bug fixes
   length, constraint state) into one search node that kept only the best
   prefix, so it could skip sequences. A merged node now keeps its
   num_solutions best prefixes. A* and recursive A* share one search
-  (conin.algorithms.map.hmm_a_star); recursive A* also runs on the
+  (conin.algorithms.map.full_map.hmm_a_star); recursive A* also runs on the
   matvec arrays instead of dicts. When the search finds no solution, both report
   no solution for every
   num_solutions (it was "ok" for num_solutions > 1, except when recursive
