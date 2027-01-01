@@ -35,7 +35,7 @@ python -m pip install -e '.[regex]'     # mvr_regex
 
 Conin 2.0 reorganised the package (models in `conin.graphical_models`,
 constrained models in `conin.constrained_models`, algorithms by backend under
-`conin.algorithms.inference`, `conin.algorithms.learning`,
+`conin.algorithms.full_map`, `conin.algorithms.learning`,
 `conin.algorithms.sampling` and `conin.algorithms.scoring`). Old import paths
 were removed without aliases; see
 [CHANGELOG.md](CHANGELOG.md) for the migration table.
