@@ -2,7 +2,7 @@ Inference API
 =============
 
 This page documents the public inference entry point. Use
-``conin.algorithms.map.map_query`` with a ``method`` argument to select the backend
+``conin.map_query`` with a ``method`` argument to select the backend
 algorithm. ``map_query`` turns the model into a constrained model (a bare model
 has no constraints), builds the representation that
 the method needs and dispatches on its type, so the same call shape works
