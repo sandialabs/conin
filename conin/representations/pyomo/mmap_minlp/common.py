@@ -277,6 +277,25 @@ def _query_rows(
     return result
 
 
+def _scenario_log_values(
+    q: Mapping[Any, State],
+    factors: Iterable[_QueryFactor],
+    beta: np.ndarray,
+    rows: Iterable[_QueryRow],
+) -> np.ndarray:
+    """The log-likelihood of each scenario with ``q`` (``-inf`` if it is infeasible)."""
+    rho = beta.copy()
+    for factor in factors:
+        config = tuple(q[i] for i in factor.nodes)
+        if config not in factor.configs:
+            return np.full(len(beta), -np.inf)
+        rho += factor.w[:, factor.configs.index(config)]
+    for row in rows:
+        lhs = sum(a for (i, v), a in row.coefs.items() if q[i] == v)
+        rho[lhs > row.b + _TOL * np.maximum(1, np.abs(row.b))] = -np.inf
+    return rho
+
+
 def _log_value(
     q: Mapping[Any, State],
     factors: Iterable[_QueryFactor],
@@ -284,16 +303,43 @@ def _log_value(
     rows: Iterable[_QueryRow],
 ) -> float:
     """``log P(q)``, or ``-inf`` if no scenario is feasible and nonzero for ``q``."""
-    rho = beta.copy()
-    for factor in factors:
-        config = tuple(q[i] for i in factor.nodes)
-        if config not in factor.configs:
-            return -math.inf
-        rho += factor.w[:, factor.configs.index(config)]
-    for row in rows:
-        lhs = sum(a for (i, v), a in row.coefs.items() if q[i] == v)
-        rho[lhs > row.b + _TOL * np.maximum(1, np.abs(row.b))] = -np.inf
-    return float(np.logaddexp.reduce(rho))
+    return float(np.logaddexp.reduce(_scenario_log_values(q, factors, beta, rows)))
+
+
+@dataclass(frozen=True)
+class MMAPData:
+    """The scenarios of a marginal MAP MINLP (``model._mmap_data``).
+
+    ``query`` and ``nuisance`` are the internal names of the query and nuisance
+    variables (``node_of`` maps them to the nodes), and ``scenarios[k]`` the
+    states of the nuisance variables in scenario ``k``.  ``L[k]`` and ``U[k]``
+    bound its log-likelihood when ``z[k]`` is 1.
+    """
+
+    query: list[Any]
+    nuisance: list[Any]
+    node_of: dict[Any, Any]
+    scenarios: list[tuple[State, ...]]
+    L: list[float]
+    U: list[float]
+    factors: list[_QueryFactor]
+    beta: np.ndarray
+    rows: list[_QueryRow]
+
+    def scenario_states(self, k: int) -> dict[Any, Any]:
+        """``{node: state}`` for the nuisance variables in scenario ``k``."""
+        return {
+            self.node_of[i]: v.value for i, v in zip(self.nuisance, self.scenarios[k])
+        }
+
+    def scenario_log_values(self, states: Mapping[Any, Any]) -> np.ndarray:
+        """The log-likelihood of each scenario for the query ``states`` (``{node: state}``).
+
+        It is ``-inf`` for the scenarios that are infeasible or have probability
+        zero.  Unlike ``model.rho``, it is exact, and needs no solution.
+        """
+        q = {i: State(states[self.node_of[i]]) for i in self.query}
+        return _scenario_log_values(q, self.factors, self.beta, self.rows)
 
 
 def _greedy_shift(
@@ -427,8 +473,18 @@ def _create_pyomo_mmap_minlp_model(
     # that the remaining assignments have probability 0.
     model.strictly_feasible = False
     model.has_omitted_c5 = False
-    model._mmap_data = munch.Munch(
-        nuisance=nuisance, scenarios=scenarios, L=L.tolist(), U=U.tolist()
+
+    names = {i: i for i in S} if var_index_map is None else var_index_map
+    model._mmap_data = MMAPData(
+        query=list(query),
+        nuisance=nuisance,
+        node_of={i: node for node, i in names.items()},
+        scenarios=scenarios,
+        L=L.tolist(),
+        U=U.tolist(),
+        factors=list(factors.values()),
+        beta=beta,
+        rows=q_rows,
     )
 
     # The log of the marginal of the solution is W + log(value(model.o))
@@ -446,7 +502,6 @@ def _create_pyomo_mmap_minlp_model(
     y_ub = [math.exp(U[k] - W) for k in K]
     model.y = pe.Var(K, bounds=lambda M, k: (0, y_ub[k]))
 
-    names = {i: i for i in S} if var_index_map is None else var_index_map
     query_set = set(query)
     model.V = PyomoVarWrapper(
         {

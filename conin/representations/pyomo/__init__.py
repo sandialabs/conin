@@ -26,4 +26,5 @@ from .mmap_minlp import (
     PyomoBN_MMAP_MINLP_Representation,
     PyomoDBN_MMAP_MINLP_Representation,
     PyomoHMM_MMAP_MINLP_Representation,
+    PyomoMMAPMINLPRepresentation,
 )

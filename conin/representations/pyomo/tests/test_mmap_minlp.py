@@ -231,6 +231,17 @@ def test_shift_does_not_change_the_marginals(W):
     check(random_mn(1, zeros=0).representation(KIND), ["A", "B"], W=W)
 
 
+def test_scenario_log_values():
+    repn = random_mn(2, zeros=0.3).representation(KIND)
+    model = repn.create_model(variables=["A", "B"]).clone()
+    data = model._mmap_data
+    assert data.scenario_states(0).keys() == {"C", "D", "E"}
+    for (a, b), value in marginals(repn, ["A", "B"]).items():
+        rho = data.scenario_log_values({"A": a, "B": b})
+        assert len(rho) == len(model.y)
+        assert sum(math.exp(x) for x in rho) == pytest.approx(value)
+
+
 def test_greedy_shift_scales_the_objective():
     repn = random_mn(1, zeros=0).representation(KIND)
     model = repn.create_model(variables=["A", "B"])
