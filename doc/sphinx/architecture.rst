@@ -223,7 +223,7 @@ Variable elimination is CONIN's own
    once, as an indicator factor, into a Markov network of the model's factors
    (a Bayesian network's CPDs). ``conin.algorithms.util.variable_elimination``
    eliminates on numpy tables of log values, in a greedy (smallest new table)
-   order, for MAP, partial MAP and ``log_probability_query``. Working in
+   order, for MAP, marginal MAP and ``log_probability_query``. Working in
    log space keeps long sequences from underflowing, and each constraint is
    one factor (no extra nodes or evidence, and no second elimination to
    detect infeasibility).
@@ -290,7 +290,7 @@ Testing across methods
 ``conin/algorithms/tests/test_random_cross_method.py`` builds small random
 models (``conin/graphical_models/tests/random_cases.py``: MNs, BNs, DBNs
 and HMMs, some with zero probabilities), random evidence and a random count constraint written in
-every constraint family, and checks every MAP method, A* top-k, partial MAP
+every constraint family, and checks every MAP method, A* top-k, marginal MAP
 and ``log_probability_query`` against brute force. The cases are seeded and
 reproducible (case ``hmm-17`` is always the same). ``CONIN_RANDOM_CASES``
 sets the number of cases per model type: 10 by default (a few seconds), and

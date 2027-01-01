@@ -10,7 +10,7 @@ state, and HMM horizons from 1.  ``map_query`` solves it with every method and
 constraint family that applies, and each result is compared with
 enumeration: the best score, a feasible argmax, or no solution if the
 evidence and the constraint exclude every assignment.  A* and or_topas
-top-k, partial MAP and ``log_probability_query`` are compared the same way.
+top-k, marginal MAP and ``log_probability_query`` are compared the same way.
 
 The cases are reproducible: case ``(kind, i)`` is built from the seed
 ``(i, kind)``.  ``CONIN_RANDOM_CASES`` sets the number of cases of each
@@ -398,12 +398,12 @@ def _random_subset(rng, names, low, high):
     "kind,i", _ids(["mn", "bn", "dbn", "tiny-mn", "tiny-bn", "tiny-dbn"])
 )
 @pytest.mark.parametrize("family", [None, "factor_oracle", "smoek"])
-def test_partial_map_variable_elimination_agrees_with_brute_force(kind, i, family):
+def test_marginal_map_variable_elimination_agrees_with_brute_force(kind, i, family):
     c = case(kind, i)
     rng = _rng("partial", i)
     free = [v for v in c.domains if v not in c.evidence]
     if len(free) < 2:
-        pytest.skip("partial MAP needs two free variables")
+        pytest.skip("marginal MAP needs two free variables")
     variables = _random_subset(rng, free, 1, len(free) - 1)
     constrained = family is not None
     # max over the query variables of the sum over the others

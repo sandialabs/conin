@@ -485,7 +485,7 @@ def test_static_model_without_a_solution_has_no_solution(
     _check_no_solution(map_query(model, method=method, evidence=evidence, **options))
 
 
-def test_partial_variable_elimination_without_a_solution_has_no_solution():
+def test_marginal_variable_elimination_without_a_solution_has_no_solution():
     from conin.constraints import smoek_constraint_fn
 
     @smoek_constraint_fn()
@@ -645,7 +645,7 @@ def test_constrained_static_score_is_not_renormalised(method, options):
     )
 
 
-def test_partial_map_query_has_no_log_potential():
+def test_marginal_map_query_has_no_log_potential():
     pgm = bex.cancer_bn()
     results = map_query(pgm, method="variable_elimination", variables=["Cancer"])
     _check_shape(results)

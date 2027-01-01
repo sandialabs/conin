@@ -48,7 +48,7 @@ def test_mn_solution():
     assert isinstance(results, MapQueryResults)
 
 
-def test_mn_partial_query_and_evidence_in_the_solution():
+def test_mn_marginal_query_and_evidence_in_the_solution():
     results = _ve(
         mex.abc_mn(),
         variables=["A"],
@@ -318,7 +318,7 @@ def test_constrained_mn_does_not_force_a_scope_node_to_one():
     assert results.solution.states["C"] == 0
 
 
-def test_constrained_mn_partial_query_has_only_the_query_variables():
+def test_constrained_mn_marginal_query_has_only_the_query_variables():
     """The result has only the query variables (no forced scope node)."""
     cmodel = in_family(mex.abc_all_different_mn(), "factor_oracle")
     results = map_query(cmodel, method="variable_elimination", variables=["A", "B"])

@@ -655,7 +655,7 @@ Inference
 - toulbar2: works for every model type with solver_output=; without pytoulbar2 it
   raises ImportError for every model type, as the other backends do (it
   returned a result with termination_condition "pytoulbar2 not available"); a
-  partial variables query raises RuntimeError (it was ignored);
+  marginal MAP query raises RuntimeError (it was ignored);
   write_uai_file writes exactly that file.
 - Every MAP result has a status and a termination condition
   (conin.algorithms.map.results): status (SolverStatus: "ok",
@@ -750,7 +750,7 @@ Inference
 - variable_elimination: on a constrained Markov network it keeps the user
   evidence and no longer forces a scope node to 1; an unsupported constraint family raises
   InvalidInputError (was TypeError).
-- The query-check messages changed: a partial variables query raises
+- The query-check messages changed: a marginal MAP query raises
   NotImplementedError("Marginal MAP queries (variables=...) are only
   supported by method='variable_elimination', ...").
 - The pgmpy options prune_network and create_MN are removed: like any other
@@ -905,7 +905,7 @@ Inference
   program; it was the IP objective, whose factors are
   normalised per factor, so it was not log P(x): -10.21 instead of -3.97 for
   the same HMM path). The backend's objective is solver_objective (the IP
-  objective, or toulbar2's primal bound, an integer cost). A partial MAP query
+  objective, or toulbar2's primal bound, an integer cost). A marginal MAP query
   (variable_elimination with variables=) gets log_potential None, as do the
   solve_*_map_query_model functions, which do not see the model.
 - The or_topas solutions of an HMM integer program (ip_formulation=
@@ -1042,7 +1042,7 @@ Errors
   - model.V() with other than 2 or 3 arguments in Pyomo, toulbar2 and
     smoek constraint functions raises TypeError (was ValueError).
   - NotImplementedError (a RuntimeError, so code that caught RuntimeError
-    still catches it) for a partial MAP query with a method other than
+    still catches it) for a marginal MAP query with a method other than
     variable_elimination and for omitted c5 constraints with a solver
     other than gurobi (both were RuntimeError), and for nonlinear or
     quadratic Pyomo constraints with toulbar2 (was ValueError).
@@ -1100,7 +1100,7 @@ Bug fixes
   as a large finite cost. The scoring now drops solutions of probability
   zero, so every method returns no solution then. Found by the new
   randomized cross-method tests (conin/algorithms/tests), which compare
-  every MAP method, A* top-k, partial MAP and log_probability_query with
+  every MAP method, A* top-k, marginal MAP and log_probability_query with
   brute force on small random models (CONIN_RANDOM_CASES sets the number
   of cases).
 

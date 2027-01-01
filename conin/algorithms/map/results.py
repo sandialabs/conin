@@ -154,7 +154,7 @@ class MapQueryResults(AlgorithmResults):
         if tc in NO_SOLUTION and n:
             raise ValueError(f"{name!r} results cannot have solutions (got {n})")
         if tc == _TC.optimal and n != self.num_requested:
-            # A partial MAP query or a single-solution method returns one
+            # A marginal MAP query or a single-solution method returns one
             # solution, which is all that is asked for.
             raise ValueError(
                 f"'optimal' results need the {self.num_requested} solutions "
@@ -343,7 +343,7 @@ def model_scorer(
 
     The assignment is the solution's ``states`` plus ``evidence``, restricted
     to ``nodes`` (the nodes of the model, unrolled for a DBN).  A solution
-    that does not cover ``nodes`` (a partial MAP query) gets ``None``.
+    that does not cover ``nodes`` (a marginal MAP query) gets ``None``.
     """
 
     def score(soln: RawSolution) -> float | None:
