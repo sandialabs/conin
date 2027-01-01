@@ -32,7 +32,7 @@ from .constrained_models import ConstrainedGraphicalModel
 from .io import load_model, save_model
 from .algorithms.feasibility import is_feasible
 from .algorithms.scoring import log_potential, log_probability, log_probability_query
-from .algorithms.inference import map_query
+from .algorithms.map import map_query
 from .algorithms.learning import learn, supervised_learning
 from . import algorithms, config, representations
 
@@ -54,7 +54,7 @@ __all__ = [
     "smoek_constraint_fn",
     "toulbar2_constraint_fn",
     # Inference, scoring and feasibility
-    "map_query",
+    "fmap_query",
     "log_probability_query",
     "log_probability",
     "log_potential",

@@ -18,7 +18,7 @@ import conin.io
 from conin.algorithms.scoring import log_potential
 from conin.util import try_import
 from conin.io import load_model, load_cfn
-from conin.algorithms.inference import map_query
+from conin import map_query
 from conin.graphical_models import DiscreteMarkovNetwork
 from conin.constrained_models import ConstrainedGraphicalModel
 
