@@ -32,7 +32,7 @@ Package layout
    subpackage per backend (``pyomo``, ``toulbar2``, ``variable_elimination``,
    ``matvec``, ``oracle``, ``recursive``, ``mvr``).
 ``conin.algorithms``
-   The algorithms. ``conin.algorithms.inference``,
+   The algorithms. ``conin.algorithms.full_map``,
    ``conin.algorithms.learning`` and ``conin.algorithms.sampling`` are each
    organised by representation (``unconstrained``, ``pyomo``, ``toulbar2``,
    ``variable_elimination``, ``oracle``, ``recursive``, ``mvr``);
@@ -48,7 +48,7 @@ Package layout
    ``method=`` and the method's options, checks the query, runs the private
    algorithm and finishes its results (so every method gives the same
    guarantees). The algorithms themselves are private. (``mvr_marginal_map``
-   is still public, until marginal MAP gets a query function; learning and
+   is still public, until it becomes a method of ``map_query``; learning and
    sampling are to follow the same pattern.)
 ``conin.io``
    File I/O (UAI, CFN, JSON, BIF), all implemented in CONIN.
@@ -73,7 +73,7 @@ Layering
   ``io`` builds constrained models), which is why the registry imports its
   builders on first use.
 - The ``algorithms`` packages sit above the model layer, in the order
-  ``util``, ``results``, ``feasibility``, ``scoring``, ``inference``, ``other_queries``,
+  ``util``, ``results``, ``feasibility``, ``scoring``, ``full_map``, ``marginal_map``, ``map``, ``other_queries``,
   ``sampling``, ``learning``: each imports only the ones before it. ``examples`` and the
   ``algorithms`` package itself (which imports all of them) come next, and
   the top-level ``conin`` package, which re-exports the public API, is
@@ -138,51 +138,53 @@ Representations and dispatch
 - The DBN and HMM representations of every backend get ``start``, ``stop``,
   ``time_steps`` and their constraint-``data`` time fields from the mixins in
   ``conin.representations.unrolled``, so the backends cannot drift apart.
-- ``map_query`` (and ``log_probability_query``) normalise the model (bare
+- ``map_query`` only chooses the query: ``fmap_query`` if the query variables are
+  all the variables of the model (or are not given), and ``mmap_query`` if
+  they are some of them. These two (and ``log_probability_query``) normalise the model (bare
   models are wrapped as ``ConstrainedGraphicalModel(model)``; pgmpy models are rejected),
-  map the method to a representation kind (one table for both queries,
+  map the method to a representation kind (one table for all the queries,
   ``conin.representations.methods``), build the representation with its
   structure parameters, and dispatch with ``ovld`` on the representation
   class. The factor backends have one solver each (``_solve_pyomo``,
   ``_solve_toulbar2``, ``_solve_variable_elimination``), registered on the
   backend's base representation class for MN, BN and DBN; their HMM
   representations are solved as the unrolled DBN by ``solve_unrolled_hmm``
-  (``conin.algorithms.inference.hmm_results``). Network flow, Viterbi, A*,
+  (``conin.algorithms.full_map.hmm_results``). Network flow, Viterbi, A*,
   recursive A* and the MVR Viterbi have their own overloads. A* and
   recursive A* are thin wrappers around one search
-  (``conin.algorithms.inference.hmm_a_star``), which sees the constraints
+  (``conin.algorithms.full_map.hmm_a_star``), which sees the constraints
   through a search state (``initial``, ``update``, ``feasible_partial``,
   ``feasible``); for oracle constraints the state is the prefix itself, so no
   prefixes are merged.
 - Every MAP result is a ``MapQueryResults``
-  (``conin.algorithms.inference.results``) of ``MapSolution`` objects, for
+  (``conin.algorithms.full_map.results``) of ``MapSolution`` objects, for
   every method; it and the learners' ``LearningResults`` are frozen
   subclasses of ``conin.algorithms.results.AlgorithmResults``, which derives
   the status from the termination condition and lets each subclass reject
   the conditions (and condition/answer combinations) it cannot have. What
   only one method reports is a field of a subclass defined next to that
-  method (``IntegerProgramResults.cut_stats`` in ``inference.pyomo``,
+  method (``IntegerProgramResults.cut_stats`` in ``full_map.pyomo``,
   ``NetworkFlowSolution.variables``, ``MvrViterbiSolution.augmented``), so
   the shared classes name nothing backend-specific and the import goes from
-  the method to ``inference.results``, never back.
+  the method to ``full_map.results``, never back.
 - Results are made once. A solver or search returns a mutable
   ``RawMapResults`` (internal), which the layers above it shape in place
   (labels, ``states`` keyed by time, evidence, node order), and one function,
-  ``finish`` in ``inference.results``, makes the frozen ``MapQueryResults``:
+  ``finish`` in ``full_map.results``, makes the frozen ``MapQueryResults``:
   it scores the solutions with the scorer it is given, drops those of
   probability zero and settles the termination condition.  ``finish`` knows
   only what every MAP method reports (solutions, condition, message,
   ``solve_time``, ``num_requested``, the classes to make); what a method
   alone knows (its labels, its limits, its solver's termination) stays in
-  the method.  ``conin/algorithms/inference/tests/test_results_built_once.py``
-  fails if library code outside ``inference/results.py`` builds a
+  the method.  ``conin/algorithms/full_map/tests/test_results_built_once.py``
+  fails if library code outside ``full_map/results.py`` builds a
   ``MapQueryResults``, a ``MapSolution`` or a subclass directly.
   ``log_potential`` is computed from the assignment by
   ``conin.algorithms.scoring`` (``model_scorer`` for an MN, BN or DBN,
   ``hmm_scorer`` for an HMM), never read from a solver objective, so it is
   the same for every method. This is why the method table is in ``conin.representations``
-  rather than ``conin.algorithms.inference``: ``conin.algorithms.scoring``
-  imports it, and ``conin.algorithms.inference`` imports
+  rather than ``conin.algorithms.full_map``: ``conin.algorithms.scoring``
+  imports it, and ``conin.algorithms.full_map`` imports
   ``conin.algorithms.scoring``.
 - Argument names: the generic queries (``map_query``,
   ``log_probability_query``) take ``evidence=`` for every model type,
@@ -275,7 +277,7 @@ One error policy
 No solutions of probability zero
    Every method returns "no solution" when the evidence and the constraints
    leave only assignments of probability zero. ``finish``
-   (``conin.algorithms.inference.results``) drops such solutions, because
+   (``conin.algorithms.full_map.results``) drops such solutions, because
    toulbar2 encodes a zero probability as a large finite cost and returns
    them.
 

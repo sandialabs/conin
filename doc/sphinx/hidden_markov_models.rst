@@ -190,7 +190,7 @@ Pyomo or smoek constraints), ``"toulbar2"`` (the cost function network of
 the unrolled model; no constraints, Toulbar2 or smoek constraints) and
 ``"mvr"`` (no constraints or MVR constraints; the built MVRs, aligned to the
 HMM, are ``chmm.representation("mvr").mvrs``). The torch MVR algorithms in
-``conin.algorithms.inference.mvr``, ``conin.algorithms.other_queries.mvr``,
+``conin.algorithms.full_map.mvr``, ``conin.algorithms.other_queries.mvr``,
 ``conin.algorithms.learning.mvr`` and ``conin.algorithms.sampling.mvr``
 take a ``ConstrainedGraphicalModel`` with MVR
 constraints; see the notebooks in ``doc/notebooks/MVR``.
@@ -340,10 +340,9 @@ oracle constraint. The condition as a recursive constraint:
 
 .. testcode::
 
-   from conin import ConstrainedGraphicalModel
+   from conin import ConstrainedGraphicalModel, map_query
    from conin.constraints import RecursiveConstraint
    from conin.examples.hidden_markov_model import sticky_hmm
-   from conin.algorithms.inference import map_query
 
    lb, ub = 10, 12
    num_zeros = RecursiveConstraint(
