@@ -1,6 +1,6 @@
 """The ``learn`` entry point: fit an HMM to observations by EM.
 
-Like :func:`~conin.algorithms.inference.map_query`, ``learn`` normalises the
+Like :func:`~conin.algorithms.map.map_query`, ``learn`` normalises the
 model to a constrained model, validates the method's options
 (:mod:`conin.options.learning`), checks that the method supports the
 constraints (by building its representation), and runs the learner.  The

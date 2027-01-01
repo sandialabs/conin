@@ -12,7 +12,7 @@ import random
 
 import pytest
 
-from conin.algorithms.inference import map_query
+from conin.algorithms.map import map_query
 from conin.algorithms.scoring import (
     log_potential,
     log_probability,

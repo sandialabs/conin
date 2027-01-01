@@ -244,9 +244,9 @@ jobs:
       - name: Test the Gurobi paths with pytest & coverage
         run: |
             pytest --cov --cov-branch --cov-report=xml -r s -vv \
-              conin/algorithms/inference/tests/mn/test_abc.py \
-              conin/algorithms/inference/tests/test_map_query_examples.py \
-              conin/algorithms/inference/pyomo/tests/test_cut_generation.py
+              conin/algorithms/map/tests/mn/test_abc.py \
+              conin/algorithms/map/tests/test_map_query_examples.py \
+              conin/algorithms/map/pyomo/tests/test_cut_generation.py
 
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v4
