@@ -1,7 +1,7 @@
 """Options of CONIN's tasks: one validated class per (task, method).
 
 A task is a kind of query or algorithm (``"map"`` for
-:func:`~conin.algorithms.inference.map_query`, ``"log_probability"`` for
+:func:`~conin.algorithms.map.map_query`, ``"log_probability"`` for
 :func:`~conin.algorithms.scoring.log_probability_query`, ``"learn"`` for
 :func:`~conin.algorithms.learning.learn`); each task's classes
 are in its module (:mod:`.inference`, :mod:`.scoring`, :mod:`.learning`), each listing all its

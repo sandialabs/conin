@@ -12,7 +12,7 @@ from conin.representations.methods import (
     representation_kind,
 )
 
-mq = importlib.import_module("conin.algorithms.inference.query")
+mq = importlib.import_module("conin.algorithms.map.query")
 lpq = importlib.import_module("conin.algorithms.scoring.query")
 
 

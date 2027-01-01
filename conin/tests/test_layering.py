@@ -28,7 +28,7 @@ LAYERS = [
     {"algorithms.results"},
     {"algorithms.feasibility"},
     {"algorithms.scoring"},
-    {"algorithms.inference"},
+    {"algorithms.map"},
     {"algorithms.other_queries"},
     {"algorithms.sampling"},
     {"algorithms.learning"},
@@ -44,7 +44,7 @@ SHARED_LAYERS = (0, 2)
 # so that ``import conin`` does not import torch.
 TORCH_MODULES = (
     "conin.algorithms.util.mvr_kernels",
-    "conin.algorithms.inference.mvr.",
+    "conin.algorithms.map.mvr.",
     "conin.algorithms.learning.mvr.",
     "conin.algorithms.other_queries.mvr.",
     "conin.algorithms.sampling.mvr.",
@@ -320,7 +320,7 @@ def test_import_conin_does_not_import_torch():
         import sys
 
         import conin
-        import conin.algorithms.inference.mvr
+        import conin.algorithms.map.mvr
         import conin.algorithms.learning.mvr
         import conin.algorithms.other_queries.mvr
         import conin.algorithms.sampling.mvr

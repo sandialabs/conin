@@ -7,8 +7,8 @@ import pytest
 
 import conin
 import conin.algorithms.feasibility
-import conin.algorithms.inference
-import conin.algorithms.inference.mvr
+import conin.algorithms.map
+import conin.algorithms.map.mvr
 import conin.algorithms.learning
 import conin.algorithms.learning.mvr
 import conin.algorithms.other_queries.mvr
@@ -40,7 +40,7 @@ PUBLIC = {
         "smoek_constraint_fn",
         "toulbar2_constraint_fn",
     ],
-    conin.algorithms.inference: ["map_query"],
+    conin.algorithms.map: ["map_query"],
     conin.algorithms.scoring: [
         "log_probability_query",
         "log_probability",
@@ -86,7 +86,7 @@ def test_subpackages_are_loaded():
         "util",
     ]:
         assert hasattr(conin, name), name
-    for name in ["feasibility", "inference", "learning", "sampling", "scoring"]:
+    for name in ["feasibility", "learning", "map", "sampling", "scoring"]:
         assert hasattr(conin.algorithms, name), name
 
 
@@ -117,7 +117,7 @@ def test_exception_hierarchy():
 # The torch MVR modules import their names on first access (see
 # test_layering.test_import_conin_does_not_import_torch).
 LAZY_MODULES = [
-    conin.algorithms.inference.mvr,
+    conin.algorithms.map.mvr,
     conin.algorithms.learning.mvr,
     conin.algorithms.other_queries.mvr,
     conin.algorithms.sampling.mvr,
@@ -154,14 +154,14 @@ def test_map_query_is_the_only_map_function(package):
     # map_query(method=...), and their packages export no functions (only
     # result classes).  mvr_marginal_map, a different query, is public until
     # it gets a query function of its own.
-    module = importlib.import_module(f"conin.algorithms.inference.{package}")
+    module = importlib.import_module(f"conin.algorithms.map.{package}")
     functions = [
         name
         for name, obj in vars(module).items()
         if not name.startswith("_") and inspect.isfunction(obj)
     ]
     assert functions == []
-    assert conin.algorithms.inference.mvr.__all__ == [
+    assert conin.algorithms.map.mvr.__all__ == [
         "MvrMarginalMapSolution",
         "MvrViterbiSolution",
         "mvr_marginal_map",

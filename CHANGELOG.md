@@ -35,7 +35,7 @@ Highlights
 - New conin.algorithms.scoring.log_probability_query: marginal and conditional
   log-probabilities, also under constraints.
 - New RecursiveConstraint for recursive A*; map_query(method="a_star") uses it.
-- Algorithms are organised by backend under conin.algorithms.inference,
+- Algorithms are organised by backend under conin.algorithms.map,
   conin.algorithms.learning and conin.algorithms.sampling (the MVR
   satisfaction queries in conin.algorithms.other_queries), with scoring in
   conin.algorithms.scoring and the feasibility checks in
@@ -199,7 +199,7 @@ Migration table (old -> new)
                                        num_states=, ..., rng=)
   conin.algorithms.mvr (namespace of the MVR algorithms)
                                     -> their packages:
-                                       conin.algorithms.inference.mvr
+                                       conin.algorithms.map.mvr
                                        (mvr_marginal_map; MVR Viterbi is
                                        map_query(method="mvr_viterbi")),
                                        .other_queries.mvr
@@ -264,7 +264,7 @@ Migration table (old -> new)
                                        evidence=o, stop=T - 1) (a stop past
                                        the observations needs them as a
                                        {time: label} dict)
-  inference.marginal_map_mvr        -> conin.algorithms.inference.mvr
+  inference.marginal_map_mvr        -> conin.algorithms.map.mvr
                                        .mvr_marginal_map
   other_queries.sat_prob_mvr, other_queries.sat_time_mvr
                                     -> conin.algorithms.other_queries.mvr
@@ -651,7 +651,7 @@ Inference
   partial variables query raises RuntimeError (it was ignored);
   write_uai_file writes exactly that file.
 - Every MAP result has a status and a termination condition
-  (conin.algorithms.inference.results): status (SolverStatus: "ok",
+  (conin.algorithms.map.results): status (SolverStatus: "ok",
   "warning", "aborted" or "error") says whether the answer can be trusted
   and follows from termination_condition (TerminationCondition: "optimal",
   "infeasible", "zero_probability", "infeasible_or_zero_probability",
@@ -670,7 +670,7 @@ Inference
   they are made that their solutions agree with the termination condition.
   status is derived from the condition and cannot be set. Each method
   makes its results once, when it is done (internally a RawMapResults that
-  conin.algorithms.inference.results.finish turns into the MapQueryResults,
+  conin.algorithms.map.results.finish turns into the MapQueryResults,
   scoring the solutions and dropping those of probability zero in one
   place); results have no replace method (dataclasses.replace makes a
   checked copy). Use results.to_dict() where
@@ -678,7 +678,7 @@ Inference
   them next to the results, e.g. {**results.to_dict(), "total_time": t}). What only one
   method reports lives in a subclass next to that method: the integer
   program on an MN, BN or DBN returns IntegerProgramResults (cut_stats, a
-  CutStats, from conin.algorithms.inference.pyomo), the network-flow
+  CutStats, from conin.algorithms.map.pyomo), the network-flow
   integer program's solutions are NetworkFlowSolution (variables) and the
   MVR Viterbi's MvrViterbiSolution (augmented). map_solution is
   replaced by MapSolution(states=...), and map_results and
@@ -884,7 +884,7 @@ Inference
   mvr_marginal_map, a different query, stays public until it has a query
   function of its own.
 - Every MAP result has the same keys for every method
-  (conin.algorithms.inference.results): solution, solutions, status,
+  (conin.algorithms.map.results): solution, solutions, status,
   termination_condition, termination_message and solve_time (viterbi, a_star, recursive_a_star and
   mvr_viterbi had no solve_time; variable_elimination had no solutions or
   termination_condition; the HMM methods returned observed;
@@ -982,7 +982,7 @@ I/O and conversion
   untested code) are removed.
 - conin/mediation_variables (an unused NumPy prototype of the mediation
   variable algorithms, with its notebooks) is removed; the MVR algorithms are
-  in conin.algorithms.inference.mvr, conin.algorithms.other_queries.mvr,
+  in conin.algorithms.map.mvr, conin.algorithms.other_queries.mvr,
   conin.algorithms.learning.mvr and conin.algorithms.sampling.mvr.
 - The format loaders and saver are renamed to match: load_uai, save_uai and
   load_cfn (were load_conin_model_from_uai, save_model_uai and
@@ -1143,7 +1143,7 @@ Bug fixes
   length, constraint state) into one search node that kept only the best
   prefix, so it could skip sequences. A merged node now keeps its
   num_solutions best prefixes. A* and recursive A* share one search
-  (conin.algorithms.inference.hmm_a_star); recursive A* also runs on the
+  (conin.algorithms.map.hmm_a_star); recursive A* also runs on the
   matvec arrays instead of dicts. When the search finds no solution, both report
   no solution for every
   num_solutions (it was "ok" for num_solutions > 1, except when recursive

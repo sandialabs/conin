@@ -81,7 +81,7 @@ Results
 ^^^^^^^
 
 Every method returns a
-:class:`~conin.algorithms.inference.results.MapQueryResults`, a frozen
+:class:`~conin.algorithms.map.results.MapQueryResults`, a frozen
 dataclass with ``solution`` (the best solution), ``solutions`` (a tuple,
 best first), ``status``, ``termination_condition``,
 ``termination_message``, ``solve_time`` and ``num_requested``
@@ -94,7 +94,7 @@ example how many solutions were asked for and found. The status follows
 from the termination condition
 (:data:`~conin.algorithms.results.STATUS_OF`), and the results check when
 they are made that their solutions agree with the condition. Each solution
-is a :class:`~conin.algorithms.inference.results.MapSolution` with
+is a :class:`~conin.algorithms.map.results.MapSolution` with
 
 - ``states``: the MAP assignment, ``{node: state}``, or the hidden states of
   an HMM;
@@ -124,12 +124,12 @@ is a :class:`~conin.algorithms.inference.results.MapSolution` with
 If the evidence or the constraints exclude every assignment, there is no
 solution: every method then returns ``solution=None``, ``solutions=[]``,
 ``status="ok"`` and a termination condition in
-:data:`~conin.algorithms.inference.results.NO_SOLUTION`:
+:data:`~conin.algorithms.map.results.NO_SOLUTION`:
 ``"infeasible"``, ``"zero_probability"``, or
 ``"infeasible_or_zero_probability"`` when the method cannot tell the two
 apart (the integer program and toulbar2 drop the zero-probability
 assignments from their models, so for them a zero is a constraint).
-:func:`~conin.algorithms.inference.results.has_no_solution` tests for all
+:func:`~conin.algorithms.map.results.has_no_solution` tests for all
 three. Here the hidden state ``"y"``
 cannot be left and only ``"y"`` emits ``"b"``, so ``"b"`` cannot come before
 ``"a"``:

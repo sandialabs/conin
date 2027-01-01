@@ -2,7 +2,7 @@ Inference API
 =============
 
 This page documents the public inference entry point. Use
-``conin.algorithms.inference.map_query`` with a ``method`` argument to select the backend
+``conin.algorithms.map.map_query`` with a ``method`` argument to select the backend
 algorithm. ``map_query`` turns the model into a constrained model (a bare model
 has no constraints), builds the representation that
 the method needs and dispatches on its type, so the same call shape works
@@ -11,7 +11,7 @@ networks, hidden Markov models, and constrained variants when the selected
 backend supports them. A method that does not support the model type or its
 constraint families raises ``InvalidInputError``.
 
-.. autofunction:: conin.algorithms.inference.map_query
+.. autofunction:: conin.algorithms.map.map_query
 
 Method options
 --------------
@@ -75,31 +75,31 @@ that takes them (both ``False`` by default):
 Results
 -------
 
-.. automodule:: conin.algorithms.inference.results
+.. automodule:: conin.algorithms.map.results
    :no-members:
 
-.. autoclass:: conin.algorithms.inference.results.MapQueryResults
+.. autoclass:: conin.algorithms.map.results.MapQueryResults
    :members: solution, has_no_solution
 
-.. autoclass:: conin.algorithms.inference.results.MapSolution
+.. autoclass:: conin.algorithms.map.results.MapSolution
 
 Methods that report more return subclasses, defined with the method:
 
-.. autoclass:: conin.algorithms.inference.pyomo.IntegerProgramResults
+.. autoclass:: conin.algorithms.map.pyomo.IntegerProgramResults
 
-.. autoclass:: conin.algorithms.inference.pyomo.CutStats
+.. autoclass:: conin.algorithms.map.pyomo.CutStats
 
-.. autoclass:: conin.algorithms.inference.pyomo.NetworkFlowSolution
+.. autoclass:: conin.algorithms.map.pyomo.NetworkFlowSolution
 
-.. autoclass:: conin.algorithms.inference.mvr.viterbi.MvrViterbiSolution
+.. autoclass:: conin.algorithms.map.mvr.viterbi.MvrViterbiSolution
 
-.. autodata:: conin.algorithms.inference.results.NO_SOLUTION
+.. autodata:: conin.algorithms.map.results.NO_SOLUTION
    :no-value:
 
-.. autodata:: conin.algorithms.inference.results.MAP_TERMINATION_CONDITIONS
+.. autodata:: conin.algorithms.map.results.MAP_TERMINATION_CONDITIONS
    :no-value:
 
-.. autofunction:: conin.algorithms.inference.results.has_no_solution
+.. autofunction:: conin.algorithms.map.results.has_no_solution
 
 Shared by every algorithm
 ^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -189,7 +189,7 @@ Marginal MAP over chosen times is a different query from MAP; until it has a
 query function of its own, it is called directly. It needs torch, which is
 imported on first use.
 
-.. autofunction:: conin.algorithms.inference.mvr.marginal_map.mvr_marginal_map
+.. autofunction:: conin.algorithms.map.mvr.marginal_map.mvr_marginal_map
 
 The MVR satisfaction probability and first satisfaction time queries are in
 :doc:`api_sampling_learning`.

@@ -134,7 +134,7 @@ class ObservationsEvidenceMixin:
     representation whose backend base class has ``create_model(*,
     evidence=None, ...)``.  The evidence may be a dict ``{("E", t): label}``
     on the unrolled DBN, as for the backend, or the observations as a list or
-    tuple indexed by time, as for :func:`~conin.algorithms.inference.map_query`;
+    tuple indexed by time, as for :func:`~conin.algorithms.map.map_query`;
     the observations at the times ``start..stop`` are then the evidence.
     """
 

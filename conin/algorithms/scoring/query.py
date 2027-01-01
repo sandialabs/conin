@@ -46,7 +46,7 @@ METHODS = LOG_PROBABILITY_METHODS
 def _representation_kind(method: str) -> str:
     """Return the representation kind that ``method`` computes the query on.
 
-    The same as for :func:`~conin.algorithms.inference.map_query`
+    The same as for :func:`~conin.algorithms.map.map_query`
     (:mod:`conin.representations.methods`).
     """
     # No log-probability method's kind depends on the model.

@@ -1,4 +1,4 @@
-"""Algorithms that work on conin models: inference, learning, sampling and
+"""Algorithms that work on conin models: MAP inference, learning, sampling and
 other queries."""
 
-from . import feasibility, inference, learning, other_queries, sampling, scoring
+from . import feasibility, learning, map, other_queries, sampling, scoring

@@ -9,7 +9,7 @@ from ``conin`` directly.
    >>> from conin import HiddenMarkovModel, map_query, load_model
 
 Each name is the same object as the one in its subpackage (for example,
-``conin.map_query is conin.algorithms.inference.map_query``), and is
+``conin.map_query is conin.algorithms.map.map_query``), and is
 documented there:
 
 Models
@@ -32,7 +32,7 @@ Constraints
    :func:`~conin.constraints.toulbar2_constraint_fn`
 
 Inference, scoring and feasibility
-   :func:`~conin.algorithms.inference.map_query`,
+   :func:`~conin.algorithms.map.map_query`,
    :func:`~conin.algorithms.scoring.log_probability_query`,
    :func:`~conin.algorithms.scoring.log_probability`,
    :func:`~conin.algorithms.scoring.log_potential`,

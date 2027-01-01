@@ -32,7 +32,7 @@ Package layout
    subpackage per backend (``pyomo``, ``toulbar2``, ``variable_elimination``,
    ``matvec``, ``oracle``, ``recursive``, ``mvr``).
 ``conin.algorithms``
-   The algorithms. ``conin.algorithms.inference``,
+   The algorithms. ``conin.algorithms.map``,
    ``conin.algorithms.learning`` and ``conin.algorithms.sampling`` are each
    organised by representation (``unconstrained``, ``pyomo``, ``toulbar2``,
    ``variable_elimination``, ``oracle``, ``recursive``, ``mvr``);
@@ -73,7 +73,7 @@ Layering
   ``io`` builds constrained models), which is why the registry imports its
   builders on first use.
 - The ``algorithms`` packages sit above the model layer, in the order
-  ``util``, ``results``, ``feasibility``, ``scoring``, ``inference``, ``other_queries``,
+  ``util``, ``results``, ``feasibility``, ``scoring``, ``map``, ``other_queries``,
   ``sampling``, ``learning``: each imports only the ones before it. ``examples`` and the
   ``algorithms`` package itself (which imports all of them) come next, and
   the top-level ``conin`` package, which re-exports the public API, is
@@ -147,42 +147,42 @@ Representations and dispatch
   ``_solve_toulbar2``, ``_solve_variable_elimination``), registered on the
   backend's base representation class for MN, BN and DBN; their HMM
   representations are solved as the unrolled DBN by ``solve_unrolled_hmm``
-  (``conin.algorithms.inference.hmm_results``). Network flow, Viterbi, A*,
+  (``conin.algorithms.map.hmm_results``). Network flow, Viterbi, A*,
   recursive A* and the MVR Viterbi have their own overloads. A* and
   recursive A* are thin wrappers around one search
-  (``conin.algorithms.inference.hmm_a_star``), which sees the constraints
+  (``conin.algorithms.map.hmm_a_star``), which sees the constraints
   through a search state (``initial``, ``update``, ``feasible_partial``,
   ``feasible``); for oracle constraints the state is the prefix itself, so no
   prefixes are merged.
 - Every MAP result is a ``MapQueryResults``
-  (``conin.algorithms.inference.results``) of ``MapSolution`` objects, for
+  (``conin.algorithms.map.results``) of ``MapSolution`` objects, for
   every method; it and the learners' ``LearningResults`` are frozen
   subclasses of ``conin.algorithms.results.AlgorithmResults``, which derives
   the status from the termination condition and lets each subclass reject
   the conditions (and condition/answer combinations) it cannot have. What
   only one method reports is a field of a subclass defined next to that
-  method (``IntegerProgramResults.cut_stats`` in ``inference.pyomo``,
+  method (``IntegerProgramResults.cut_stats`` in ``map.pyomo``,
   ``NetworkFlowSolution.variables``, ``MvrViterbiSolution.augmented``), so
   the shared classes name nothing backend-specific and the import goes from
-  the method to ``inference.results``, never back.
+  the method to ``map.results``, never back.
 - Results are made once. A solver or search returns a mutable
   ``RawMapResults`` (internal), which the layers above it shape in place
   (labels, ``states`` keyed by time, evidence, node order), and one function,
-  ``finish`` in ``inference.results``, makes the frozen ``MapQueryResults``:
+  ``finish`` in ``map.results``, makes the frozen ``MapQueryResults``:
   it scores the solutions with the scorer it is given, drops those of
   probability zero and settles the termination condition.  ``finish`` knows
   only what every MAP method reports (solutions, condition, message,
   ``solve_time``, ``num_requested``, the classes to make); what a method
   alone knows (its labels, its limits, its solver's termination) stays in
-  the method.  ``conin/algorithms/inference/tests/test_results_built_once.py``
-  fails if library code outside ``inference/results.py`` builds a
+  the method.  ``conin/algorithms/map/tests/test_results_built_once.py``
+  fails if library code outside ``map/results.py`` builds a
   ``MapQueryResults``, a ``MapSolution`` or a subclass directly.
   ``log_potential`` is computed from the assignment by
   ``conin.algorithms.scoring`` (``model_scorer`` for an MN, BN or DBN,
   ``hmm_scorer`` for an HMM), never read from a solver objective, so it is
   the same for every method. This is why the method table is in ``conin.representations``
-  rather than ``conin.algorithms.inference``: ``conin.algorithms.scoring``
-  imports it, and ``conin.algorithms.inference`` imports
+  rather than ``conin.algorithms.map``: ``conin.algorithms.scoring``
+  imports it, and ``conin.algorithms.map`` imports
   ``conin.algorithms.scoring``.
 - Argument names: the generic queries (``map_query``,
   ``log_probability_query``) take ``evidence=`` for every model type,
@@ -275,7 +275,7 @@ One error policy
 No solutions of probability zero
    Every method returns "no solution" when the evidence and the constraints
    leave only assignments of probability zero. ``finish``
-   (``conin.algorithms.inference.results``) drops such solutions, because
+   (``conin.algorithms.map.results``) drops such solutions, because
    toulbar2 encodes a zero probability as a large finite cost and returns
    them.
 
