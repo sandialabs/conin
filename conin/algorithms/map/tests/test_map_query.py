@@ -9,9 +9,9 @@ import conin.examples.bayesian_network as bex
 import conin.examples.dynamic_bayesian_network as dex
 import conin.examples.hidden_markov_model as hex_
 import conin.examples.markov_network as mex
-from conin.algorithms.full_map import fmap_query
+from conin.algorithms.map.full_map import fmap_query
 from conin.algorithms.map import map_query
-from conin.algorithms.marginal_map import MarginalMapSolution, mmap_query
+from conin.algorithms.map.marginal_map import MarginalMapSolution, mmap_query
 from conin.exceptions import InvalidInputError
 from conin.graphical_models import (
     DiscreteCPD,
@@ -164,7 +164,18 @@ def test_full_map_of_an_hmm():
     assert results.solution == expected
 
 
-@pytest.mark.skipif(not minlp_solver_available, reason="gurobi (>= 12) not installed")
+@pytest.mark.parametrize(
+    "method",
+    [
+        "variable_elimination",
+        pytest.param(
+            "minlp",
+            marks=pytest.mark.skipif(
+                not minlp_solver_available, reason="gurobi (>= 12) not installed"
+            ),
+        ),
+    ],
+)
 @pytest.mark.parametrize(
     "pgm, kwds",
     [
@@ -173,10 +184,10 @@ def test_full_map_of_an_hmm():
         (hex_.sticky_hmm(), dict(variables=[("H", 1)], evidence=OBSERVED)),
     ],
 )
-def test_marginal_map(pgm, kwds):
-    solution = map_query(pgm, method="minlp", **kwds).solution
+def test_marginal_map(pgm, kwds, method):
+    solution = map_query(pgm, method=method, **kwds).solution
     assert type(solution) is MarginalMapSolution
-    assert solution == mmap_query(pgm, method="minlp", **kwds).solution
+    assert solution == mmap_query(pgm, method=method, **kwds).solution
 
 
 def test_invalid_queries():

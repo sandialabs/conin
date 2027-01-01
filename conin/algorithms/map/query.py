@@ -1,18 +1,18 @@
 """The ``map_query`` entry point: full or marginal MAP, depending on the query variables.
 
 :func:`map_query` only chooses the query: it calls
-:func:`~conin.algorithms.full_map.fmap_query` if the query variables are all the
+:func:`~conin.algorithms.map.full_map.fmap_query` if the query variables are all the
 variables of the model (or are not given), and
-:func:`~conin.algorithms.marginal_map.mmap_query` if they are some of them.
+:func:`~conin.algorithms.map.marginal_map.mmap_query` if they are some of them.
 """
 
 from collections.abc import Collection
 from typing import Any
 
-from conin.algorithms.full_map import fmap_query
-from conin.algorithms.full_map.query import _structure_params
-from conin.algorithms.full_map.results import MapQueryResults
-from conin.algorithms.marginal_map import mmap_query
+from conin.algorithms.map.full_map import fmap_query
+from conin.algorithms.map.query_checks import _structure_params
+from conin.algorithms.map.results import MapQueryResults
+from conin.algorithms.map.marginal_map import mmap_query
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.graphical_models import (
     DynamicDiscreteBayesianNetwork,
@@ -82,15 +82,15 @@ def map_query(
     The query depends on ``variables``:
 
     * no query variables, or all the variables of the model:
-      :func:`~conin.algorithms.full_map.fmap_query` finds the most likely states
+      :func:`~conin.algorithms.map.full_map.fmap_query` finds the most likely states
       of all the variables;
     * some of the variables of the model (a strict subset):
-      :func:`~conin.algorithms.marginal_map.mmap_query` finds their most likely
+      :func:`~conin.algorithms.map.marginal_map.mmap_query` finds their most likely
       states, with the variables in neither ``variables`` nor ``evidence``
       summed out.
 
     The two queries have different methods, so ``method`` (and the options)
-    must be of the one that is called.
+    must be of the one that is called.  Both have ``"variable_elimination"``.
 
     Parameters
     ----------
@@ -99,7 +99,8 @@ def map_query(
     method : str
         A method of ``fmap_query`` (``"integer_program"``, ``"toulbar2"``,
         ``"variable_elimination"``, ``"a_star"``, ``"viterbi"`` or
-        ``"mvr_viterbi"``) or of ``mmap_query`` (``"minlp"``).
+        ``"mvr_viterbi"``) or of ``mmap_query`` (``"minlp"`` or
+        ``"variable_elimination"``).
     variables : list, optional
         The query variables.  The variables of a DBN are its static nodes, and
         ``(name, t)`` for the dynamic nodes and the times ``start..stop``.  Those of an HMM are the hidden nodes
@@ -135,7 +136,9 @@ def map_query(
     >>> results = map_query(example, method="variable_elimination")
     >>> sorted(results.solution.states)
     ['A', 'B', 'C']
-    >>> results = map_query(example, method="minlp", variables=["A"])  # doctest: +SKIP
+    >>> results = map_query(example, method="variable_elimination", variables=["A"])
+    >>> list(results.solution.states)
+    ['A']
     """
     cmodel = ConstrainedGraphicalModel.ensure(pgm)
     if variables is not None:

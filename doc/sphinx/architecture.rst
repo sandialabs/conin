@@ -32,10 +32,13 @@ Package layout
    subpackage per backend (``pyomo``, ``toulbar2``, ``variable_elimination``,
    ``matvec``, ``oracle``, ``recursive``, ``mvr``).
 ``conin.algorithms``
-   The algorithms. ``conin.algorithms.full_map``,
+   The algorithms. ``conin.algorithms.map.full_map``,
    ``conin.algorithms.learning`` and ``conin.algorithms.sampling`` are each
    organised by representation (``unconstrained``, ``pyomo``, ``toulbar2``,
-   ``variable_elimination``, ``oracle``, ``recursive``, ``mvr``);
+   ``oracle``, ``recursive``, ``mvr``);
+   ``conin.algorithms.map`` has ``map_query``, its two queries in the
+   subpackages ``full_map`` and ``marginal_map``, and what they share
+   (``results``, ``query_checks`` and the ``variable_elimination`` solver);
    ``conin.algorithms.other_queries.mvr`` has the MVR satisfaction
    probability and first satisfaction time queries;
    ``conin.algorithms.scoring`` scores assignments (``log_potential``,
@@ -73,8 +76,11 @@ Layering
   ``io`` builds constrained models), which is why the registry imports its
   builders on first use.
 - The ``algorithms`` packages sit above the model layer, in the order
-  ``util``, ``results``, ``feasibility``, ``scoring``, ``full_map``, ``marginal_map``, ``map``, ``other_queries``,
-  ``sampling``, ``learning``: each imports only the ones before it. ``examples`` and the
+  ``util``, ``results``, ``feasibility``, ``scoring``, ``map``, ``other_queries``,
+  ``sampling``, ``learning``: each imports only the ones before it. Within ``map``, the order is the
+  shared modules (``results``, ``query_checks``), ``variable_elimination``,
+  ``full_map``,
+  ``marginal_map`` and then ``map_query``. ``examples`` and the
   ``algorithms`` package itself (which imports all of them) come next, and
   the top-level ``conin`` package, which re-exports the public API, is
   above everything. ``util.pgmpy`` sits with ``examples``: it imports the
@@ -149,15 +155,15 @@ Representations and dispatch
   ``_solve_toulbar2``, ``_solve_variable_elimination``), registered on the
   backend's base representation class for MN, BN and DBN; their HMM
   representations are solved as the unrolled DBN by ``solve_unrolled_hmm``
-  (``conin.algorithms.full_map.hmm_results``). Network flow, Viterbi, A*,
+  (``conin.algorithms.map.full_map.hmm_results``). Network flow, Viterbi, A*,
   recursive A* and the MVR Viterbi have their own overloads. A* and
   recursive A* are thin wrappers around one search
-  (``conin.algorithms.full_map.hmm_a_star``), which sees the constraints
+  (``conin.algorithms.map.full_map.hmm_a_star``), which sees the constraints
   through a search state (``initial``, ``update``, ``feasible_partial``,
   ``feasible``); for oracle constraints the state is the prefix itself, so no
   prefixes are merged.
 - Every MAP result is a ``MapQueryResults``
-  (``conin.algorithms.full_map.results``) of ``MapSolution`` objects, for
+  (``conin.algorithms.map.results``) of ``MapSolution`` objects, for
   every method; it and the learners' ``LearningResults`` are frozen
   subclasses of ``conin.algorithms.results.AlgorithmResults``, which derives
   the status from the termination condition and lets each subclass reject
@@ -166,25 +172,25 @@ Representations and dispatch
   method (``IntegerProgramResults.cut_stats`` in ``full_map.pyomo``,
   ``NetworkFlowSolution.variables``, ``MvrViterbiSolution.augmented``), so
   the shared classes name nothing backend-specific and the import goes from
-  the method to ``full_map.results``, never back.
+  the method to ``map.results``, never back.
 - Results are made once. A solver or search returns a mutable
   ``RawMapResults`` (internal), which the layers above it shape in place
   (labels, ``states`` keyed by time, evidence, node order), and one function,
-  ``finish`` in ``full_map.results``, makes the frozen ``MapQueryResults``:
+  ``finish`` in ``map.results``, makes the frozen ``MapQueryResults``:
   it scores the solutions with the scorer it is given, drops those of
   probability zero and settles the termination condition.  ``finish`` knows
   only what every MAP method reports (solutions, condition, message,
   ``solve_time``, ``num_requested``, the classes to make); what a method
   alone knows (its labels, its limits, its solver's termination) stays in
-  the method.  ``conin/algorithms/full_map/tests/test_results_built_once.py``
-  fails if library code outside ``full_map/results.py`` builds a
+  the method.  ``conin/algorithms/map/tests/test_results_built_once.py``
+  fails if library code outside ``map/results.py`` builds a
   ``MapQueryResults``, a ``MapSolution`` or a subclass directly.
   ``log_potential`` is computed from the assignment by
   ``conin.algorithms.scoring`` (``model_scorer`` for an MN, BN or DBN,
   ``hmm_scorer`` for an HMM), never read from a solver objective, so it is
   the same for every method. This is why the method table is in ``conin.representations``
-  rather than ``conin.algorithms.full_map``: ``conin.algorithms.scoring``
-  imports it, and ``conin.algorithms.full_map`` imports
+  rather than ``conin.algorithms.map.full_map``: ``conin.algorithms.scoring``
+  imports it, and ``conin.algorithms.map.full_map`` imports
   ``conin.algorithms.scoring``.
 - Argument names: the generic queries (``map_query``,
   ``log_probability_query``) take ``evidence=`` for every model type,
@@ -220,7 +226,7 @@ Variable elimination is CONIN's own
    once, as an indicator factor, into a Markov network of the model's factors
    (a Bayesian network's CPDs). ``conin.algorithms.util.variable_elimination``
    eliminates on numpy tables of log values, in a greedy (smallest new table)
-   order, for MAP, partial MAP and ``log_probability_query``. Working in
+   order, for MAP, marginal MAP and ``log_probability_query``. Working in
    log space keeps long sequences from underflowing, and each constraint is
    one factor (no extra nodes or evidence, and no second elimination to
    detect infeasibility).
@@ -277,7 +283,7 @@ One error policy
 No solutions of probability zero
    Every method returns "no solution" when the evidence and the constraints
    leave only assignments of probability zero. ``finish``
-   (``conin.algorithms.full_map.results``) drops such solutions, because
+   (``conin.algorithms.map.results``) drops such solutions, because
    toulbar2 encodes a zero probability as a large finite cost and returns
    them.
 
@@ -287,7 +293,7 @@ Testing across methods
 ``conin/algorithms/tests/test_random_cross_method.py`` builds small random
 models (``conin/graphical_models/tests/random_cases.py``: MNs, BNs, DBNs
 and HMMs, some with zero probabilities), random evidence and a random count constraint written in
-every constraint family, and checks every MAP method, A* top-k, partial MAP
+every constraint family, and checks every MAP method, A* top-k, marginal MAP
 and ``log_probability_query`` against brute force. The cases are seeded and
 reproducible (case ``hmm-17`` is always the same). ``CONIN_RANDOM_CASES``
 sets the number of cases per model type: 10 by default (a few seconds), and

@@ -1,10 +1,10 @@
 """The query methods and the representation kind each one runs on.
 
-One table for :func:`~conin.algorithms.full_map.fmap_query`,
-:func:`~conin.algorithms.marginal_map.mmap_query` and
-:func:`~conin.algorithms.scoring.log_probability_query`: a method that two queries
-support (``"variable_elimination"``) runs on the same representation for
-both.  Which (model type, constraint family) pairs a method supports is
+One table for :func:`~conin.algorithms.map.full_map.fmap_query`,
+:func:`~conin.algorithms.map.marginal_map.mmap_query` and
+:func:`~conin.algorithms.scoring.log_probability_query`: a method that several
+queries support (``"variable_elimination"``) runs on the same representation
+for all of them.  Which (model type, constraint family) pairs a method supports is
 decided by the representation registry, not here.
 """
 
@@ -50,10 +50,10 @@ FULL_MAP_METHODS = (
     "variable_elimination",
     "mvr_viterbi",
 )
-"""The ``method`` values of :func:`~conin.algorithms.full_map.fmap_query`."""
+"""The ``method`` values of :func:`~conin.algorithms.map.full_map.fmap_query`."""
 
-MARGINAL_MAP_METHODS = ("minlp",)
-"""The ``method`` values of :func:`~conin.algorithms.marginal_map.mmap_query`."""
+MARGINAL_MAP_METHODS = ("minlp", "variable_elimination")
+"""The ``method`` values of :func:`~conin.algorithms.map.marginal_map.mmap_query`."""
 
 LOG_PROBABILITY_METHODS = ("variable_elimination",)
 """The ``method`` values of :func:`~conin.algorithms.scoring.log_probability_query`."""

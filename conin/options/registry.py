@@ -7,7 +7,7 @@ from pydantic import ValidationError
 from conin.exceptions import InvalidInputError
 
 from .base import Options
-from .inference import (
+from .full_map import (
     AStarMapOptions,
     IntegerProgramMapOptions,
     MVRViterbiMapOptions,
@@ -20,7 +20,10 @@ from .learning import (
     MVRBaumWelchLearnOptions,
     MVRGeneralizedEMLearnOptions,
 )
-from .marginal_map import MINLPMarginalMapOptions
+from .marginal_map import (
+    MINLPMarginalMapOptions,
+    VariableEliminationMarginalMapOptions,
+)
 from .scoring import VariableEliminationLogProbabilityOptions
 
 OPTIONS: dict[tuple[str, str], type[Options]] = {
@@ -31,6 +34,10 @@ OPTIONS: dict[tuple[str, str], type[Options]] = {
     ("full_map", "viterbi"): ViterbiMapOptions,
     ("full_map", "mvr_viterbi"): MVRViterbiMapOptions,
     ("marginal_map", "minlp"): MINLPMarginalMapOptions,
+    (
+        "marginal_map",
+        "variable_elimination",
+    ): VariableEliminationMarginalMapOptions,
     (
         "log_probability",
         "variable_elimination",

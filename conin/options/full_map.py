@@ -1,4 +1,4 @@
-"""The options of each :func:`~conin.algorithms.full_map.fmap_query` method.
+"""The options of each :func:`~conin.algorithms.map.full_map.fmap_query` method.
 
 Each method's class lists all its options; an option that two methods share
 is written in both, so a class can be read on its own.

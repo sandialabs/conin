@@ -103,7 +103,7 @@ follow_imports = "skip"
 # ovld overloads redefine the same function name.
 module = [
   "conin.algorithms.feasibility.checks",
-  "conin.algorithms.full_map.query",
-  "conin.algorithms.marginal_map.query",
+  "conin.algorithms.map.full_map.query",
+  "conin.algorithms.map.marginal_map.query",
 ]
 disable_error_code = ["no-redef"]

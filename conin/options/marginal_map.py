@@ -1,5 +1,6 @@
-"""The options of each :func:`~conin.algorithms.marginal_map.mmap_query` method."""
+"""The options of each :func:`~conin.algorithms.map.marginal_map.mmap_query` method."""
 
+from pathlib import Path
 from typing import Any
 
 from .base import Options, opt
@@ -31,3 +32,17 @@ class MINLPMarginalMapOptions(Options):
         False,
         doc="Print CONIN's steps: building the model and its size, solving.",
     )
+
+
+class VariableEliminationMarginalMapOptions(Options):
+    """``mmap_query(method="variable_elimination")``."""
+
+    solution_with_evidence: bool = opt(
+        False,
+        applies=When(model=Not("hmm")),
+        doc="Include the evidence in the solution's ``states``.",
+    )
+    write_uai_file: str | Path | None = opt(
+        None, doc="Write the factor model, with the constraint factors, to this file."
+    )
+    progress: bool = opt(False, doc="Print CONIN's steps: the model size, solving.")

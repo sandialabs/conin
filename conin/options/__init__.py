@@ -1,8 +1,8 @@
 """Options of CONIN's tasks: one validated class per (task, method).
 
-A task is a kind of query or algorithm (``"map"`` for
-:func:`~conin.algorithms.full_map.fmap_query`, ``"marginal_map"`` for
-:func:`~conin.algorithms.marginal_map.mmap_query`, ``"log_probability"`` for
+A task is a kind of query or algorithm (``"full_map"`` for
+:func:`~conin.algorithms.map.full_map.fmap_query`, ``"marginal_map"`` for
+:func:`~conin.algorithms.map.marginal_map.mmap_query`, ``"log_probability"`` for
 :func:`~conin.algorithms.scoring.log_probability_query`, ``"learn"`` for
 :func:`~conin.algorithms.learning.learn`); each task's classes
 are in its module (:mod:`.full_map`, :mod:`.marginal_map`, :mod:`.scoring`, :mod:`.learning`), each listing all its
@@ -30,7 +30,10 @@ from .full_map import (
     VariableEliminationMapOptions,
     ViterbiMapOptions,
 )
-from .marginal_map import MINLPMarginalMapOptions
+from .marginal_map import (
+    MINLPMarginalMapOptions,
+    VariableEliminationMarginalMapOptions,
+)
 from .learning import (
     MCEMLearnOptions,
     MVRBaumWelchLearnOptions,
@@ -57,6 +60,7 @@ __all__ = [
     "Toulbar2MapOptions",
     "VariableEliminationLogProbabilityOptions",
     "VariableEliminationMapOptions",
+    "VariableEliminationMarginalMapOptions",
     "ViterbiMapOptions",
     "When",
     "finish",

@@ -81,31 +81,31 @@ that takes them (both ``False`` by default):
 Results
 -------
 
-.. automodule:: conin.algorithms.full_map.results
+.. automodule:: conin.algorithms.map.results
    :no-members:
 
-.. autoclass:: conin.algorithms.full_map.results.MapQueryResults
+.. autoclass:: conin.algorithms.map.results.MapQueryResults
    :members: solution, has_no_solution
 
-.. autoclass:: conin.algorithms.full_map.results.MapSolution
+.. autoclass:: conin.algorithms.map.results.MapSolution
 
 Methods that report more return subclasses, defined with the method:
 
-.. autoclass:: conin.algorithms.full_map.pyomo.IntegerProgramResults
+.. autoclass:: conin.algorithms.map.full_map.pyomo.IntegerProgramResults
 
-.. autoclass:: conin.algorithms.full_map.pyomo.CutStats
+.. autoclass:: conin.algorithms.map.full_map.pyomo.CutStats
 
-.. autoclass:: conin.algorithms.full_map.pyomo.NetworkFlowSolution
+.. autoclass:: conin.algorithms.map.full_map.pyomo.NetworkFlowSolution
 
-.. autoclass:: conin.algorithms.full_map.mvr.viterbi.MvrViterbiSolution
+.. autoclass:: conin.algorithms.map.full_map.mvr.viterbi.MvrViterbiSolution
 
-.. autodata:: conin.algorithms.full_map.results.NO_SOLUTION
+.. autodata:: conin.algorithms.map.results.NO_SOLUTION
    :no-value:
 
-.. autodata:: conin.algorithms.full_map.results.MAP_TERMINATION_CONDITIONS
+.. autodata:: conin.algorithms.map.results.MAP_TERMINATION_CONDITIONS
    :no-value:
 
-.. autofunction:: conin.algorithms.full_map.results.has_no_solution
+.. autofunction:: conin.algorithms.map.results.has_no_solution
 
 Shared by every algorithm
 ^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -147,7 +147,7 @@ Available Methods
    Uses the Toulbar2 cost-function-network backend.
 
 ``variable_elimination``
-   Uses CONIN's variable elimination (exact).
+   Uses CONIN's variable elimination (exact), for full and marginal MAP.
 
 ``a_star``
    Uses A* search for supported hidden Markov model inputs (oracle or smoek
@@ -172,39 +172,45 @@ Available Methods
 Full MAP
 --------
 
-``map_query`` calls ``conin.algorithms.full_map.fmap_query`` if the query
-variables are all the variables of the model or are not given. Call
-``fmap_query`` directly only for a partial MAP query by variable elimination:
-given some of the variables, ``method="variable_elimination"`` finds their most
-likely states with the others summed out. That is a marginal MAP query too, but
-``map_query`` solves those with the methods of ``mmap_query``, which do not
-include variable elimination.
+``map_query`` calls ``conin.algorithms.map.full_map.fmap_query`` if the query
+variables are all the variables of the model or are not given. Its
+methods are those above except ``minlp``. ``fmap_query`` itself does not take
+``variables``.
 
-.. autofunction:: conin.algorithms.full_map.fmap_query
+.. autofunction:: conin.algorithms.map.full_map.fmap_query
 
 .. _marginal-map:
 
 Marginal MAP
 ------------
 
-``map_query`` calls ``conin.algorithms.marginal_map.mmap_query`` if the query
+``map_query`` calls ``conin.algorithms.map.marginal_map.mmap_query`` if the query
 variables are some of the variables of the model. It finds their most likely
 states, with the others summed out, and returns the same results as a full MAP
 query, for one solution.
 
-.. autofunction:: conin.algorithms.marginal_map.mmap_query
+.. autofunction:: conin.algorithms.map.marginal_map.mmap_query
 
-.. autoclass:: conin.algorithms.marginal_map.MarginalMapSolution
+.. autoclass:: conin.algorithms.map.marginal_map.MarginalMapSolution
 
 ``minlp``
    Solves a mixed-integer nonlinear program with a global solver. It needs a
    solver that supports ``exp``: by default Gurobi 12 or later, through
    Pyomo's ``gurobi_direct_minlp``.
 
+``variable_elimination``
+   Sums out the other variables, then maximizes over the query variables, with
+   CONIN's variable elimination (exact; no solver needed).
+
 ``minlp`` (``MINLPMarginalMapOptions``)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 .. options-table:: conin.options.MINLPMarginalMapOptions
+
+``variable_elimination`` (``VariableEliminationMarginalMapOptions``)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.. options-table:: conin.options.VariableEliminationMarginalMapOptions
 
 Backend models
 --------------
@@ -238,7 +244,7 @@ Marginal MAP of an HMM with MVR constraints, over chosen times, is not a
 method of ``map_query`` yet; it is called directly. It needs torch, which is
 imported on first use.
 
-.. autofunction:: conin.algorithms.full_map.mvr.marginal_map.mvr_marginal_map
+.. autofunction:: conin.algorithms.map.full_map.mvr.marginal_map.mvr_marginal_map
 
 The MVR satisfaction probability and first satisfaction time queries are in
 :doc:`api_sampling_learning`.

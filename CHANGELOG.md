@@ -37,14 +37,17 @@ Highlights
 - New "pyomo_mmap_minlp" representation (MN, BN, DBN and HMM): a MINLP for
   marginal MAP queries with linear constraints on the query and nuisance
   variables.
-- New conin.algorithms.marginal_map.mmap_query: marginal MAP queries, with the
+- New conin.algorithms.map.marginal_map.mmap_query: marginal MAP queries, with the
   arguments and results of map_query. method="minlp" solves the
   "pyomo_mmap_minlp" representation with a global MINLP solver (by default
-  solver="gurobi_direct_minlp", which needs Gurobi 12).
+  solver="gurobi_direct_minlp", which needs Gurobi 12);
+  method="variable_elimination" needs no solver.
 - New conin.algorithms.map.map_query: calls mmap_query if the query variables
-  are a strict subset of the model's variables, else map_query.
+  are a strict subset of the model's variables, else fmap_query.
+- fmap_query (full MAP) has no variables argument: pass variables to map_query
+  or mmap_query.
 - New RecursiveConstraint for recursive A*; map_query(method="a_star") uses it.
-- Algorithms are organised by backend under conin.algorithms.full_map,
+- Algorithms are organised by backend under conin.algorithms.map.full_map,
   conin.algorithms.learning and conin.algorithms.sampling (the MVR
   satisfaction queries in conin.algorithms.other_queries), with scoring in
   conin.algorithms.scoring and the feasibility checks in
@@ -208,7 +211,7 @@ Migration table (old -> new)
                                        num_states=, ..., rng=)
   conin.algorithms.mvr (namespace of the MVR algorithms)
                                     -> their packages:
-                                       conin.algorithms.full_map.mvr
+                                       conin.algorithms.map.full_map.mvr
                                        (mvr_marginal_map; MVR Viterbi is
                                        map_query(method="mvr_viterbi")),
                                        .other_queries.mvr
@@ -276,7 +279,7 @@ Migration table (old -> new)
                                        evidence=o, stop=T - 1) (a stop past
                                        the observations needs them as a
                                        {time: label} dict)
-  inference.marginal_map_mvr        -> conin.algorithms.full_map.mvr
+  inference.marginal_map_mvr        -> conin.algorithms.map.full_map.mvr
                                        .mvr_marginal_map
   other_queries.sat_prob_mvr, other_queries.sat_time_mvr
                                     -> conin.algorithms.other_queries.mvr
@@ -663,7 +666,7 @@ Inference
   partial variables query raises RuntimeError (it was ignored);
   write_uai_file writes exactly that file.
 - Every MAP result has a status and a termination condition
-  (conin.algorithms.full_map.results): status (SolverStatus: "ok",
+  (conin.algorithms.map.results): status (SolverStatus: "ok",
   "warning", "aborted" or "error") says whether the answer can be trusted
   and follows from termination_condition (TerminationCondition: "optimal",
   "infeasible", "zero_probability", "infeasible_or_zero_probability",
@@ -682,7 +685,7 @@ Inference
   they are made that their solutions agree with the termination condition.
   status is derived from the condition and cannot be set. Each method
   makes its results once, when it is done (internally a RawMapResults that
-  conin.algorithms.full_map.results.finish turns into the MapQueryResults,
+  conin.algorithms.map.results.finish turns into the MapQueryResults,
   scoring the solutions and dropping those of probability zero in one
   place); results have no replace method (dataclasses.replace makes a
   checked copy). Use results.to_dict() where
@@ -690,7 +693,7 @@ Inference
   them next to the results, e.g. {**results.to_dict(), "total_time": t}). What only one
   method reports lives in a subclass next to that method: the integer
   program on an MN, BN or DBN returns IntegerProgramResults (cut_stats, a
-  CutStats, from conin.algorithms.full_map.pyomo), the network-flow
+  CutStats, from conin.algorithms.map.full_map.pyomo), the network-flow
   integer program's solutions are NetworkFlowSolution (variables) and the
   MVR Viterbi's MvrViterbiSolution (augmented). map_solution is
   replaced by MapSolution(states=...), and map_results and
@@ -755,9 +758,6 @@ Inference
 - variable_elimination: on a constrained Markov network it keeps the user
   evidence and no longer forces a scope node to 1; an unsupported constraint family raises
   InvalidInputError (was TypeError).
-- The query-check messages changed: a partial variables query raises
-  RuntimeError("Partial MAP queries are only supported by
-  method='variable_elimination'; ...").
 - The pgmpy options prune_network and create_MN are removed: like any other
   unknown option, they raise TypeError for every method (False was accepted
   and True raised RuntimeError).
@@ -896,7 +896,7 @@ Inference
   mvr_marginal_map, a different query, stays public until it has a query
   function of its own.
 - Every MAP result has the same keys for every method
-  (conin.algorithms.full_map.results): solution, solutions, status,
+  (conin.algorithms.map.results): solution, solutions, status,
   termination_condition, termination_message and solve_time (viterbi, a_star, recursive_a_star and
   mvr_viterbi had no solve_time; variable_elimination had no solutions or
   termination_condition; the HMM methods returned observed;
@@ -910,9 +910,9 @@ Inference
   program; it was the IP objective, whose factors are
   normalised per factor, so it was not log P(x): -10.21 instead of -3.97 for
   the same HMM path). The backend's objective is solver_objective (the IP
-  objective, or toulbar2's primal bound, an integer cost). A partial MAP query
-  (variable_elimination with variables=) gets log_potential None, as do the
-  solve_*_map_query_model functions, which do not see the model.
+  objective, or toulbar2's primal bound, an integer cost). A marginal MAP query
+  gets the log of the maximized marginal; the solve_*_map_query_model
+  functions, which do not see the model, get None.
 - The or_topas solutions of an HMM integer program (ip_formulation=
   "markov_network") are all converted to hidden states (only the first was;
   the others kept the unrolled ("H", t)/("E", t) keys).
@@ -994,7 +994,7 @@ I/O and conversion
   untested code) are removed.
 - conin/mediation_variables (an unused NumPy prototype of the mediation
   variable algorithms, with its notebooks) is removed; the MVR algorithms are
-  in conin.algorithms.full_map.mvr, conin.algorithms.other_queries.mvr,
+  in conin.algorithms.map.full_map.mvr, conin.algorithms.other_queries.mvr,
   conin.algorithms.learning.mvr and conin.algorithms.sampling.mvr.
 - The format loaders and saver are renamed to match: load_uai, save_uai and
   load_cfn (were load_conin_model_from_uai, save_model_uai and
@@ -1047,9 +1047,8 @@ Errors
   - model.V() with other than 2 or 3 arguments in Pyomo, toulbar2 and
     smoek constraint functions raises TypeError (was ValueError).
   - NotImplementedError (a RuntimeError, so code that caught RuntimeError
-    still catches it) for a partial MAP query with a method other than
-    variable_elimination and for omitted c5 constraints with a solver
-    other than gurobi (both were RuntimeError), and for nonlinear or
+    still catches it) for omitted c5 constraints with a solver
+    other than gurobi (was RuntimeError), and for nonlinear or
     quadratic Pyomo constraints with toulbar2 (was ValueError).
   - solver="or_topas" without or_topas raises ImportError (was
     RuntimeError).
@@ -1105,7 +1104,7 @@ Bug fixes
   as a large finite cost. The scoring now drops solutions of probability
   zero, so every method returns no solution then. Found by the new
   randomized cross-method tests (conin/algorithms/tests), which compare
-  every MAP method, A* top-k, partial MAP and log_probability_query with
+  every MAP method, A* top-k, marginal MAP and log_probability_query with
   brute force on small random models (CONIN_RANDOM_CASES sets the number
   of cases).
 
@@ -1155,7 +1154,7 @@ Bug fixes
   length, constraint state) into one search node that kept only the best
   prefix, so it could skip sequences. A merged node now keeps its
   num_solutions best prefixes. A* and recursive A* share one search
-  (conin.algorithms.full_map.hmm_a_star); recursive A* also runs on the
+  (conin.algorithms.map.full_map.hmm_a_star); recursive A* also runs on the
   matvec arrays instead of dicts. When the search finds no solution, both report
   no solution for every
   num_solutions (it was "ok" for num_solutions > 1, except when recursive

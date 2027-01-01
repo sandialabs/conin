@@ -54,7 +54,7 @@ __all__ = [
     "smoek_constraint_fn",
     "toulbar2_constraint_fn",
     # Inference, scoring and feasibility
-    "fmap_query",
+    "map_query",
     "log_probability_query",
     "log_probability",
     "log_potential",

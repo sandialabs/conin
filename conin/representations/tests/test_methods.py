@@ -13,7 +13,8 @@ from conin.representations.methods import (
     representation_kind,
 )
 
-mq = importlib.import_module("conin.algorithms.full_map.query")
+fmq = importlib.import_module("conin.algorithms.map.full_map.query")
+mmq = importlib.import_module("conin.algorithms.map.marginal_map.query")
 lpq = importlib.import_module("conin.algorithms.scoring.query")
 
 
@@ -23,7 +24,8 @@ def test_every_method_has_a_representation_kind():
 
 
 def test_the_entry_points_use_the_table():
-    assert mq.METHODS is FULL_MAP_METHODS
+    assert fmq.METHODS is FULL_MAP_METHODS
+    assert mmq.METHODS is MARGINAL_MAP_METHODS
     assert lpq.METHODS is LOG_PROBABILITY_METHODS
 
 

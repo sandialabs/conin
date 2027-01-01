@@ -2,7 +2,7 @@
 
 Every algorithm that can stop short of its goal returns a subclass of
 :class:`AlgorithmResults`: MAP queries return
-:class:`~conin.algorithms.full_map.results.MapQueryResults` and the EM
+:class:`~conin.algorithms.map.results.MapQueryResults` and the EM
 learners :class:`~conin.algorithms.learning.results.LearningResults`.  They
 share
 
