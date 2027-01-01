@@ -168,7 +168,7 @@ entry in its ``LAYERS`` table.
   ``conin/tests/test_layering.py`` checks it). For example,
   ``conin/examples/tests`` checks only that the examples build valid models;
   that they solve to their documented solutions is a MAP query test
-  (``conin/algorithms/map/tests/test_map_query_examples.py``).
+  (``conin/algorithms/map/full_map/tests/test_map_query_examples.py``).
 - ``conin.__all__`` is the top-level public API, and
   ``conin/tests/test_public_api.py`` pins it. Adding or removing a name there
   also means updating ``doc/sphinx/api_conin.rst``.

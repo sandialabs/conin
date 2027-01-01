@@ -36,6 +36,11 @@ Package layout
    ``conin.algorithms.learning`` and ``conin.algorithms.sampling`` are each
    organised by representation (``unconstrained``, ``pyomo``, ``toulbar2``,
    ``variable_elimination``, ``oracle``, ``recursive``, ``mvr``);
+   in ``conin.algorithms.map``, the public ``map_query`` calls
+   ``full_map.fmap_query``, or ``marginal_map.mmap_query`` when query
+   variables are given, and what the two share is beside them (``results``,
+   ``query_checks``, whose ``run_query`` has the steps of a query, and
+   ``variable_elimination``);
    ``conin.algorithms.other_queries.mvr`` has the MVR satisfaction
    probability and first satisfaction time queries;
    ``conin.algorithms.scoring`` scores assignments (``log_potential``,
@@ -48,7 +53,7 @@ Package layout
    ``method=`` and the method's options, checks the query, runs the private
    algorithm and finishes its results (so every method gives the same
    guarantees). The algorithms themselves are private. (``mvr_marginal_map``
-   is still public, until marginal MAP gets a query function; learning and
+   is still public, until it is a method of ``map_query``; learning and
    sampling are to follow the same pattern.)
 ``conin.io``
    File I/O (UAI, CFN, JSON, BIF), all implemented in CONIN.
@@ -147,10 +152,10 @@ Representations and dispatch
   ``_solve_toulbar2``, ``_solve_variable_elimination``), registered on the
   backend's base representation class for MN, BN and DBN; their HMM
   representations are solved as the unrolled DBN by ``solve_unrolled_hmm``
-  (``conin.algorithms.map.hmm_results``). Network flow, Viterbi, A*,
+  (``conin.algorithms.map.full_map.hmm_results``). Network flow, Viterbi, A*,
   recursive A* and the MVR Viterbi have their own overloads. A* and
   recursive A* are thin wrappers around one search
-  (``conin.algorithms.map.hmm_a_star``), which sees the constraints
+  (``conin.algorithms.map.full_map.hmm_a_star``), which sees the constraints
   through a search state (``initial``, ``update``, ``feasible_partial``,
   ``feasible``); for oracle constraints the state is the prefix itself, so no
   prefixes are merged.
@@ -161,7 +166,7 @@ Representations and dispatch
   the status from the termination condition and lets each subclass reject
   the conditions (and condition/answer combinations) it cannot have. What
   only one method reports is a field of a subclass defined next to that
-  method (``IntegerProgramResults.cut_stats`` in ``map.pyomo``,
+  method (``IntegerProgramResults.cut_stats`` in ``map.full_map.pyomo``,
   ``NetworkFlowSolution.variables``, ``MvrViterbiSolution.augmented``), so
   the shared classes name nothing backend-specific and the import goes from
   the method to ``map.results``, never back.
@@ -218,7 +223,7 @@ Variable elimination is CONIN's own
    once, as an indicator factor, into a Markov network of the model's factors
    (a Bayesian network's CPDs). ``conin.algorithms.util.variable_elimination``
    eliminates on numpy tables of log values, in a greedy (smallest new table)
-   order, for MAP, partial MAP and ``log_probability_query``. Working in
+   order, for MAP, marginal MAP and ``log_probability_query``. Working in
    log space keeps long sequences from underflowing, and each constraint is
    one factor (no extra nodes or evidence, and no second elimination to
    detect infeasibility).
@@ -285,7 +290,7 @@ Testing across methods
 ``conin/algorithms/tests/test_random_cross_method.py`` builds small random
 models (``conin/graphical_models/tests/random_cases.py``: MNs, BNs, DBNs
 and HMMs, some with zero probabilities), random evidence and a random count constraint written in
-every constraint family, and checks every MAP method, A* top-k, partial MAP
+every constraint family, and checks every MAP method, A* top-k, marginal MAP
 and ``log_probability_query`` against brute force. The cases are seeded and
 reproducible (case ``hmm-17`` is always the same). ``CONIN_RANDOM_CASES``
 sets the number of cases per model type: 10 by default (a few seconds), and

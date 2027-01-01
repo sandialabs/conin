@@ -1,7 +1,7 @@
 """Every example in conin.examples builds a valid model, in every family.
 
 That the examples solve to the solutions in their docstrings is a MAP query
-test (``conin/algorithms/map/tests/test_map_query_examples.py``).
+test.
 """
 
 import pytest

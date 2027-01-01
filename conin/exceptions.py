@@ -11,7 +11,7 @@
 * ``ImportError``: an optional dependency (pgmpy, pytoulbar2, torch, smoek,
   or_topas, ...) is not installed.
 * ``NotImplementedError`` (a ``RuntimeError``): the input is valid, but
-  CONIN does not support it, e.g. a partial MAP query with a method other
+  CONIN does not support it, e.g. a marginal MAP query with a method other
   than variable elimination, or feasibility checks for Pyomo constraints.
 * ``RuntimeError``: a computation failed, e.g. no MIP solver is installed,
   or a sampler gave up.

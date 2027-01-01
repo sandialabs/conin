@@ -74,7 +74,7 @@ Queries
 
 A query on a dynamic Bayesian network is answered on the network unrolled over
 the time steps ``0..stop``. Without ``stop``, the last time step is the latest
-one in the evidence (and in the ``variables`` of a partial MAP query), and at
+one in the evidence (and in the ``variables`` of a marginal MAP query), and at
 least ``1``:
 
 .. testcode::

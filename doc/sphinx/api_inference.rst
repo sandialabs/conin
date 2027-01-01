@@ -11,6 +11,12 @@ networks, hidden Markov models, and constrained variants when the selected
 backend supports them. A method that does not support the model type or its
 constraint families raises ``InvalidInputError``.
 
+Without ``variables``, a query is a full MAP query: the most likely states of
+all the variables. With ``variables=[...]`` it is a marginal MAP query: the
+most likely states of those variables, with the others summed out. Only
+``method="variable_elimination"`` supports it; the other methods raise
+``NotImplementedError``.
+
 .. autofunction:: conin.algorithms.map.map_query
 
 Method options
@@ -85,13 +91,13 @@ Results
 
 Methods that report more return subclasses, defined with the method:
 
-.. autoclass:: conin.algorithms.map.pyomo.IntegerProgramResults
+.. autoclass:: conin.algorithms.map.full_map.pyomo.IntegerProgramResults
 
-.. autoclass:: conin.algorithms.map.pyomo.CutStats
+.. autoclass:: conin.algorithms.map.full_map.pyomo.CutStats
 
-.. autoclass:: conin.algorithms.map.pyomo.NetworkFlowSolution
+.. autoclass:: conin.algorithms.map.full_map.pyomo.NetworkFlowSolution
 
-.. autoclass:: conin.algorithms.map.mvr.viterbi.MvrViterbiSolution
+.. autoclass:: conin.algorithms.map.full_map.mvr.viterbi.MvrViterbiSolution
 
 .. autodata:: conin.algorithms.map.results.NO_SOLUTION
    :no-value:
@@ -141,7 +147,8 @@ Available Methods
    Uses the Toulbar2 cost-function-network backend.
 
 ``variable_elimination``
-   Uses CONIN's variable elimination (exact; supports partial MAP queries).
+   Uses CONIN's variable elimination (exact). It is the only method for
+   marginal MAP queries (``variables=``).
 
 ``a_star``
    Uses A* search for supported hidden Markov model inputs (oracle or smoek
@@ -185,11 +192,11 @@ elimination itself is public:
 MVR marginal MAP (torch)
 ^^^^^^^^^^^^^^^^^^^^^^^^
 
-Marginal MAP over chosen times is a different query from MAP; until it has a
-query function of its own, it is called directly. It needs torch, which is
-imported on first use.
+Marginal MAP over chosen times, for hidden Markov models with MVR constraints,
+is not a method of ``map_query`` yet; it is called directly. It needs torch,
+which is imported on first use.
 
-.. autofunction:: conin.algorithms.map.mvr.marginal_map.mvr_marginal_map
+.. autofunction:: conin.algorithms.map.full_map.mvr.marginal_map.mvr_marginal_map
 
 The MVR satisfaction probability and first satisfaction time queries are in
 :doc:`api_sampling_learning`.

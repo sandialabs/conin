@@ -6,16 +6,16 @@ and the states of its nodes.  Its weight is the product of the factors:
 
 * :func:`max_product` returns the maximum weight over the query variables,
   with the other non-evidence variables summed out (a MAP query, or a
-  partial MAP query), and an assignment that attains it;
+  marginal MAP query), and an assignment that attains it;
 * :func:`log_weight` returns the sum of the weights of the assignments that
   agree with the evidence (the partition function without evidence).
 
 Each factor becomes a numpy array of log values (``-inf`` for ``0``), so
 products are sums and nothing underflows.  The variables are eliminated in a
 greedy order: next is the variable whose elimination creates the smallest
-table.  A partial MAP query sums out the other variables before it maximises
+table.  A marginal MAP query sums out the other variables before it maximises
 over the query variables, so the tables that are maximised no longer depend
-on the summed variables (the order is constrained, so a partial query can be
+on the summed variables (the order is constrained, so a marginal query can be
 much more expensive than a full one).  Ties are broken deterministically
 (``argmax`` takes the first state of the variable being eliminated), so
 which of several optimal assignments is returned depends on the elimination

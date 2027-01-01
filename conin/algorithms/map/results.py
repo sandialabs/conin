@@ -14,7 +14,7 @@ frozen :class:`~conin.algorithms.results.AlgorithmResults` with
     The number of solutions asked for (``num_solutions``, 1 by default).
 
 A method that reports more subclasses :class:`MapQueryResults` (the integer
-program's :class:`~conin.algorithms.map.pyomo.IntegerProgramResults`
+program's :class:`~conin.algorithms.map.full_map.pyomo.IntegerProgramResults`
 adds ``cut_stats``) or :class:`MapSolution` (the network-flow integer
 program's solutions add ``variables``, the MVR Viterbi's ``augmented``), in
 the package of that method.
@@ -104,7 +104,8 @@ class MapSolution:
         ``log P(x, e)`` (for an HMM, ``log P(hidden, observed)``), for a
         Markov network the sum of the log factors, ``log P(x, e) + log Z``.
         It is not renormalised by the probability of the constraints, so it
-        is comparable across methods.  ``None`` for a partial MAP query, and
+        is comparable across methods.  ``None`` for a marginal MAP query
+        that sums out variables, and
         from the functions that solve a backend model directly
         (``solve_*_map_query_model``), which do not see the model.  It is
         never ``-inf``: the scoring drops a solution of probability zero.
@@ -153,7 +154,7 @@ class MapQueryResults(AlgorithmResults):
         if tc in NO_SOLUTION and n:
             raise ValueError(f"{name!r} results cannot have solutions (got {n})")
         if tc == _TC.optimal and n != self.num_requested:
-            # A partial MAP query or a single-solution method returns one
+            # A marginal MAP query or a single-solution method returns one
             # solution, which is all that is asked for.
             raise ValueError(
                 f"'optimal' results need the {self.num_requested} solutions "
@@ -342,7 +343,7 @@ def model_scorer(
 
     The assignment is the solution's ``states`` plus ``evidence``, restricted
     to ``nodes`` (the nodes of the model, unrolled for a DBN).  A solution
-    that does not cover ``nodes`` (a partial MAP query) gets ``None``.
+    that does not cover ``nodes`` (a marginal MAP query) gets ``None``.
     """
 
     def score(soln: RawSolution) -> float | None:

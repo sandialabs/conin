@@ -2,7 +2,7 @@
 
 It builds the MVRs of the constrained model and aligns their hidden-state
 axes with the HMM, for the torch MVR algorithms
-(:mod:`conin.algorithms.map.mvr`,
+(:mod:`conin.algorithms.map.full_map.mvr`,
 :mod:`conin.algorithms.other_queries.mvr`, :mod:`conin.algorithms.learning.mvr`
 and :mod:`conin.algorithms.sampling.mvr`).
 """

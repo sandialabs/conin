@@ -55,13 +55,14 @@ def _solve_variable_elimination(
 ) -> RawMapResults:
     """Solve a MAP query on a ``"variable_elimination"`` representation of an MN, BN or DBN.
 
-    ``q`` is the query of :func:`~conin.algorithms.map.map_query` (``variables``,
-    ``evidence`` and ``options``).  The options are
+    ``q`` is the query of :func:`~conin.algorithms.map.full_map.fmap_query` or
+    :func:`~conin.algorithms.map.marginal_map.mmap_query` (``variables``,
+    ``None`` for a full MAP query, ``evidence`` and ``options``).  The options are
     ``write_uai_file`` (save the factor model, with the constraint factors,
     to this file) and ``solution_with_evidence`` (add the evidence to
     ``solution.states``, as for the integer program and toulbar2).  An HMM is
     solved as its unrolled DBN
-    (:func:`~conin.algorithms.map.hmm_results.solve_unrolled_hmm`).
+    (:func:`~conin.algorithms.map.full_map.hmm_results.solve_unrolled_hmm`).
     """
     o = q.options
     write_uai_file = o.write_uai_file
