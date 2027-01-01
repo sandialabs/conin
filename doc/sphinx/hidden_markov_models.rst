@@ -340,10 +340,9 @@ oracle constraint. The condition as a recursive constraint:
 
 .. testcode::
 
-   from conin import ConstrainedGraphicalModel
+   from conin import ConstrainedGraphicalModel, map_query
    from conin.constraints import RecursiveConstraint
    from conin.examples.hidden_markov_model import sticky_hmm
-   from conin.algorithms.map import map_query
 
    lb, ub = 10, 12
    num_zeros = RecursiveConstraint(
