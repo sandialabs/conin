@@ -5,8 +5,7 @@ from conin.algorithms.map.full_map.hmm_results import (
     key_solutions_by_time,
 )
 from conin.algorithms.map.results import RawMapResults, RawSolution
-from conin.algorithms.map.full_map.query import _observed_time_range
-from conin.algorithms.map.full_map.query_checks import reject_partial_query
+from conin.algorithms.map.query_checks import _observed_time_range
 from conin.exceptions import InvalidInputError
 from conin.representations.unrolled import unrolled_evidence
 
@@ -34,19 +33,6 @@ def test_hidden_states_from_unrolled(keyed_by_time, expected):
         keyed_by_time=keyed_by_time,
     )
     assert [s.states for s in raw.solutions] == [expected, expected]
-
-
-@pytest.mark.parametrize("variables", [None, [], ["A", "B"], ("B", "A")])
-def test_reject_partial_query_accepts_a_full_query(variables):
-    reject_partial_query(variables, ("A", "B"))
-
-
-def test_reject_partial_query_raises():
-    with pytest.raises(NotImplementedError, match="method='variable_elimination'"):
-        reject_partial_query(["A"], ("A", "B"))
-    # Naming a node the model doesn't have is a partial query too.
-    with pytest.raises(NotImplementedError, match="Partial MAP queries"):
-        reject_partial_query(["A", "C"], ("A", "B"))
 
 
 def test_observed_time_range():

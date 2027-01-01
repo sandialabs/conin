@@ -103,7 +103,7 @@ is a :class:`~conin.algorithms.map.results.MapSolution` with
   (for an HMM, ``log P(hidden, observed)``; for a Markov network the sum of
   the log factors). It is not renormalised by the probability of the
   constraints, and it is the same for every method, so it can be compared
-  across methods; ``None`` for a partial MAP query;
+  across methods; ``None`` for a marginal MAP query that sums out variables;
 - ``solver_objective``: the objective value of the integer program or the
   toulbar2 cost function network, in the backend's own scale; ``None`` for
   the other methods.

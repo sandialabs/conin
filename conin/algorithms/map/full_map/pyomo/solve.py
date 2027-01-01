@@ -14,7 +14,6 @@ from pyomo.common.timing import TicTocTimer
 
 from conin.config import mip_solver
 from conin.exceptions import InvalidInputError
-from conin.algorithms.map.full_map.query_checks import reject_partial_query
 from conin.algorithms.map.results import (
     MapQueryResults,
     RawMapResults,
@@ -273,8 +272,8 @@ def _solve_pyomo(
 ) -> RawMapResults:
     """Solve a MAP query on a ``"pyomo"`` or ``"pyomo_strictly_feasible"`` representation of an MN, BN or DBN.
 
-    ``q`` is the query of :func:`~conin.algorithms.map.map_query` (``variables``,
-    ``evidence`` and ``options``).  The options are
+    ``q`` is the query of :func:`~conin.algorithms.map.full_map.fmap_query`
+    (``evidence`` and ``options``).  The options are
     ``use_cut_generation`` (omit the c5 constraints and generate them as cuts
     with gurobi) and the options of :func:`_solve_ip_model`.
     An HMM is solved as its unrolled DBN
@@ -283,7 +282,6 @@ def _solve_pyomo(
     them.
     """
     o = q.options
-    reject_partial_query(q.variables, repn.nodes)
     q.progress(f"Building the integer program ({o.ip_formulation})")
     model = repn.create_model(evidence=q.evidence, omit_c5=o.use_cut_generation)
     q.progress(

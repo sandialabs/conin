@@ -1,6 +1,5 @@
 """Regression tests: the constrained model's ``data`` reaches every backend's
-constraint functions, and the integer-program and toulbar2 queries share the
-same query checks."""
+constraint functions, and the options mean the same for every backend."""
 
 import munch
 import pytest
@@ -232,60 +231,6 @@ def test_integer_program_solves_with_the_application_data():
         solver=default_mip_solver,
     )
     assert results.solution.states.count("h0") <= 2
-
-
-# ---------------------------------------------------------------------
-# Regression: the toulbar2 queries ignored `variables` (they returned every
-# variable), while the integer-program queries raise RuntimeError
-# ---------------------------------------------------------------------
-
-
-@skipif_toulbar2_not_available
-@pytest.mark.parametrize(
-    "make,kwds,variables",
-    [
-        (lambda: mex.abc_mn(), {}, ["A"]),
-        (lambda: bex.cancer_bn(), {}, ["Cancer"]),
-        (lambda: dex.simple1_dbn(), dict(stop=1), [("A", 0)]),
-        (hex_.sticky_hmm, dict(evidence=["o0", "o1"]), [("H", 0)]),
-    ],
-    ids=["mn", "bn", "dbn", "hmm"],
-)
-def test_toulbar2_partial_variables_raise_not_implemented_error(make, kwds, variables):
-    with pytest.raises(NotImplementedError):
-        map_query(make(), method="toulbar2", variables=variables, **kwds)
-
-
-@skipif_toulbar2_not_available
-@needs_mip
-@pytest.mark.parametrize(
-    "make,kwds,variables",
-    [
-        (lambda: mex.abc_mn(), {}, ["A"]),
-        (lambda: bex.cancer_bn(), {}, ["Cancer"]),
-        (lambda: dex.simple1_dbn(), dict(stop=1), [("A", 0)]),
-        (hex_.sticky_hmm, dict(evidence=["o0", "o1"]), [("H", 0)]),
-    ],
-    ids=["mn", "bn", "dbn", "hmm"],
-)
-def test_partial_variables_raise_the_same_error_on_both_backends(make, kwds, variables):
-    messages = []
-    for method, solver in [
-        ("toulbar2", {}),
-        ("integer_program", dict(solver=default_mip_solver)),
-    ]:
-        with pytest.raises(NotImplementedError) as exc:
-            map_query(make(), method=method, variables=variables, **solver, **kwds)
-        messages.append(str(exc.value))
-    assert messages[0] == messages[1]
-
-
-@skipif_toulbar2_not_available
-def test_toulbar2_all_variables_is_a_full_query():
-    bn = bex.cancer_bn()
-    full = map_query(bn, method="toulbar2")
-    named = map_query(bn, method="toulbar2", variables=list(bn.nodes))
-    assert named.solution.states == full.solution.states
 
 
 # ---------------------------------------------------------------------

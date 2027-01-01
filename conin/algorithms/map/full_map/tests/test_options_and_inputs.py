@@ -285,11 +285,6 @@ def test_dbn_stop_defaults_to_the_last_evidence_time(method, kwds):
     assert sorted(results.solution.states) == [("A", t) for t in range(4)]
 
 
-def test_dbn_stop_defaults_to_the_last_query_variable_time():
-    results = map_query(_dbn(), method="variable_elimination", variables=[("A", 2)])
-    assert list(results.solution.states) == [("A", 2)]
-
-
 @pytest.mark.parametrize("method,kwds", DBN_METHODS)
 def test_dbn_stop_defaults_to_1(method, kwds):
     results = map_query(_dbn(), method=method, evidence={("B", 0): 0}, **kwds)

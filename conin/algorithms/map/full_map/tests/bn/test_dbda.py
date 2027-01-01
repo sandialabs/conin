@@ -40,29 +40,3 @@ def test_dbda_5_1_bn_toulbar2():
     example = examples.dbda_5_1_bn()
     results = map_query(example, method="toulbar2")
     assert results.solution.states == expected_states("dbda_5_1_bn")
-
-
-# ===============================================================================
-#
-# Partial MAP queries with variable elimination
-#
-# ===============================================================================
-
-
-@pytest.mark.parametrize(
-    "evidence",
-    [
-        {"test-result1": 0},
-        {"test-result1": 0, "test-result2": 1},
-        {"test-result1": 0, "test-result2": 0},
-    ],
-    ids=["one_positive", "one_positive_and_one_negative", "two_positive"],
-)
-def test_dbda_5_1_bn_variable_elimination(evidence):
-    results = map_query(
-        examples.dbda_5_1_bn(),
-        method="variable_elimination",
-        variables=["disease-state"],
-        evidence=evidence,
-    )
-    assert results.solution.states == {"disease-state": 1}

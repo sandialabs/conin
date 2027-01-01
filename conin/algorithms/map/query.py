@@ -1,12 +1,15 @@
 """The ``map_query`` entry point, the public MAP function.
 
-It runs the query with :func:`~conin.algorithms.map.full_map.fmap_query`.
+It runs a full MAP query with :func:`~conin.algorithms.map.full_map.fmap_query`,
+and a marginal MAP query (query variables are given) with
+:func:`~conin.algorithms.map.marginal_map.mmap_query`.
 """
 
 from collections.abc import Collection
 from typing import Any
 
 from conin.algorithms.map.full_map import fmap_query
+from conin.algorithms.map.marginal_map import mmap_query
 from conin.algorithms.map.results import MapQueryResults
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.graphical_models import GraphicalModel
@@ -24,7 +27,12 @@ def map_query(
     options: Options | None = None,
     **option_keywords: Any,
 ) -> MapQueryResults:
-    """Compute a MAP assignment
+    """Compute a full or marginal MAP assignment
+
+    Without ``variables``, this is a full MAP query: the most likely states of
+    all the variables that are not evidence.  With ``variables``, it is a
+    marginal MAP query: the most likely states of those variables, with the
+    others summed out.
 
     The model is normalised to a constrained model (a bare model is used with
     no constraints), ``method`` selects a representation of it (see the table
@@ -54,10 +62,11 @@ def map_query(
     method : string
         The string name of the inference method.
     variables : list, optional
-        Variables included in the MAP query. Support for partial MAP queries
-        depends on the selected method: ``variable_elimination`` supports
-        them; the other methods raise ``NotImplementedError`` unless
-        ``variables`` names every node.
+        The query variables of a marginal MAP query (``None`` or empty: a
+        full MAP query).  Only ``variable_elimination`` supports them; the
+        other methods raise ``NotImplementedError``.  Those of a dynamic
+        Bayesian network are ``(variable, time)``, and those of a hidden
+        Markov model the hidden nodes ``("H", time)``.
     evidence : dict or list, optional
         Observed variable assignments. For static models, a dictionary of
         ``{variable: state}``. For dynamic Bayesian networks, a dictionary
@@ -120,10 +129,11 @@ def map_query(
         (:func:`~conin.algorithms.map.results.has_no_solution`), for
         every method.
         Each solution has ``states`` (``{node: state}``; for an HMM, the hidden states as a
-        list, or a dict keyed by time step if the evidence was a dict),
+        list, or a dict keyed by time step if the evidence was a dict or
+        ``variables`` are given),
         ``log_potential`` (:func:`conin.algorithms.scoring.log_potential` of the
         assignment and the evidence on the model without its constraints;
-        ``None`` for a partial MAP query) and ``solver_objective`` (the
+        ``None`` for a marginal MAP query that sums out variables) and ``solver_objective`` (the
         integer program's or toulbar2's objective value, in the backend's
         scale; ``None`` for the other methods).  ``mvr_viterbi`` solutions
         also have ``augmented`` (the decoded augmented path).
@@ -143,7 +153,7 @@ def map_query(
     conin.options.OptionsBugError
         If CONIN's code and its option table disagree (a bug in CONIN).
     NotImplementedError
-        For a partial MAP query (``variables``) with a method other than
+        For a marginal MAP query (``variables``) with a method other than
         ``variable_elimination``.
     ImportError
         If the method's backend is not installed (pytoulbar2 for
@@ -165,13 +175,14 @@ def map_query(
     >>> pgm = conin.examples.hidden_markov_model.sticky_hmm()
     >>> results = map_query(pgm, method="integer_program", evidence=["o0", "o1"], solver="glpk")  # doctest: +SKIP
     """
-    return fmap_query(
-        pgm,
+    kwds: dict[str, Any] = dict(
         method=method,
-        variables=variables,
         evidence=evidence,
         start=start,
         stop=stop,
         options=options,
         **option_keywords,
     )
+    if variables:
+        return mmap_query(pgm, variables=variables, **kwds)
+    return fmap_query(pgm, **kwds)

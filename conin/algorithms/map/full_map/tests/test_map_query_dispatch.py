@@ -17,7 +17,12 @@ from conin.constrained_models import ConstrainedGraphicalModel
 from conin.exceptions import InvalidInputError
 from conin.graphical_models.assignments import as_sequence
 from conin.algorithms.map import map_query
-from conin.algorithms.map.full_map.query_checks import map_query_args
+from conin.algorithms.map.query_checks import (
+    _hmm_time_range,
+    _representation_kind,
+    _structure_params,
+    map_query_args,
+)
 from conin.representations.variable_elimination import (
     VariableEliminationBNRepresentation,
     VariableEliminationDBNRepresentation,
@@ -143,7 +148,7 @@ def test_unknown_method_raises_value_error():
 )
 def test_method_to_representation_kind(method, options, kind):
     opts = _options(method, **options)
-    assert mq._representation_kind(method, _cmodel("hmm"), opts) == kind
+    assert _representation_kind(method, _cmodel("hmm"), opts) == kind
 
 
 @pytest.mark.parametrize(
@@ -159,7 +164,7 @@ def test_method_to_representation_kind(method, options, kind):
     ids=["oracle", "none", "recursive"],
 )
 def test_a_star_kind_depends_on_the_constraint_family(cmodel, kind):
-    assert mq._representation_kind("a_star", cmodel(), _options("a_star")) == kind
+    assert _representation_kind("a_star", cmodel(), _options("a_star")) == kind
 
 
 def test_unknown_ip_formulation_raises_value_error():
@@ -203,24 +208,24 @@ def test_structure_params(model, kind, kwds, params):
     observed = kwds.pop("evidence")
     if model == "hmm":
         # As in map_query: the HMM's stop is set from the observations first.
-        kwds["start"], kwds["stop"], _ = mq._hmm_time_range(observed, **kwds)
-    assert mq._structure_params(kind, _cmodel(model), nodes=(), **kwds) == params
+        kwds["start"], kwds["stop"], _ = _hmm_time_range(observed, **kwds)
+    assert _structure_params(kind, _cmodel(model), nodes=(), **kwds) == params
 
 
 @pytest.mark.parametrize(
     "stop,expected", [(None, (0, 4, OBSERVED)), (2, (0, 2, OBSERVED[:3]))]
 )
 def test_hmm_time_range(stop, expected):
-    assert mq._hmm_time_range(OBSERVED, 0, stop) == expected
+    assert _hmm_time_range(OBSERVED, 0, stop) == expected
 
 
 def test_hmm_time_range_of_sparse_observations():
-    assert mq._hmm_time_range(None, 0, 7) == (0, 7, None)
+    assert _hmm_time_range(None, 0, 7) == (0, 7, None)
 
 
 def test_hmm_time_range_stop_past_the_observations():
     with pytest.raises(InvalidInputError, match="past the last observation"):
-        mq._hmm_time_range(OBSERVED, 0, len(OBSERVED))
+        _hmm_time_range(OBSERVED, 0, len(OBSERVED))
 
 
 # ---------------------------------------------------------------------

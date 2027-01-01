@@ -40,7 +40,7 @@ REPRESENTATION_KINDS: dict[str, str | Callable[[ConstrainedModel, Any], str]] = 
 }
 """Method -> representation kind, or a function ``(cmodel, options) -> kind``."""
 
-MAP_METHODS = (
+FULL_MAP_METHODS = (
     "integer_program",
     "toulbar2",
     "a_star",
@@ -48,7 +48,10 @@ MAP_METHODS = (
     "variable_elimination",
     "mvr_viterbi",
 )
-"""The ``method`` values of :func:`~conin.algorithms.map.map_query`."""
+"""The ``method`` values of :func:`~conin.algorithms.map.map_query` (full MAP)."""
+
+MARGINAL_MAP_METHODS = ("variable_elimination",)
+"""Those of a marginal MAP query, ``map_query(variables=...)``."""
 
 LOG_PROBABILITY_METHODS = ("variable_elimination",)
 """The ``method`` values of :func:`~conin.algorithms.scoring.log_probability_query`."""

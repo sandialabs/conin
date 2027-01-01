@@ -20,7 +20,7 @@ by the representation registry: unsupported pairs raise its
 ``InvalidInputError``.
 """
 
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable
 from typing import Any
 
 import munch
@@ -29,14 +29,7 @@ from ovld import ovld
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.exceptions import InvalidInputError
 import conin.config
-from conin.graphical_models import (
-    DiscreteBayesianNetwork,
-    DynamicDiscreteBayesianNetwork,
-    GraphicalModel,
-    HiddenMarkovModel,
-)
-from conin.graphical_models.assignments import as_sequence
-from conin.graphical_models.dynamic_bayesian_network import check_unroll_start
+from conin.graphical_models import GraphicalModel
 from conin.representations.matvec import MatVecHMMRepresentation
 from conin.representations.mvr import MVRHMMRepresentation
 from conin.representations.oracle import OracleHMMRepresentation
@@ -52,12 +45,12 @@ from conin.representations.toulbar2 import (
     Toulbar2FactorRepresentation,
     Toulbar2HMMRepresentation,
 )
-from conin.representations.unrolled import DEFAULT_DBN_STOP, dbn_time_range, last_time
 from conin.representations.variable_elimination import (
     VariableEliminationHMMRepresentation,
     VariableEliminationRepresentation,
 )
 
+from conin.algorithms.map.query_checks import run_query
 from conin.algorithms.map.results import (
     MapQueryResults,
     RawMapResults,
@@ -69,185 +62,38 @@ from conin.algorithms.map.results import (
 from conin.algorithms.map.variable_elimination.solve import (
     _solve_variable_elimination,
 )
-from conin.representations.methods import (
-    MAP_METHODS,
-    check_method,
-    representation_kind,
-)
-from conin.util.progress import Progress, plural
-from conin.options import (
-    Context,
-    Options,
-    finish as finish_options,
-    parse,
-    start as start_options,
-    with_default,
-)
+from conin.representations.methods import FULL_MAP_METHODS, check_method
+from conin.options import Options, parse, with_default
 from .hmm_results import key_solutions_by_time, solve_unrolled_hmm
 from .oracle.a_star_hmm import _a_star
 from .pyomo.hmm_network_flow import _solve_network_flow
 from .pyomo.solve import _solve_pyomo
-from .query_checks import map_query_args
 from .recursive.a_star_hmm import _recursive_a_star
 from .toulbar2.solve import _solve_toulbar2
 from .unconstrained.viterbi_hmm import _viterbi
 
-METHODS = MAP_METHODS
+METHODS = FULL_MAP_METHODS
 """The ``method`` values of :func:`fmap_query`."""
-
-# ---------------------------------------------------------------------
-# Steps 1-3: normalise, pick the representation kind, build it
-# ---------------------------------------------------------------------
-
-
-def _context(cmodel: ConstrainedGraphicalModel) -> Context:
-    """The facts about the query that decide which options apply."""
-    model = cmodel.model
-    if isinstance(model, HiddenMarkovModel):
-        kind = "hmm"
-    elif isinstance(model, DynamicDiscreteBayesianNetwork):
-        kind = "dbn"
-    elif isinstance(model, DiscreteBayesianNetwork):
-        kind = "bn"
-    else:
-        kind = "mn"
-    return Context(model=kind, constrained=bool(cmodel.constraints))
-
-
-def _representation_kind(
-    method: str, cmodel: ConstrainedGraphicalModel, options: Options
-) -> str:
-    """Return the representation kind that ``method`` solves on ``cmodel``.
-
-    See :mod:`conin.representations.methods`: ``"integer_program"`` pops
-    ``ip_formulation`` from ``options`` (``None``/``"markov_network"`` ->
-    ``"pyomo"``, ``"strictly_feasible"`` -> ``"pyomo_strictly_feasible"``,
-    ``"network_flow"`` -> ``"pyomo_network_flow"``), and
-    ``"a_star"`` uses ``"recursive"`` for recursive constraints and
-    ``"oracle"`` otherwise.
-
-    Raises
-    ------
-    InvalidInputError
-        For an unknown ``ip_formulation``.
-    """
-    return representation_kind(method, cmodel, options)
-
-
-def _structure_params(
-    kind: str,
-    cmodel: ConstrainedGraphicalModel,
-    *,
-    start: int,
-    stop: int | None,
-    nodes: list[Any],
-) -> dict[str, Any]:
-    """The structure parameters of the ``kind`` representation for this query.
-
-    DBNs are unrolled over ``start..stop``.  ``stop=None`` means the latest
-    time of the ``nodes`` the query names (its evidence and variables), and
-    at least ``1``, the default of the DBN representations.  HMMs are
-    unrolled over ``start..stop`` (``stop`` is already set: see
-    :func:`_hmm_time_range`).  The other kinds have no structure parameters
-    here.
-    """
-    if kind not in (
-        "pyomo",
-        "pyomo_strictly_feasible",
-        "toulbar2",
-        "variable_elimination",
-    ):
-        return {}
-    if isinstance(cmodel.model, DynamicDiscreteBayesianNetwork):
-        if stop is None:
-            last = last_time(nodes)
-            stop = None if last is None else max(last, DEFAULT_DBN_STOP)
-        start, stop = dbn_time_range(start, stop)
-        return dict(start=start, stop=stop)
-    if isinstance(cmodel.model, HiddenMarkovModel):
-        return dict(start=start, stop=stop)
-    return {}
-
-
-def _observed_time_range(
-    observed: Sequence[Any], start: int, stop: int | None
-) -> tuple[int, int]:
-    """The times ``(start, stop)`` of a query on the observations ``observed`` (a list).
-
-    ``stop`` defaults to the last observation, ``len(observed) - 1``.
-
-    Raises
-    ------
-    InvalidInputError
-        If ``stop`` is past the last observation.
-    """
-    last = len(observed) - 1
-    if stop is None:
-        return start, last
-    if stop > last:
-        raise InvalidInputError(
-            f"stop={stop} is past the last observation (time {last})"
-        )
-    return start, stop
-
-
-def _hmm_observations(method: str, evidence: Any) -> list[Any] | None:
-    """Check the observations of an HMM query; return them as a list.
-
-    The observations are a list or tuple, or a dict keyed by the times
-    ``0..T-1``.  ``mvr_viterbi`` takes any ``{time: label}`` dict as sparse
-    observations (it returns ``None`` for a dict: the MVR Viterbi reads the
-    evidence itself).
-
-    Raises
-    ------
-    InvalidInputError
-        For any other evidence.
-    """
-    if method == "mvr_viterbi" and isinstance(evidence, dict):
-        return None
-    what = f"evidence (the observations) of map_query(method={method!r}) on an HMM"
-    return as_sequence(evidence, what)
-
-
-def _hmm_time_range(
-    observed: list[Any] | None, start: int, stop: int | None
-) -> tuple[int, int | None, list[Any] | None]:
-    """The times ``(start, stop)`` and the observations of an HMM query.
-
-    Every HMM method infers over ``start..stop``: ``stop`` defaults to the
-    last observation, and the observations after ``stop`` are dropped.
-    ``observed`` is ``None`` for the sparse observations of ``mvr_viterbi``,
-    whose ``stop`` may also be after the last observation.
-
-    Raises
-    ------
-    InvalidInputError
-        If ``stop`` is past the last (list) observation.
-    """
-    if observed is None:
-        return start, stop, None
-    start, stop = _observed_time_range(observed, start, stop)
-    return start, stop, observed[: stop + 1]
 
 
 def fmap_query(
     pgm: GraphicalModel | ConstrainedGraphicalModel,
     *,
     method: str,
-    variables: Collection[Any] | None = None,
     evidence: Any = None,
     start: int = 0,
     stop: int | None = None,
     options: Options | None = None,
     **option_keywords: Any,
 ) -> MapQueryResults:
-    """Compute a full MAP assignment: the MAP query behind :func:`~conin.algorithms.map.map_query`.
+    """Compute a full MAP assignment: the most likely states of all the variables.
 
-    The parameters, results and errors are those of
-    :func:`~conin.algorithms.map.map_query`, the public entry point, which
-    documents them.  The error messages and the progress output name
-    ``map_query``, the function that users call.
+    :func:`~conin.algorithms.map.map_query`, the public entry point, calls it
+    when no query variables are given, and documents the parameters, results
+    and errors.  (:func:`~conin.algorithms.map.marginal_map.mmap_query` finds
+    the states of some variables, with the others summed out.)  The error
+    messages and the progress output name ``map_query``, the function that
+    users call.
     """
     check_method(method, METHODS, "inference type")
     what = f"map_query(method={method!r})"
@@ -259,49 +105,16 @@ def fmap_query(
         found = conin.config.default_mip_solver
         if found is not None:
             opts = with_default(opts, what, solver=found)
-    cmodel = ConstrainedGraphicalModel.ensure(pgm)
-    start_options(opts, _context(cmodel), what)
-    observed = None
-    if isinstance(cmodel.model, (DynamicDiscreteBayesianNetwork, HiddenMarkovModel)):
-        check_unroll_start(start)
-    if isinstance(cmodel.model, HiddenMarkovModel):
-        observed = _hmm_observations(method, evidence)
-        start, stop, observed = _hmm_time_range(observed, start, stop)
-    kind = _representation_kind(method, cmodel, opts)
-    repn = cmodel.representation(
-        kind,
-        **_structure_params(
-            kind,
-            cmodel,
-            start=start,
-            stop=stop,
-            nodes=[
-                *(evidence if isinstance(evidence, dict) else ()),
-                *(variables or ()),
-            ],
-        ),
-    )
-    progress = Progress(
-        opts.progress if "progress" in type(opts).model_fields else False
-    )
-    progress(f"map_query(method={method!r}) on the {kind!r} representation")
-    query = map_query_args(
-        model=cmodel.model,
-        variables=variables,
+    return run_query(
+        pgm,
+        solve=_solve_map_query,
+        method=method,
         evidence=evidence,
-        observed=observed,
         start=start,
         stop=stop,
         options=opts,
-        progress=progress,
+        what=what,
     )
-    results = _solve_map_query(repn, query)
-    finish_options(opts, what)
-    progress(
-        f"Done: {results.termination_condition}, "
-        f"{plural(len(results.solutions), 'solution')}"
-    )
-    return results
 
 
 # ---------------------------------------------------------------------

@@ -36,10 +36,11 @@ Package layout
    ``conin.algorithms.learning`` and ``conin.algorithms.sampling`` are each
    organised by representation (``unconstrained``, ``pyomo``, ``toulbar2``,
    ``variable_elimination``, ``oracle``, ``recursive``, ``mvr``);
-   in ``conin.algorithms.map``, the full MAP algorithms and their query
-   ``fmap_query`` are in ``full_map``, which the public ``map_query`` calls,
-   and ``results`` and ``variable_elimination`` are beside it, to be shared
-   with marginal MAP;
+   in ``conin.algorithms.map``, the public ``map_query`` calls
+   ``full_map.fmap_query``, or ``marginal_map.mmap_query`` when query
+   variables are given, and what the two share is beside them (``results``,
+   ``query_checks``, whose ``run_query`` has the steps of a query, and
+   ``variable_elimination``);
    ``conin.algorithms.other_queries.mvr`` has the MVR satisfaction
    probability and first satisfaction time queries;
    ``conin.algorithms.scoring`` scores assignments (``log_potential``,
@@ -52,7 +53,7 @@ Package layout
    ``method=`` and the method's options, checks the query, runs the private
    algorithm and finishes its results (so every method gives the same
    guarantees). The algorithms themselves are private. (``mvr_marginal_map``
-   is still public, until marginal MAP gets a query function; learning and
+   is still public, until it is a method of ``map_query``; learning and
    sampling are to follow the same pattern.)
 ``conin.io``
    File I/O (UAI, CFN, JSON, BIF), all implemented in CONIN.

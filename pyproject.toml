@@ -104,5 +104,6 @@ follow_imports = "skip"
 module = [
   "conin.algorithms.feasibility.checks",
   "conin.algorithms.map.full_map.query",
+  "conin.algorithms.map.marginal_map.query",
 ]
 disable_error_code = ["no-redef"]

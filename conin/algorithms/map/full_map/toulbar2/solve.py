@@ -9,7 +9,6 @@ from typing import Any
 import munch
 from pyomo.common.timing import TicTocTimer
 
-from conin.algorithms.map.full_map.query_checks import reject_partial_query
 from conin.algorithms.map.results import (
     RawMapResults,
     RawSolution,
@@ -30,8 +29,8 @@ def _solve_toulbar2(
 ) -> RawMapResults:
     """Solve a MAP query on a ``"toulbar2"`` representation of an MN, BN or DBN.
 
-    ``q`` is the query of :func:`~conin.algorithms.map.map_query` (``variables``,
-    ``evidence`` and ``options``).  The options are ``solver_output``
+    ``q`` is the query of :func:`~conin.algorithms.map.full_map.fmap_query`
+    (``evidence`` and ``options``).  The options are ``solver_output``
     (show toulbar2's output: its verbosity 0 instead of -1), ``write_uai_file`` (write the
     UAI file that toulbar2 reads to this path), and the options of
     :func:`_solve_cfn`.  An HMM is solved as its unrolled
@@ -48,7 +47,6 @@ def _solve_toulbar2(
     verbose = 0 if o.solver_output else -1
     write_uai_file = o.write_uai_file
     with_evidence = o.get("solution_with_evidence")
-    reject_partial_query(q.variables, repn.nodes)
     solver_timer = TicTocTimer()
     solver_timer.tic(None)
     q.progress("Building the toulbar2 model")

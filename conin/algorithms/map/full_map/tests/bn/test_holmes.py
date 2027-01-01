@@ -26,14 +26,12 @@ mip_solver = default_mip_solver
 @needs_mip
 def test_holmes_bn_pyomo():
     example = examples.holmes_bn()
-    variables = None
     evidence = None
     q = expected_states("holmes_bn")
 
     results = map_query(
         example,
         method="integer_program",
-        variables=variables,
         evidence=evidence,
         solver=mip_solver,
     )
@@ -50,40 +48,11 @@ def test_holmes_bn_pyomo():
 @pytest.mark.skipif(not pytoulbar2_available, reason="pytoulbar2 not installed")
 def test_holmes_bn_toulbar2():
     example = examples.holmes_bn()
-    variables = None
     evidence = None
 
     results = map_query(
         example,
         method="toulbar2",
-        variables=variables,
         evidence=evidence,
     )
     assert results.solution.states == expected_states("holmes_bn")
-
-
-# ===============================================================================
-#
-# Partial MAP queries with variable elimination
-#
-# ===============================================================================
-
-
-@pytest.mark.parametrize(
-    "variables,evidence,expected",
-    [
-        (["B"], {"W": "w", "G": "g"}, {"B": "-b"}),
-        (["B"], {"A": "-a"}, {"B": "-b"}),
-        (["W", "G"], {"A": "a"}, {"W": "w", "G": "-g"}),
-        (["W", "G"], {"B": "b"}, {"W": "w", "G": "-g"}),
-        (["B"], {"R": "r", "W": "-w"}, {"B": "-b"}),
-    ],
-)
-def test_holmes_bn_variable_elimination(variables, evidence, expected):
-    results = map_query(
-        examples.holmes_bn(),
-        method="variable_elimination",
-        variables=variables,
-        evidence=evidence,
-    )
-    assert results.solution.states == expected

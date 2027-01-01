@@ -40,8 +40,14 @@ Highlights
   satisfaction queries in conin.algorithms.other_queries), with scoring in
   conin.algorithms.scoring and the feasibility checks in
   conin.algorithms.feasibility; the torch MVR code no longer loads with
-  import conin. The full MAP algorithms are in conin.algorithms.map.full_map,
-  whose fmap_query runs the queries of map_query.
+  import conin. map_query runs a full MAP query with
+  conin.algorithms.map.full_map.fmap_query, and a marginal MAP query
+  (variables=) with conin.algorithms.map.marginal_map.mmap_query.
+- map_query(variables=...) is always a marginal MAP query, which only
+  method="variable_elimination" supports: the other methods raise
+  NotImplementedError also if variables names every node (leave it out
+  instead). On an HMM, a query for some of the hidden nodes ("H", t) works
+  (it raised KeyError), and the states are a dict keyed by time.
 - The top-level conin package exports the everyday API (conin.__all__): the
   model and constrained model classes, the constraint helpers, map_query,
   log_probability_query, log_probability, log_potential, is_feasible,
@@ -745,8 +751,8 @@ Inference
   evidence and no longer forces a scope node to 1; an unsupported constraint family raises
   InvalidInputError (was TypeError).
 - The query-check messages changed: a partial variables query raises
-  RuntimeError("Partial MAP queries are only supported by
-  method='variable_elimination'; ...").
+  NotImplementedError("Marginal MAP queries (variables=...) are only
+  supported by method='variable_elimination', ...").
 - The pgmpy options prune_network and create_MN are removed: like any other
   unknown option, they raise TypeError for every method (False was accepted
   and True raised RuntimeError).

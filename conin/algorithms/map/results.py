@@ -104,7 +104,8 @@ class MapSolution:
         ``log P(x, e)`` (for an HMM, ``log P(hidden, observed)``), for a
         Markov network the sum of the log factors, ``log P(x, e) + log Z``.
         It is not renormalised by the probability of the constraints, so it
-        is comparable across methods.  ``None`` for a partial MAP query, and
+        is comparable across methods.  ``None`` for a marginal MAP query
+        that sums out variables, and
         from the functions that solve a backend model directly
         (``solve_*_map_query_model``), which do not see the model.  It is
         never ``-inf``: the scoring drops a solution of probability zero.
