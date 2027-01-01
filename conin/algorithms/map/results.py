@@ -104,13 +104,16 @@ class MapSolution:
         ``log P(x, e)`` (for an HMM, ``log P(hidden, observed)``), for a
         Markov network the sum of the log factors, ``log P(x, e) + log Z``.
         It is not renormalised by the probability of the constraints, so it
-        is comparable across methods.  ``None`` for a marginal MAP query
-        that sums out variables, and
+        is comparable across methods.  For a marginal MAP query it is the
+        log of the maximized marginal: the log of the sum of these scores'
+        exponentials over the states of the variables summed out that satisfy
+        the constraints, ``log P(q, e, C)`` (plus ``log Z`` for a Markov
+        network), where ``C`` is the event that the constraints hold.  ``None``
         from the functions that solve a backend model directly
         (``solve_*_map_query_model``), which do not see the model.  It is
         never ``-inf``: the scoring drops a solution of probability zero.
     solver_objective : float or None
-        The optimal objective value of the integer program or the toulbar2
+        The optimal objective value of the integer program, MINLP or toulbar2
         cost function network, in the backend's own scale (not comparable
         across methods); ``None`` for the other methods.
     """
@@ -224,7 +227,8 @@ def has_no_solution(results: MapQueryResults) -> bool:
 class RawSolution:
     """A solution as a method found it, before :func:`finish` (mutable, internal).
 
-    ``log_potential`` is a score the method computed itself (Viterbi and A*);
+    ``log_potential`` is a score the method computed itself (Viterbi, A* and
+    the marginal MAP methods);
     ``finish`` replaces it when it scores the solutions on the model.
     ``fields`` are the fields of a :class:`MapSolution` subclass
     (``variables``, ``augmented``).
@@ -343,7 +347,7 @@ def model_scorer(
 
     The assignment is the solution's ``states`` plus ``evidence``, restricted
     to ``nodes`` (the nodes of the model, unrolled for a DBN).  A solution
-    that does not cover ``nodes`` (a marginal MAP query) gets ``None``.
+    that does not cover ``nodes`` gets ``None``.
     """
 
     def score(soln: RawSolution) -> float | None:

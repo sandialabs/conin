@@ -24,6 +24,7 @@ from .docs import options_table
 from .inference import (
     AStarMapOptions,
     IntegerProgramMapOptions,
+    MINLPMapOptions,
     MVRViterbiMapOptions,
     Toulbar2MapOptions,
     VariableEliminationMapOptions,
@@ -43,6 +44,7 @@ __all__ = [
     "Context",
     "IntegerProgramMapOptions",
     "MCEMLearnOptions",
+    "MINLPMapOptions",
     "MVRBaumWelchLearnOptions",
     "MVRGeneralizedEMLearnOptions",
     "MVRViterbiMapOptions",

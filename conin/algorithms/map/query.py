@@ -52,6 +52,8 @@ def map_query(
                              recursive constraints
     ``viterbi``              ``"matvec"`` (no constraints)               HMM
     ``mvr_viterbi``          ``"mvr"`` (needs torch)                     HMM
+    ``minlp``                ``"pyomo_mmap_minlp"`` (marginal MAP only,  MN, BN, DBN, HMM
+                             linear constraints)
     ======================== =========================================== =======================
 
     Parameters
@@ -63,8 +65,9 @@ def map_query(
         The string name of the inference method.
     variables : list, optional
         The query variables of a marginal MAP query (``None`` or empty: a
-        full MAP query).  Only ``variable_elimination`` supports them; the
-        other methods raise ``NotImplementedError``.  Those of a dynamic
+        full MAP query).  Only ``variable_elimination`` and ``minlp`` support
+        them; the other methods raise ``NotImplementedError``, and so does
+        ``minlp`` without them.  Those of a dynamic
         Bayesian network are ``(variable, time)``, and those of a hidden
         Markov model the hidden nodes ``("H", time)``.
     evidence : dict or list, optional
@@ -105,8 +108,8 @@ def map_query(
 
         Two options say what the query prints (both ``False`` by default):
         ``solver_output=True`` shows the log of the outside solver that CONIN
-        calls (the MIP solver for ``integer_program``, toulbar2 for
-        ``toulbar2``), as that solver writes it; ``progress=True`` prints
+        calls (the MIP solver for ``integer_program``, the MINLP solver for
+        ``minlp``, toulbar2 for ``toulbar2``), as that solver writes it; ``progress=True`` prints
         CONIN's own steps, one line each with the seconds since the query
         started: building the model and its size, solving, the termination
         condition, and for ``a_star`` the search state every 100 iterations.
@@ -133,9 +136,10 @@ def map_query(
         ``variables`` are given),
         ``log_potential`` (:func:`conin.algorithms.scoring.log_potential` of the
         assignment and the evidence on the model without its constraints;
-        ``None`` for a marginal MAP query that sums out variables) and ``solver_objective`` (the
-        integer program's or toulbar2's objective value, in the backend's
-        scale; ``None`` for the other methods).  ``mvr_viterbi`` solutions
+        for a marginal MAP query, the log of the maximized marginal, which sums
+        over the assignments that satisfy the constraints) and ``solver_objective`` (the
+        integer program's, MINLP's or toulbar2's objective value, in the
+        backend's scale; ``None`` for the other methods).  ``mvr_viterbi`` solutions
         also have ``augmented`` (the decoded augmented path).
 
     Raises
@@ -154,7 +158,12 @@ def map_query(
         If CONIN's code and its option table disagree (a bug in CONIN).
     NotImplementedError
         For a marginal MAP query (``variables``) with a method other than
-        ``variable_elimination``.
+        ``variable_elimination`` and ``minlp``, for a full MAP query with
+        ``minlp``, or for ``minlp`` with constraints that are not linear in the
+        variables' indicators.
+    RuntimeError
+        If no MIP solver is available for ``integer_program``, or the solver
+        of ``minlp`` is not available.
     ImportError
         If the method's backend is not installed (pytoulbar2 for
         ``toulbar2``, torch for ``mvr_viterbi``).

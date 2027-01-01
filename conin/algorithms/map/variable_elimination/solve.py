@@ -31,6 +31,7 @@ def _max_product(
 
     ``variables`` are the query variables (default: every node not in
     ``evidence``); the other nodes that are not evidence are summed out.
+    The solution's ``log_potential`` is the log of the maximized sum.
     Evidence (with the constraint factors) of probability zero gives no
     solution.
     """
@@ -47,7 +48,10 @@ def _max_product(
             "Every assignment consistent with the evidence has probability zero "
             "(a zero of a factor, or a constraint factor that excludes it).",
         )
-    return RawMapResults(solutions=[RawSolution(states=states)], solve_time=solve_time)
+    return RawMapResults(
+        solutions=[RawSolution(states=states, log_potential=value)],
+        solve_time=solve_time,
+    )
 
 
 def _solve_variable_elimination(

@@ -10,6 +10,7 @@ from .base import Options
 from .inference import (
     AStarMapOptions,
     IntegerProgramMapOptions,
+    MINLPMapOptions,
     MVRViterbiMapOptions,
     Toulbar2MapOptions,
     VariableEliminationMapOptions,
@@ -29,6 +30,7 @@ OPTIONS: dict[tuple[str, str], type[Options]] = {
     ("map", "a_star"): AStarMapOptions,
     ("map", "viterbi"): ViterbiMapOptions,
     ("map", "mvr_viterbi"): MVRViterbiMapOptions,
+    ("map", "minlp"): MINLPMapOptions,
     (
         "log_probability",
         "variable_elimination",

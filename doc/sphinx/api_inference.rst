@@ -14,8 +14,8 @@ constraint families raises ``InvalidInputError``.
 Without ``variables``, a query is a full MAP query: the most likely states of
 all the variables. With ``variables=[...]`` it is a marginal MAP query: the
 most likely states of those variables, with the others summed out. Only
-``method="variable_elimination"`` supports it; the other methods raise
-``NotImplementedError``.
+``method="variable_elimination"`` and ``method="minlp"`` support it; the other
+methods raise ``NotImplementedError``.
 
 .. autofunction:: conin.algorithms.map.map_query
 
@@ -32,8 +32,8 @@ Two options say what a query prints, with the same meaning for every method
 that takes them (both ``False`` by default):
 
 - ``solver_output=True`` shows the log of the outside solver that CONIN calls
-  (the MIP solver for ``integer_program``, toulbar2 for ``toulbar2``), as
-  that solver writes it.
+  (the MIP solver for ``integer_program``, the MINLP solver for ``minlp``,
+  toulbar2 for ``toulbar2``), as that solver writes it.
 - ``progress=True`` prints CONIN's own steps, each line with the seconds
   since the query started, e.g. for ``map_query(abc_mn(),
   method="integer_program", solver="glpk", progress=True)``::
@@ -76,6 +76,11 @@ that takes them (both ``False`` by default):
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 .. options-table:: conin.options.MVRViterbiMapOptions
+
+``minlp`` (``MINLPMapOptions``)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.. options-table:: conin.options.MINLPMapOptions
 
 
 Results
@@ -147,8 +152,8 @@ Available Methods
    Uses the Toulbar2 cost-function-network backend.
 
 ``variable_elimination``
-   Uses CONIN's variable elimination (exact). It is the only method for
-   marginal MAP queries (``variables=``).
+   Uses CONIN's variable elimination (exact). It also answers marginal MAP
+   queries (``variables=``).
 
 ``a_star``
    Uses A* search for supported hidden Markov model inputs (oracle or smoek
@@ -163,6 +168,16 @@ Available Methods
    and enforced over the whole horizon, it searches only the reachable
    augmented states, in NumPy. The solution also has ``augmented`` (the
    decoded augmented path).
+
+``minlp``
+   Marginal MAP queries (``variables=``) only. Solves a mixed-integer
+   nonlinear program with a global solver that supports ``exp``: by default
+   Gurobi 12 or later, through Pyomo's ``gurobi_direct_minlp``. It takes
+   ``pyomo`` and ``smoek`` constraints that are linear in the indicators
+   ``model.V(node, state)``. The size of the program is exponential in the
+   number of variables that are summed out. The solution is optimal within the
+   solver's tolerances (Gurobi's ``MIPGap`` is ``1e-4`` by default; set it with
+   ``solver_options``).
 
 Backend models
 --------------

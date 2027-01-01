@@ -43,8 +43,13 @@ Highlights
   import conin. map_query runs a full MAP query with
   conin.algorithms.map.full_map.fmap_query, and a marginal MAP query
   (variables=) with conin.algorithms.map.marginal_map.mmap_query.
+- New "pyomo_mmap_minlp" representation (MN, BN, DBN and HMM): a MINLP for
+  marginal MAP queries with linear constraints on the query variables and the
+  variables that are summed out. map_query(variables=..., method="minlp")
+  solves it with a global MINLP solver (by default
+  solver="gurobi_direct_minlp", which needs gurobipy 12).
 - map_query(variables=...) is always a marginal MAP query, which only
-  method="variable_elimination" supports: the other methods raise
+  method="variable_elimination" and "minlp" support: the other methods raise
   NotImplementedError also if variables names every node (leave it out
   instead). On an HMM, a query for some of the hidden nodes ("H", t) works
   (it raised KeyError), and the states are a dict keyed by time.
@@ -752,7 +757,7 @@ Inference
   InvalidInputError (was TypeError).
 - The query-check messages changed: a marginal MAP query raises
   NotImplementedError("Marginal MAP queries (variables=...) are only
-  supported by method='variable_elimination', ...").
+  supported by the methods 'variable_elimination', 'minlp', ...").
 - The pgmpy options prune_network and create_MN are removed: like any other
   unknown option, they raise TypeError for every method (False was accepted
   and True raised RuntimeError).
@@ -905,9 +910,10 @@ Inference
   program; it was the IP objective, whose factors are
   normalised per factor, so it was not log P(x): -10.21 instead of -3.97 for
   the same HMM path). The backend's objective is solver_objective (the IP
-  objective, or toulbar2's primal bound, an integer cost). A marginal MAP query
-  (variable_elimination with variables=) gets log_potential None, as do the
-  solve_*_map_query_model functions, which do not see the model.
+  objective, or toulbar2's primal bound, an integer cost). The log_potential
+  of a marginal MAP query (variable_elimination or minlp with variables=) is
+  the log of the maximized marginal. The solve_*_map_query_model functions,
+  which do not see the model, get None.
 - The or_topas solutions of an HMM integer program (ip_formulation=
   "markov_network") are all converted to hidden states (only the first was;
   the others kept the unrolled ("H", t)/("E", t) keys).

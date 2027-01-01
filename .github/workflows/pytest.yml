@@ -193,9 +193,9 @@ jobs:
       - name: Test with pytest
         run: pytest -n auto -r s -vv ${{ matrix.solver == 'glpk' && '-m mip' || '' }} conin
 
-  # The Gurobi paths (the persistent solver, the lazy C5 cuts and or_topas's
-  # solution pool) need gurobipy, whose pip wheel comes with a size-limited
-  # license (2000 variables and constraints). Gurobi is then the default MIP
+  # The Gurobi paths (the persistent solver, the lazy C5 cuts, or_topas's
+  # solution pool and the marginal MAP MINLP) need gurobipy, whose pip wheel
+  # comes with a size-limited license (2000 variables and constraints). Gurobi is then the default MIP
   # solver, so only the tests that need it run here. The examples over that
   # size skip their integer programs on Gurobi
   # (TOO_BIG_FOR_GUROBI_TRIAL in conin/examples/tests/builders.py).
@@ -246,7 +246,9 @@ jobs:
             pytest --cov --cov-branch --cov-report=xml -r s -vv \
               conin/algorithms/map/full_map/tests/mn/test_abc.py \
               conin/algorithms/map/full_map/tests/test_map_query_examples.py \
-              conin/algorithms/map/full_map/pyomo/tests/test_cut_generation.py
+              conin/algorithms/map/full_map/pyomo/tests/test_cut_generation.py \
+              conin/algorithms/map/marginal_map/tests/test_mmap_query.py \
+              conin/representations/pyomo/tests/test_mmap_minlp.py
 
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v4

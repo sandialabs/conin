@@ -44,7 +44,11 @@ from conin.algorithms.map.results import (
     model_scorer,
     order_states,
 )
-from conin.algorithms.scoring import log_potential, log_probability
+from conin.algorithms.scoring import (
+    log_potential,
+    log_probability,
+    log_probability_query,
+)
 from conin.tests.optional import needs_mip, needs_torch
 from conin.util import try_import
 from conin.examples.tests.builders import in_family
@@ -645,12 +649,14 @@ def test_constrained_static_score_is_not_renormalised(method, options):
     )
 
 
-def test_marginal_map_query_has_no_log_potential():
+def test_marginal_map_query_log_potential_is_the_log_marginal():
     pgm = bex.cancer_bn()
     results = map_query(pgm, method="variable_elimination", variables=["Cancer"])
     _check_shape(results)
     assert set(results.solution.states) == {"Cancer"}
-    assert results.solution.log_potential is None
+    assert results.solution.log_potential == pytest.approx(
+        log_probability_query(pgm, results.solution.states)
+    )
 
 
 def test_toulbar2_without_pytoulbar2_raises_import_error(monkeypatch):

@@ -9,6 +9,7 @@ package that is installed but broken is found, so its tests fail instead of
 being skipped.)
 """
 
+import importlib.metadata
 import importlib.util
 
 import pytest
@@ -24,6 +25,21 @@ torch_installed = installed("torch")
 
 needs_pgmpy = pytest.mark.skipif(not pgmpy_installed, reason="pgmpy not installed")
 needs_torch = pytest.mark.skipif(not torch_installed, reason="torch not installed")
+
+
+def _gurobipy_major():
+    """The major version of gurobipy (0 if it is not installed)."""
+    try:
+        return int(importlib.metadata.version("gurobipy").split(".")[0])
+    except importlib.metadata.PackageNotFoundError:
+        return 0
+
+
+needs_gurobi_minlp = pytest.mark.skipif(
+    _gurobipy_major() < 12, reason="gurobipy (>= 12) not installed"
+)
+"""The test solves with ``method="minlp"`` (Pyomo's ``gurobi_direct_minlp``).
+CI's ``gurobi-tests`` job runs the files that use it."""
 
 
 needs_mip = pytest.mark.mip
