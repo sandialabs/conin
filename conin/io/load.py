@@ -37,8 +37,7 @@ def load_model(
         The type of model to create: only ``"conin"`` (the default).
     progress : bool, optional
         Print a line, with the seconds since the call started, when loading
-        starts and when it is done (``[    0.00 s] Loading ...``), as
-        :func:`~conin.inference.map_query` does.
+        starts and when it is done (``[    0.00 s] Loading ...``).
     **options
         Format-specific options for CONIN models.  CFN files accept
         ``cost_scale``; see

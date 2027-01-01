@@ -19,3 +19,12 @@ from .strictly_feasible_factor_repn.dbn import PyomoStrictlyFeasibleDBNRepresent
 from .strictly_feasible_factor_repn.hmm import PyomoStrictlyFeasibleHMMRepresentation
 
 from .hmm_network_flow import PyomoNetworkFlowHMMRepresentation
+
+from .mmap_minlp import (
+    PyomoMN_MMAP_MINLP_Representation,
+    build_pyomo_mn_mmap_minlp_representation,
+    PyomoBN_MMAP_MINLP_Representation,
+    PyomoDBN_MMAP_MINLP_Representation,
+    PyomoHMM_MMAP_MINLP_Representation,
+    PyomoMMAPMINLPRepresentation,
+)

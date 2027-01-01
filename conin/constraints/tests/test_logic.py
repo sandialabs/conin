@@ -1,7 +1,7 @@
 """The logical combinations of constraints of one family (conin.constraints.logic).
 
 Solving combinations is tested with the inference methods
-(``conin/algorithms/inference/tests/test_logic_constraints.py``); these
+(``conin/algorithms/map/full_map/tests/test_logic_constraints.py``); these
 tests check the combinations themselves.
 """
 

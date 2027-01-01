@@ -17,7 +17,8 @@ registry also decides which constraint families a constrained model accepts:
 a family is accepted for a model type if some builder is registered for it,
 and constraints of several families can be combined if one builder is
 registered for all of them (``smoek`` with ``pyomo`` for ``"pyomo"``,
-``"pyomo_strictly_feasible"`` and ``"pyomo_network_flow"``, with
+``"pyomo_strictly_feasible"``, ``"pyomo_network_flow"`` and
+``"pyomo_mmap_minlp"``, with
 ``toulbar2`` for ``"toulbar2"``, and with ``factor_oracle`` for
 ``"variable_elimination"``). The builder then applies
 the constraints family by family.
@@ -41,6 +42,10 @@ the constraints family by family.
      - HMM
      - ``pyomo``, ``smoek``
      - ``integer_program`` with ``ip_formulation="network_flow"``
+   * - ``"pyomo_mmap_minlp"``
+     - MN, BN, DBN, HMM
+     - ``pyomo``, ``smoek`` (linear constraints only)
+     - ``minlp`` (marginal MAP)
    * - ``"toulbar2"``
      - MN, BN, DBN, HMM
      - ``toulbar2``, ``smoek``

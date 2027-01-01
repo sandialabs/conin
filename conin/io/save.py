@@ -31,8 +31,7 @@ def save_model(
         Only ``"conin"`` (the default).
     progress : bool, optional
         Print a line, with the seconds since the call started, when saving
-        starts and when it is done (``[    0.00 s] Saving ...``), as
-        :func:`~conin.inference.map_query` does.
+        starts and when it is done (``[    0.00 s] Saving ...``).
 
     Raises
     ------

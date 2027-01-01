@@ -11,15 +11,14 @@
 * ``ImportError``: an optional dependency (pgmpy, pytoulbar2, torch, smoek,
   or_topas, ...) is not installed.
 * ``NotImplementedError`` (a ``RuntimeError``): the input is valid, but
-  CONIN does not support it, e.g. a partial MAP query with a method other
-  than variable elimination, or feasibility checks for Pyomo constraints.
+  CONIN does not support it, e.g. feasibility checks for Pyomo constraints.
 * ``RuntimeError``: a computation failed, e.g. no MIP solver is installed,
   or a sampler gave up.
 
 A MAP query whose solver fails, stops at a limit or finds fewer solutions
 than asked for does not raise: its result says so (``status``,
 ``termination_condition`` and ``termination_message``, see
-:mod:`conin.algorithms.inference.results`).
+:mod:`conin.algorithms.map.results`).
 
 :mod:`conin.io` raises :class:`ModelFileError` for a file whose content is
 malformed or invalid, and ``FileNotFoundError`` for a missing file.
@@ -41,7 +40,7 @@ class InfeasibleQueryError(InvalidInputError):
     solution (e.g. observations of probability zero).  ``map_query`` (and
     ``mvr_viterbi``/``mvr_marginal_map``) return their no-solution result
     instead (``solution=None``; see
-    :mod:`conin.algorithms.inference.results`).  The MVR queries that have no
+    :mod:`conin.algorithms.map.results`).  The MVR queries that have no
     such result raise it when no path satisfies the constraints:
     ``mvr_satisfaction_probability`` (for a constraint other than the
     target), ``mvr_satisfaction_time``, ``mvr_sample``, ``mvr_stopped_sample``

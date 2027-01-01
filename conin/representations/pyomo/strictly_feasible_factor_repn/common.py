@@ -26,7 +26,7 @@ from conin.util.constraint_data import merge_constraint_data
 from conin.util.var_wrapper import PyomoVarWrapper
 
 
-def _create_pyomo_map_query_model_strictly_feasible(
+def _create_pyomo_fmap_query_model_strictly_feasible(
     *,
     S: SDict,
     X: XDict,
@@ -176,7 +176,7 @@ class PyomoStrictlyFeasibleFactorRepresentation(Representation):
     ----------
     S, X, assignment, w : dict
         The factor representation (see
-        :func:`_create_pyomo_map_query_model_strictly_feasible`).
+        :func:`_create_pyomo_fmap_query_model_strictly_feasible`).
     var_index_map : dict or None
         Node -> internal variable name, or ``None`` (nodes used as-is).
     pgm : GraphicalModel
@@ -264,7 +264,7 @@ class PyomoStrictlyFeasibleFactorRepresentation(Representation):
         -------
         pyomo.environ.ConcreteModel
         """
-        model = _create_pyomo_map_query_model_strictly_feasible(
+        model = _create_pyomo_fmap_query_model_strictly_feasible(
             S=self.S,
             X=self.X,
             assignment=self.assignment,

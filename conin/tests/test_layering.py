@@ -28,7 +28,13 @@ LAYERS = [
     {"algorithms.results"},
     {"algorithms.feasibility"},
     {"algorithms.scoring"},
-    {"algorithms.inference"},
+    # What the full and marginal MAP queries share, the two queries, and
+    # map_query, which chooses between them.
+    {"algorithms.map.results", "algorithms.map.query_checks"},
+    {"algorithms.map.variable_elimination"},
+    {"algorithms.map.full_map"},
+    {"algorithms.map.marginal_map"},
+    {"algorithms.map"},
     {"algorithms.other_queries"},
     {"algorithms.sampling"},
     {"algorithms.learning"},
@@ -44,7 +50,7 @@ SHARED_LAYERS = (0, 2)
 # so that ``import conin`` does not import torch.
 TORCH_MODULES = (
     "conin.algorithms.util.mvr_kernels",
-    "conin.algorithms.inference.mvr.",
+    "conin.algorithms.map.full_map.mvr.",
     "conin.algorithms.learning.mvr.",
     "conin.algorithms.other_queries.mvr.",
     "conin.algorithms.sampling.mvr.",
@@ -132,10 +138,18 @@ def _imports(name):
 
 
 def _unit(name):
-    """``"graphical_models"`` for ``conin.graphical_models.x``; ``algorithms`` by subpackage."""
+    """``"graphical_models"`` for ``conin.graphical_models.x``; ``algorithms`` by subpackage.
+
+    The parts of ``conin.algorithms.map`` that have a layer of their own are
+    units too.
+    """
     parts = name.split(".")
     if len(parts) == 1:
         return "conin"
+    if parts[1:3] == ["algorithms", "map"] and len(parts) > 3:
+        unit = ".".join(parts[1:4])
+        if any(unit in layer for layer in LAYERS):
+            return unit
     if parts[1] == "algorithms" and len(parts) > 2:
         return f"algorithms.{parts[2]}"
     if parts[1:3] == ["util", "pgmpy"]:
@@ -320,7 +334,7 @@ def test_import_conin_does_not_import_torch():
         import sys
 
         import conin
-        import conin.algorithms.inference.mvr
+        import conin.algorithms.map.full_map.mvr
         import conin.algorithms.learning.mvr
         import conin.algorithms.other_queries.mvr
         import conin.algorithms.sampling.mvr

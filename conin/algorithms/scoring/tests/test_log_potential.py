@@ -258,7 +258,7 @@ def test_hmm(f):
     assert f(hmm, ["h0", "h1", "h1"], observed=["o0", "o1", "o0"]) == pytest.approx(
         expected
     )
-    # dicts keyed by time, as in map_query's HMM solutions
+    # dicts keyed by time
     assert f(
         hmm, {0: "h0", 1: "h1", 2: "h1"}, observed={0: "o0", 1: "o1", 2: "o0"}
     ) == pytest.approx(expected)
