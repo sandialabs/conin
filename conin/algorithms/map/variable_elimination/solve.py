@@ -60,8 +60,9 @@ def _solve_variable_elimination(
     """Solve a MAP query on a ``"variable_elimination"`` representation of an MN, BN or DBN.
 
     ``q`` is the query of :func:`~conin.algorithms.map.full_map.fmap_query` or
-    :func:`~conin.algorithms.map.marginal_map.mmap_query` (``variables``,
-    ``None`` for a full MAP query, ``evidence`` and ``options``).  The options are
+    :func:`~conin.algorithms.map.marginal_map.mmap_query` (the
+    :class:`~conin.representations.MAPQueryData` ``query`` and
+    ``options``).  The options are
     ``write_uai_file`` (save the factor model, with the constraint factors,
     to this file) and ``solution_with_evidence`` (add the evidence to
     ``solution.states``, as for the integer program and toulbar2).  An HMM is
@@ -79,8 +80,9 @@ def _solve_variable_elimination(
         f"Eliminating variables: {len(model.nodes)} variables, "
         f"{len(model.factors)} factors"
     )
-    raw = _max_product(model, variables=q.variables, evidence=q.evidence)
+    evidence = q.query.evidence
+    raw = _max_product(model, variables=q.query.variables, evidence=evidence)
     q.progress(f"Solved: {raw.termination_condition.value}")
-    if solution_with_evidence and q.evidence:
-        raw.map_states(lambda s: {**s.states, **q.evidence})
+    if solution_with_evidence and evidence:
+        raw.map_states(lambda s: {**s.states, **evidence})
     return raw

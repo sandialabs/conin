@@ -48,6 +48,13 @@ Highlights
   variables that are summed out. map_query(variables=..., method="minlp")
   solves it with a global MINLP solver (by default
   solver="gurobi_direct_minlp", which needs gurobipy 12).
+- map_query checks the evidence and the query variables before it builds the
+  representation, the same way for every method: an unknown evidence node
+  or state, an unknown query variable, or a query variable that is also
+  evidence raises InvalidInputError ("Unknown evidence variable ...",
+  "Unknown state ... of the evidence variable ...", "Unknown query variable
+  ...", "... is both a query variable and evidence").
+  The evidence of an MN, BN or DBN must be a dict.
 - map_query(variables=...) is always a marginal MAP query, which only
   method="variable_elimination" and "minlp" support: the other methods raise
   NotImplementedError also if variables names every node (leave it out
@@ -551,13 +558,21 @@ Representations (new)
 - conin.representations: Representation, register_representation,
   build_representation, supported_representations; kinds "pyomo",
   "pyomo_strictly_feasible", "pyomo_network_flow", "toulbar2",
-  "variable_elimination", "matvec", "oracle", "recursive", "mvr". Every
-  representation() call builds a new object; structure parameters (start,
-  stop, ...) are build arguments and per-query inputs go to create_model().
-  The create_model(evidence=...) of the "pyomo", "pyomo_strictly_feasible"
-  and "toulbar2" representations of an HMM takes the evidence of the
-  unrolled DBN ({("E", t): label}) or the observations as a list, as
-  map_query does.
+  "variable_elimination", "matvec", "oracle", "recursive",
+  "mvr". Every representation() call builds a new object;
+  structure parameters (start, stop, ...) are build arguments
+  and per-query inputs go to create_model().  The create_model
+  of the "pyomo", "pyomo_strictly_feasible", "toulbar2" and
+  "pyomo_mmap_minlp" representations takes one argument for the query,
+  a conin.representations.MAPQueryData: the evidence ({node: state};
+  for an HMM, the observations {("E", t): label} of the unrolled DBN),
+  the query variables and the nuisance variables, so every node is
+  one of the three.  map_query checks the query against the model
+  and builds it (conin.algorithms.map.query_checks.query_data); the
+  representations use it as it is and check nothing. Without a query,
+  the "pyomo", "pyomo_strictly_feasible" and "toulbar2" models have no
+  evidence. Constraint functions see data.variables (a list: every node
+  that is not evidence for a full MAP query) and data.evidence (a dict).
 - representation("oracle") is an OracleHMMRepresentation (model, hmm,
   constraints), representation("mvr") an MVRHMMRepresentation (model, mvrs:
   deep copies of prebuilt MVRs, aligned to the HMM) and

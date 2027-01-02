@@ -356,7 +356,12 @@ def test_viterbi_random_sparse_instances_match_brute_force(seed):
         ({7: "o0"}, 2, "outside the horizon"),
         ({}, None, "stop time or at least one"),
         ([], None, "must not be empty"),
-        (["o0", "not_an_observation"], None, "Unknown observable state"),
+        # Checked by map_query, as for every HMM method.
+        (
+            ["o0", "not_an_observation"],
+            None,
+            r"Unknown state 'not_an_observation' of the evidence variable \('E', 1\)",
+        ),
     ],
 )
 def test_viterbi_rejects_bad_horizon_or_observations(hmm, observed_arg, stop, message):

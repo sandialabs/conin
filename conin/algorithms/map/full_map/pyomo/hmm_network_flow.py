@@ -95,7 +95,7 @@ def _solve_network_flow(
         # The options allow num_solutions > 1 only with or_topas.
         assert o.num_solutions == 1
         raw = _lp_inference(repn, observed=q.observed, **options)
-    if isinstance(q.evidence, dict):
+    if q.keyed_by_time:
         key_solutions_by_time(raw)
     return raw
 

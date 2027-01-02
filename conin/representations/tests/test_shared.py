@@ -25,6 +25,7 @@ from conin.constraints import (
 from conin.constraints.base import constraint_families
 from conin.exceptions import InvalidInputError
 from conin.representations.base import apply_constraints
+from conin.representations.query import MAPQueryData
 from conin.representations.unrolled import (
     DEFAULT_DBN_STOP,
     UnrolledDBNMixin,
@@ -244,7 +245,7 @@ def _structure_fields_of(repn):
     data = (
         repn.constraint_data()
         if repn.kind == "variable_elimination"
-        else repn.constraint_data(evidence=None, variables=None)
+        else repn.constraint_data(MAPQueryData())
     )
     return _time_fields(data)
 

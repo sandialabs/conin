@@ -27,7 +27,6 @@ import munch
 from ovld import ovld
 
 from conin.constrained_models import ConstrainedGraphicalModel
-from conin.exceptions import InvalidInputError
 import conin.config
 from conin.graphical_models import GraphicalModel
 from conin.representations.matvec import MatVecHMMRepresentation
@@ -144,7 +143,9 @@ def _factor_solve(
 ) -> MapQueryResults:
     """Solve an MN, BN or DBN query; score the solutions on the (unrolled) model."""
     raw = order_states(solve(repn, q), repn.nodes)
-    return finish(raw, model_scorer(repn.pgm, evidence=q.evidence, nodes=repn.nodes))
+    return finish(
+        raw, model_scorer(repn.pgm, evidence=q.query.evidence, nodes=repn.nodes)
+    )
 
 
 def _unrolled_hmm_solve(
@@ -215,7 +216,7 @@ def _hmm_search(
 ) -> MapQueryResults:
     """Run an HMM search on the observations; key the solutions by time for dict evidence."""
     raw = search(repn, observed=q.observed, **options)
-    if isinstance(q.evidence, dict):
+    if q.keyed_by_time:
         key_solutions_by_time(raw)
     return finish(raw, hmm_scorer(repn.model, q.observed))
 
@@ -249,25 +250,19 @@ def _a_star_options(q: munch.Munch) -> dict[str, Any]:
 
 @ovld
 def _solve_map_query(repn: MVRHMMRepresentation, q):
-    # List observations are already cut at stop (q.observed); a dict is sparse.
-    evidence = q.evidence if q.observed is None else q.observed
-    if q.stop is not None:
-        time_horizon = q.stop + 1
-    elif isinstance(evidence, dict):
-        if not evidence:
-            raise InvalidInputError(
-                "mvr_viterbi needs a stop time or at least one observation"
-            )
-        time_horizon = max(evidence) + 1
+    # The observations are cut at stop: a list (q.observed), or sparse
+    # {time: label} (the evidence {("E", t): label}).
+    if q.observed is None:
+        evidence = {t: label for (_, t), label in q.query.evidence.items()}
     else:
-        time_horizon = None
+        evidence = q.observed
     # Imported here so that importing conin does not import torch.
     from conin.algorithms.map.full_map.mvr.viterbi import _mvr_viterbi
 
     raw = _mvr_viterbi(
         repn,
         evidence,
-        time_horizon=time_horizon,
+        time_horizon=q.stop + 1,
         return_augmented=True,
         device=q.options.device,
         **({} if q.options.dtype is None else dict(dtype=q.options.dtype)),

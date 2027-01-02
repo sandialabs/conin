@@ -202,12 +202,22 @@ Representations and dispatch
   ``write_uai_file``) are ``create_model()`` or algorithm options, and
   ``create_model()`` does not change the representation, so one
   representation can serve several queries.
+- The query is checked once, by ``run_query``
+  (``conin.algorithms.map.query_checks``), for ``fmap_query`` and
+  ``mmap_query``: it checks the evidence and the query variables against
+  the model (unrolled over ``start..stop``) and builds a ``MAPQueryData``
+  (``conin.representations.query``) in which every node is evidence, a
+  query variable or a nuisance variable, with the observations of an HMM as
+  the evidence ``{("E", t): label}``. The factor representations'
+  ``create_model()`` and the solvers use it as it is and check nothing, so
+  every method rejects a bad query with the same ``InvalidInputError``.
 - Constraint functions see the constrained model's ``data``: a shallow copy
   with the backend's fields set (``conin.util.constraint_data``). The time
   fields are the same everywhere: ``start``, ``stop`` and ``T`` for a DBN;
   ``start``, ``stop``, ``T`` and ``hmm = Munch(hidden_to_internal)`` for an HMM.
-  Backends add their own fields on top (``variables`` and ``evidence`` for
-  Pyomo and toulbar2, the index sets in ``hmm`` for network flow).
+  Backends add their own fields on top (the query's ``variables`` and
+  ``evidence`` for Pyomo, toulbar2 and the MINLP, the index sets in ``hmm``
+  for network flow).
 
 Decisions
 ---------

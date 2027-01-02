@@ -37,7 +37,6 @@ def test_network_flow_rejects_unsupported_model():
         map_query(
             mex.abc_mn(),
             method="integer_program",
-            evidence=["o0", "o1"],
             ip_formulation="network_flow",
         )
 

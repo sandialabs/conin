@@ -96,6 +96,12 @@ Registry
 
 .. autofunction:: conin.representations.base.apply_constraints
 
+Queries
+-------
+
+.. autoclass:: conin.representations.MAPQueryData
+   :members:
+
 Unrolled DBNs and HMMs
 ----------------------
 

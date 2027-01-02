@@ -30,7 +30,8 @@ def _solve_toulbar2(
     """Solve a MAP query on a ``"toulbar2"`` representation of an MN, BN or DBN.
 
     ``q`` is the query of :func:`~conin.algorithms.map.full_map.fmap_query`
-    (``evidence`` and ``options``).  The options are ``solver_output``
+    (the :class:`~conin.representations.MAPQueryData` ``query`` and
+    ``options``).  The options are ``solver_output``
     (show toulbar2's output: its verbosity 0 instead of -1), ``write_uai_file`` (write the
     UAI file that toulbar2 reads to this path), and the options of
     :func:`_solve_cfn`.  An HMM is solved as its unrolled
@@ -52,7 +53,7 @@ def _solve_toulbar2(
     q.progress("Building the toulbar2 model")
     try:
         model = repn.create_model(
-            evidence=q.evidence,
+            q.query,
             verbose=verbose,
             write_uai_file=write_uai_file,
         )

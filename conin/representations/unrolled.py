@@ -10,14 +10,15 @@ of a DBN or an HMM are built on the model unrolled over ``start..stop``
 * :func:`dbn_time_range` and :func:`hmm_time_range`: the default ``stop`` of
   a DBN and the check that an HMM has one;
 * :func:`last_time`: the latest time of the nodes a query names, which the
-  queries use as the default ``stop``;
-* :func:`unrolled_evidence` and :class:`ObservationsEvidenceMixin`: the
-  observations of an HMM as the evidence ``{("E", t): label}`` of its
-  unrolled DBN.
+  queries use as the default ``stop``.
+
+The queries pass the observations of an HMM to these representations as the
+evidence ``{("E", t): label}`` of its unrolled DBN
+(:class:`~conin.representations.MAPQueryData`).
 """
 
 import numbers
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping
 from typing import Any, cast
 
 import munch
@@ -114,54 +115,3 @@ class UnrolledHMMMixin(UnrolledDBNMixin):
     def structure_fields(self) -> munch.Munch:
         """``Munch(start, stop, T, hmm=Munch(hidden_to_internal))``."""
         return hmm_time_fields(self.start, self.stop, self.hidden_to_internal)
-
-
-def unrolled_evidence(
-    observed: Sequence[Any], start: int, stop: int
-) -> dict[tuple[str, int], Any]:
-    """The observations (a list) at the times ``start..stop`` as ``{("E", t): label}``.
-
-    These are the evidence of the HMM unrolled as a DBN, whose observed nodes
-    are ``("E", t)``.
-    """
-    return {("E", t): observed[t] for t in range(start, stop + 1)}
-
-
-class ObservationsEvidenceMixin:
-    """``create_model(evidence=...)`` of an unrolled HMM also takes the observations.
-
-    Put it before :class:`UnrolledHMMMixin` in the bases of an HMM
-    representation whose backend base class has ``create_model(*,
-    evidence=None, ...)``.  The evidence may be a dict ``{("E", t): label}``
-    on the unrolled DBN, as for the backend, or the observations as a list or
-    tuple indexed by time, as for :func:`~conin.algorithms.map.map_query`;
-    the observations at the times ``start..stop`` are then the evidence.
-    """
-
-    # Set by UnrolledHMMMixin.
-    start: int
-    stop: int
-
-    def create_model(
-        self,
-        *,
-        evidence: dict[Any, Any] | list[Any] | tuple[Any, ...] | None = None,
-        **kwds: Any,
-    ) -> Any:
-        """The backend model for one query (see the backend's ``create_model``).
-
-        Raises
-        ------
-        InvalidInputError
-            If ``evidence`` is a list or tuple without an observation at
-            every time ``start..stop``.
-        """
-        if isinstance(evidence, (list, tuple)):
-            if len(evidence) <= self.stop:
-                raise InvalidInputError(
-                    f"The observations end at time {len(evidence) - 1}, but this "
-                    f"representation is unrolled until stop={self.stop}"
-                )
-            evidence = unrolled_evidence(evidence, self.start, self.stop)
-        # The backend base class comes after this mixin in the MRO.
-        return super().create_model(evidence=evidence, **kwds)  # type: ignore[misc]

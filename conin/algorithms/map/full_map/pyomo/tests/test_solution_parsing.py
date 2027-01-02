@@ -33,6 +33,7 @@ from conin.algorithms.map.results import RawSolution
 from conin.algorithms.scoring import log_potential, log_probability
 from conin.algorithms.map.full_map.pyomo import IntegerProgramResults
 from conin.tests.optional import needs_mip
+from conin.representations.query import MAPQueryData
 
 solve_module = importlib.import_module("conin.algorithms.map.full_map.pyomo.solve")
 
@@ -73,7 +74,7 @@ def _set_mn_assignment(model, assignment):
 
 def _abc_model(evidence=None):
     repn = ConstrainedGraphicalModel(mex.abc_mn()).representation("pyomo")
-    return repn.create_model(evidence=evidence)
+    return repn.create_model(MAPQueryData.of(repn.nodes, evidence=evidence))
 
 
 def _network_flow_model(observed):

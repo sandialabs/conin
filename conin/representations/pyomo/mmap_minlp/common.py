@@ -51,9 +51,10 @@ from pyomo.gdp import Disjunction
 from pyomo.repn.standard_repn import generate_standard_repn
 
 from conin.constraints.base import Constraint
-from conin.exceptions import InfeasibleQueryError, InvalidInputError
+from conin.exceptions import InfeasibleQueryError
 from conin.representations.base import Representation
 from conin.representations.pyomo.constraints import apply_pyomo_constraints
+from conin.representations.query import MAPQueryData
 from conin.representations.pyomo.factor_repn.extract import (
     AssignmentDict,
     SDict,
@@ -372,6 +373,7 @@ def _create_pyomo_mmap_minlp_model(
     assignment: AssignmentDict,
     w: WDict,
     query: Sequence[Any],
+    nuisance: Sequence[Any],
     evidence: Mapping[Any, State],
     rows: Iterable[LinearRow] = (),
     var_index_map: Mapping[Any, Any] | None = None,
@@ -383,8 +385,10 @@ def _create_pyomo_mmap_minlp_model(
     #
     # query: the query variables Q_i (keys of S)
     #
-    # evidence[i]: the state of evidence variable i.  The variables that are
-    #           neither query nor evidence are the nuisance variables.
+    # nuisance: the nuisance variables (the keys of S that are neither query
+    #           nor evidence), which are summed out
+    #
+    # evidence[i]: the state of evidence variable i
     #
     # rows: linear constraints on the indicators of all the variables
     #
@@ -392,7 +396,6 @@ def _create_pyomo_mmap_minlp_model(
     #
     # W: the shift of the scenario log-likelihoods
     #
-    nuisance = [i for i in S if i not in set(query) and i not in evidence]
     scenarios = list(itertools.product(*(S[i] for i in nuisance)))
 
     factors, beta = _query_factors(
@@ -401,7 +404,7 @@ def _create_pyomo_mmap_minlp_model(
         w=w,
         query=query,
         evidence=evidence,
-        nuisance=nuisance,
+        nuisance=list(nuisance),
         scenarios=scenarios,
     )
     q_rows = _query_rows(
@@ -409,7 +412,7 @@ def _create_pyomo_mmap_minlp_model(
         S=S,
         query=query,
         evidence=evidence,
-        nuisance=nuisance,
+        nuisance=list(nuisance),
         scenarios=scenarios,
     )
 
@@ -477,7 +480,7 @@ def _create_pyomo_mmap_minlp_model(
     names = {i: i for i in S} if var_index_map is None else var_index_map
     model._mmap_data = MMAPData(
         query=list(query),
-        nuisance=nuisance,
+        nuisance=list(nuisance),
         node_of={i: node for node, i in names.items()},
         scenarios=scenarios,
         L=L.tolist(),
@@ -675,16 +678,15 @@ class PyomoMMAPMINLPRepresentation(Representation):
         """
         return munch.Munch()
 
-    def constraint_data(
-        self, *, evidence: Any = None, variables: Any = None
-    ) -> munch.Munch:
-        """The fields this representation adds to the constraint ``data`` for a query.
+    def constraint_data(self, query: MAPQueryData) -> munch.Munch:
+        """The fields this representation adds to the constraint ``data`` for ``query``.
 
-        ``variables`` and ``evidence`` plus :meth:`structure_fields`.  The
-        constraint functions see these fields set on a copy of the
-        constrained model's ``data`` (or just these fields if it has none).
+        ``variables`` and ``evidence`` (:meth:`~conin.representations.MAPQueryData.constraint_fields`)
+        plus :meth:`structure_fields`.  The constraint functions see these
+        fields set on a copy of the constrained model's ``data`` (or just
+        these fields if it has none).
         """
-        fields = munch.Munch(variables=variables, evidence=evidence)
+        fields = query.constraint_fields()
         fields.update(self.structure_fields())
         return fields
 
@@ -692,28 +694,7 @@ class PyomoMMAPMINLPRepresentation(Representation):
         """The internal variable name of ``node``."""
         return node if self.var_index_map is None else self.var_index_map[node]
 
-    def _check_query(
-        self, variables: Iterable[Any] | None, evidence: Mapping[Any, Any]
-    ) -> list[Any]:
-        """Return the query nodes; raise if the query does not fit the model."""
-        for node, value in evidence.items():
-            if node not in self.nodes:
-                raise InvalidInputError(f"Unknown evidence node {node!r}")
-            if State(value) not in self.S[self._index(node)]:
-                raise InvalidInputError(f"Node {node!r} has no state {value!r}")
-        if variables is None:
-            return [node for node in self.nodes if node not in evidence]
-        query = list(dict.fromkeys(variables))
-        for node in query:
-            if node not in self.nodes:
-                raise InvalidInputError(f"Unknown query variable {node!r}")
-            if node in evidence:
-                raise InvalidInputError(f"Query variable {node!r} is in the evidence")
-        return query
-
-    def _constraint_rows(
-        self, *, evidence: Mapping[Any, Any], variables: Any
-    ) -> list[LinearRow]:
+    def _constraint_rows(self, query: MAPQueryData) -> list[LinearRow]:
         """Call the constraint functions, and return their linear constraints."""
         model = pe.ConcreteModel()
         model.q = pe.Var(
@@ -727,42 +708,33 @@ class PyomoMMAPMINLPRepresentation(Representation):
                 for v in self.S[self._index(node)]
             }
         )
-        for node, value in evidence.items():
+        for node, value in query.evidence.items():
             model.V(node, State(value)).fix(1)
 
         model = apply_pyomo_constraints(
             pgm=self.pgm,
             constraints=self.constraints,
             model=model,
-            data=merge_constraint_data(
-                self.data,
-                self.constraint_data(evidence=evidence or None, variables=variables),
-            ),
+            data=merge_constraint_data(self.data, self.constraint_data(query)),
         )
-        own = [(self._index(node), State(value)) for node, value in evidence.items()]
+        own = [
+            (self._index(node), State(value)) for node, value in query.evidence.items()
+        ]
         return linear_rows(model, q, own)
 
-    def create_model(
-        self,
-        *,
-        evidence: dict[Any, Any] | None = None,
-        variables: Iterable[Any] | None = None,
-        W: float | None = None,
-    ) -> Any:
+    def create_model(self, query: MAPQueryData, *, W: float | None = None) -> Any:
         """Build a fresh Pyomo model for one marginal MAP query.
 
-        The nodes that are in neither ``variables`` nor ``evidence`` are summed
-        out.  The model has variables and constraints for each of their
-        configurations, so its size is exponential in their number.
+        The nuisance variables of ``query`` are summed out.  The model has
+        variables and constraints for each of their configurations, so its
+        size is exponential in their number.
 
         Parameters
         ----------
-        evidence : dict, optional
-            ``{node: state}``.
-        variables : list, optional
-            The query variables; ``None`` for every node that is not in the
-            evidence (a MAP query).  The constraint functions see them as
-            ``data.variables``.
+        query : MAPQueryData
+            The evidence, query variables and nuisance variables, checked by
+            the caller (:func:`~conin.algorithms.map.map_query`).  The
+            constraint functions see ``data.variables`` and ``data.evidence``.
         W : float, optional
             The shift of the scenario log-likelihoods.  It scales the
             objective but does not change the optimal solutions.  The
@@ -780,8 +752,6 @@ class PyomoMMAPMINLPRepresentation(Representation):
 
         Raises
         ------
-        InvalidInputError
-            If ``variables`` or ``evidence`` do not fit the model.
         InfeasibleQueryError
             If every scenario is found to be infeasible or to have probability
             zero while the model is built.  Otherwise, the model is infeasible
@@ -789,21 +759,17 @@ class PyomoMMAPMINLPRepresentation(Representation):
         NotImplementedError
             For constraints that are not linear in ``model.V(...)``.
         """
-        evidence = evidence or {}
-        variables = None if variables is None else list(variables)
-        query = self._check_query(variables, evidence)
-        rows = (
-            self._constraint_rows(evidence=evidence, variables=variables)
-            if self.constraints
-            else []
-        )
+        rows = self._constraint_rows(query) if self.constraints else []
         return _create_pyomo_mmap_minlp_model(
             S=self.S,
             X=self.X,
             assignment=self.assignment,
             w=self.w,
-            query=[self._index(node) for node in query],
-            evidence={self._index(n): State(value) for n, value in evidence.items()},
+            query=[self._index(node) for node in query.variables],
+            nuisance=[self._index(node) for node in query.nuisance],
+            evidence={
+                self._index(n): State(value) for n, value in query.evidence.items()
+            },
             rows=rows,
             var_index_map=self.var_index_map,
             W=W,

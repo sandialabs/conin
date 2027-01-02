@@ -191,14 +191,18 @@ constrained model's representation and solve it yourself:
 
    import pyomo.environ as pyo
    from conin import ConstrainedGraphicalModel
+   from conin.representations import MAPQueryData
 
    cmodel = ConstrainedGraphicalModel(pgm)
-   model = cmodel.representation("pyomo").create_model(evidence={"A": 0})
+   repn = cmodel.representation("pyomo")
+   model = repn.create_model(MAPQueryData.of(repn.nodes, evidence={"A": 0}))
    # ... add constraints to model ...
    pyo.SolverFactory("glpk").solve(model)
 
 ``model.V(node, state)`` is the indicator variable of each node's state. The
-representations are listed in :doc:`api_representations`. The variable
+query (:class:`~conin.representations.MAPQueryData`) is used as it is: unlike
+``map_query``, ``create_model`` does not check that its nodes and states are
+the model's. The representations are listed in :doc:`api_representations`. The variable
 elimination itself is public:
 
 .. automodule:: conin.algorithms.util.variable_elimination
