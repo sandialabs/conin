@@ -31,6 +31,7 @@ from conin.graphical_models import DiscreteBayesianNetwork, DiscreteMarkovNetwor
 from conin.graphical_models.base import StateSpace
 from conin.io.uai import _uai_text
 from conin.representations.base import Representation, apply_constraints
+from conin.representations.query import MAPQueryData
 from conin.util import try_import, State
 from conin.util.constraint_data import merge_constraint_data
 from conin.util.var_wrapper import PyomoVarWrapper
@@ -204,24 +205,22 @@ class Toulbar2FactorRepresentation(Representation):
         """
         return munch.Munch()
 
-    def constraint_data(
-        self, *, evidence: Any = None, variables: Any = None
-    ) -> munch.Munch:
-        """The fields this representation adds to the constraint ``data`` for a query.
+    def constraint_data(self, query: MAPQueryData) -> munch.Munch:
+        """The fields this representation adds to the constraint ``data`` for ``query``.
 
-        ``variables`` and ``evidence`` plus :meth:`structure_fields`.  The
-        constraint functions see these fields set on a copy of the
-        constrained model's ``data`` (or just these fields if it has none).
+        ``variables`` and ``evidence`` (:meth:`~conin.representations.MAPQueryData.constraint_fields`)
+        plus :meth:`structure_fields`.  The constraint functions see these
+        fields set on a copy of the constrained model's ``data`` (or just
+        these fields if it has none).
         """
-        fields = munch.Munch(variables=variables, evidence=evidence)
+        fields = query.constraint_fields()
         fields.update(self.structure_fields())
         return fields
 
     def create_model(
         self,
+        query: MAPQueryData | None = None,
         *,
-        evidence: dict[Any, Any] | None = None,
-        variables: Any = None,
         verbose: int = -1,
         write_uai_file: str | None = None,
     ) -> Any:
@@ -229,10 +228,12 @@ class Toulbar2FactorRepresentation(Representation):
 
         Parameters
         ----------
-        evidence : dict, optional
-            ``{node: state}``; each node is assigned with ``CFN.Assign``.
-        variables : list, optional
-            Passed to the constraint functions as ``data.variables``.
+        query : MAPQueryData, optional
+            The evidence and the query variables, checked by the caller
+            (:func:`~conin.algorithms.map.map_query`).  Each evidence node is
+            assigned with ``CFN.Assign``, and the constraint functions see
+            ``data.variables`` and ``data.evidence``.  The default is no
+            evidence.
         verbose : int, optional
             The toulbar2 verbosity (``-1``: no messages).
         write_uai_file : str, optional
@@ -254,21 +255,18 @@ class Toulbar2FactorRepresentation(Representation):
         model.V = Toulbar2VarWrapper(pgm)
         model.states = {i: pgm.states_of(name) for i, name in enumerate(pgm.nodes)}
 
-        model.V_evidence = set()
-        if evidence:
-            for k, v in evidence.items():
-                model.Assign(model.V[k], pgm.states_of(k).index(v))
-                model.V_evidence.add(k)
+        if query is None:
+            query = MAPQueryData.of(self.nodes)
+        model.V_evidence = set(query.evidence)
+        for k, v in query.evidence.items():
+            model.Assign(model.V[k], pgm.states_of(k).index(v))
 
         if self.constraints:
             apply_toulbar2_constraints(
                 pgm=self.pgm,
                 constraints=self.constraints,
                 model=model,
-                data=merge_constraint_data(
-                    self.data,
-                    self.constraint_data(evidence=evidence, variables=variables),
-                ),
+                data=merge_constraint_data(self.data, self.constraint_data(query)),
             )
 
         return model

@@ -211,6 +211,22 @@ def test_unknown_method():
         mmap_query(mex.abc_mn(), method="typo", variables=["A"])
 
 
+@pytest.mark.parametrize("method", list(MARGINAL_MAP_METHODS))
+@pytest.mark.parametrize(
+    "variables,evidence,match",
+    [
+        (["X"], None, "Unknown query variable 'X'"),
+        (["A"], {"X": 0}, "Unknown evidence variable 'X'"),
+        (["A"], {"B": 9}, "Unknown state 9 of the evidence variable 'B'"),
+        (["A"], {"A": 0}, "'A' is both a query variable and evidence"),
+    ],
+)
+def test_invalid_queries(method, variables, evidence, match):
+    # Checked before the query is solved, so also without the MINLP solver.
+    with pytest.raises(InvalidInputError, match=match):
+        mmap_query(mex.abc_mn(), method=method, variables=variables, evidence=evidence)
+
+
 def test_variables_are_needed():
     with pytest.raises(InvalidInputError, match="at least one variable"):
         _ve(mex.abc_mn(), variables=[])

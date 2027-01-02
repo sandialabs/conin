@@ -20,6 +20,7 @@ from conin.constraints import (
     toulbar2_constraint_fn,
 )
 from conin.algorithms.map import map_query
+from conin.representations.query import MAPQueryData
 from conin.util.progress import messages
 from conin.util import try_import
 from conin.tests.optional import needs_mip
@@ -43,13 +44,14 @@ _CLASSES = {
 }
 
 # The fields each representation adds (what the functions saw before, when
-# the application data was dropped).
+# the application data was dropped), besides the query's ``variables`` (by
+# default, every node) and ``evidence`` (by default, none).
 _FIELDS = {
-    ("pyomo", "mn"): dict(variables=None, evidence=None),
-    ("pyomo", "dbn"): dict(start=0, stop=2, variables=None, evidence=None, T=[0, 1, 2]),
-    ("pyomo", "hmm"): dict(start=0, stop=1, variables=None, evidence=None),
-    ("toulbar2", "bn"): dict(variables=None, evidence=None),
-    ("toulbar2", "hmm"): dict(start=0, stop=1, variables=None, evidence=None),
+    ("pyomo", "mn"): dict(),
+    ("pyomo", "dbn"): dict(start=0, stop=2, T=[0, 1, 2]),
+    ("pyomo", "hmm"): dict(start=0, stop=1),
+    ("toulbar2", "bn"): dict(),
+    ("toulbar2", "hmm"): dict(start=0, stop=1),
 }
 
 
@@ -85,9 +87,11 @@ def test_application_data_reaches_the_constraint_functions(kind, model):
     seen = []
     app = munch.Munch(k=3)
     cmodel = cls(make(), _recorder(kind, seen), data=app)
-    cmodel.representation(kind, **params).create_model()
+    repn = cmodel.representation(kind, **params)
+    repn.create_model()
     (data,) = seen
     assert data.k == 3
+    assert data.variables == list(repn.nodes) and data.evidence == {}
     for key, value in _FIELDS[kind, model].items():
         assert data[key] == value
     # The representation sets its fields on a copy: the user's object is
@@ -101,8 +105,9 @@ def test_without_application_data_the_fields_are_unchanged(kind):
         pytest.skip("pytoulbar2 not installed")
     seen = []
     cmodel = ConstrainedGraphicalModel(mex.abc_mn(), _recorder(kind, seen))
-    cmodel.representation(kind).create_model(evidence={"B": 0})
-    assert seen == [munch.Munch(variables=None, evidence={"B": 0})]
+    repn = cmodel.representation(kind)
+    repn.create_model(MAPQueryData.of(repn.nodes, evidence={"B": 0}))
+    assert seen == [munch.Munch(variables=["A", "C"], evidence={"B": 0})]
 
 
 def test_a_representation_field_replaces_an_application_field():

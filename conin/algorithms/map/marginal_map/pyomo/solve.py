@@ -22,8 +22,8 @@ def _solve_mmap_minlp(
     """Solve a marginal MAP query on a ``"pyomo_mmap_minlp"`` representation.
 
     ``q`` is the query of :func:`~conin.algorithms.map.marginal_map.mmap_query`
-    (``variables``, ``evidence`` and ``options``), with the evidence on the
-    nodes of ``repn``.  The MINLP has the indicators ``model.V`` and the
+    (the :class:`~conin.representations.MAPQueryData` ``query`` on the
+    nodes of ``repn``, and ``options``).  The MINLP has the indicators ``model.V`` and the
     objective ``model.o`` of the full MAP integer programs, so it is solved by
     the same function, with a solver that supports ``exp``.  Its indicators
     are those of the query variables, so ``solution_with_evidence`` adds the
@@ -43,6 +43,7 @@ def _solve_mmap_minlp(
     solver, solver_options = o.solver, o.solver_options
     solver_output = o.solver_output
     solution_with_evidence = o.get("solution_with_evidence")
+    evidence = q.query.evidence
 
     # Checked before building the model, which can be large.
     if not pe.SolverFactory(solver).available(exception_flag=False):
@@ -53,7 +54,7 @@ def _solve_mmap_minlp(
 
     q.progress("Building the marginal MAP MINLP")
     try:
-        model = repn.create_model(evidence=q.evidence, variables=q.variables)
+        model = repn.create_model(q.query)
     except InfeasibleQueryError:
         q.progress("Every assignment is infeasible or has probability zero")
         return RawMapResults.none(None)
@@ -70,10 +71,10 @@ def _solve_mmap_minlp(
     )
     for soln in raw.solutions:
         soln.log_potential = _log_marginal(
-            model, {**soln.states, **(q.evidence or {})}, log_potential
+            model, {**soln.states, **evidence}, log_potential
         )
-    if solution_with_evidence and q.evidence:
-        raw.map_states(lambda s: {**s.states, **q.evidence})
+    if solution_with_evidence and evidence:
+        raw.map_states(lambda s: {**s.states, **evidence})
     return raw
 
 

@@ -273,7 +273,8 @@ def _solve_pyomo(
     """Solve a MAP query on a ``"pyomo"`` or ``"pyomo_strictly_feasible"`` representation of an MN, BN or DBN.
 
     ``q`` is the query of :func:`~conin.algorithms.map.full_map.fmap_query`
-    (``evidence`` and ``options``).  The options are
+    (the :class:`~conin.representations.MAPQueryData` ``query`` and
+    ``options``).  The options are
     ``use_cut_generation`` (omit the c5 constraints and generate them as cuts
     with gurobi) and the options of :func:`_solve_ip_model`.
     An HMM is solved as its unrolled DBN
@@ -283,14 +284,14 @@ def _solve_pyomo(
     """
     o = q.options
     q.progress(f"Building the integer program ({o.ip_formulation})")
-    model = repn.create_model(evidence=q.evidence, omit_c5=o.use_cut_generation)
+    model = repn.create_model(q.query, omit_c5=o.use_cut_generation)
     q.progress(
         f"Built: {model.nvariables()} variables, {model.nconstraints()} constraints"
     )
     return _solve_ip_model(
         model,
         progress=q.progress,
-        evidence=q.evidence,
+        evidence=q.query.evidence,
         solver=o.solver,
         solver_output=o.solver_output,
         solution_with_evidence=o.get("solution_with_evidence"),

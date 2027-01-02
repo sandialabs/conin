@@ -17,7 +17,7 @@ from conin.graphical_models import (
     DynamicDiscreteBayesianNetwork,
     HiddenMarkovModel,
 )
-from conin.representations import supported_representations
+from conin.representations import MAPQueryData, supported_representations
 from conin.representations.pyomo import (
     PyomoBNRepresentation,
     PyomoDBNRepresentation,
@@ -179,7 +179,7 @@ def test_evidence_does_not_change_the_representation(kind):
     cmodel = ConstrainedGraphicalModel(mex.abc_mn())
     repn = cmodel.representation(kind)
     S_before = {k: list(v) for k, v in repn.S.items()}
-    M1 = repn.create_model(evidence={"B": 0})
+    M1 = repn.create_model(MAPQueryData.of(repn.nodes, evidence={"B": 0}))
     assert M1.V("B", 0).is_fixed()
     M2 = repn.create_model()
     assert not any(var.is_fixed() for var in M2.q.values())
@@ -216,16 +216,14 @@ def _fixed_variables(model):
 
 
 @pytest.mark.parametrize("kind", FACTOR_KINDS)
-def test_hmm_create_model_takes_the_observations(kind):
+def test_hmm_create_model_fixes_the_observations(kind):
+    # The observations are the evidence on the unrolled E nodes.
     observed = ["o0", "o0", "o1", "o0", "o0"]
     repn = hex_.sticky_hmm().representation(kind, stop=4)
-    dbn_evidence = {("E", t): o for t, o in enumerate(observed)}
-    expected = _fixed_variables(repn.create_model(evidence=dbn_evidence))
-    assert expected
-    assert _fixed_variables(repn.create_model(evidence=observed)) == expected
-    assert _fixed_variables(repn.create_model(evidence=tuple(observed))) == expected
-    with pytest.raises(InvalidInputError, match="unrolled until stop=4"):
-        repn.create_model(evidence=observed[:4])
+    evidence = {("E", t): o for t, o in enumerate(observed)}
+    model = repn.create_model(MAPQueryData.of(repn.nodes, evidence=evidence))
+    assert all(model.V(node, State(o)).is_fixed() for node, o in evidence.items())
+    assert not any(model.V("H", t, "h0").is_fixed() for t in range(5))
 
 
 def test_network_flow_structure_params_variable_domains():
@@ -256,17 +254,22 @@ def _recording_constraint(seen):
 def test_constraint_data_mn(kind):
     seen = []
     cmodel = ConstrainedGraphicalModel(mex.abc_mn(), _recording_constraint(seen))
-    cmodel.representation(kind).create_model(evidence={"B": 0})
-    assert seen == [munch.Munch(variables=None, evidence={"B": 0})]
+    repn = cmodel.representation(kind)
+    repn.create_model(MAPQueryData.of(repn.nodes, evidence={"B": 0}))
+    assert seen == [munch.Munch(variables=["A", "C"], evidence={"B": 0})]
 
 
 @pytest.mark.parametrize("kind", FACTOR_KINDS)
 def test_constraint_data_dbn(kind):
     seen = []
     cmodel = ConstrainedGraphicalModel(dex.weather_dbn(), _recording_constraint(seen))
-    cmodel.representation(kind, start=0, stop=2).create_model()
+    repn = cmodel.representation(kind, start=0, stop=2)
+    repn.create_model()
+    # By default, every node is a query variable.
     assert seen == [
-        munch.Munch(start=0, stop=2, variables=None, evidence=None, T=[0, 1, 2])
+        munch.Munch(
+            start=0, stop=2, variables=list(repn.nodes), evidence={}, T=[0, 1, 2]
+        )
     ]
 
 
@@ -276,12 +279,13 @@ def test_constraint_data_hmm(kind):
     hmm = hex_.sticky_hmm()
     cmodel = ConstrainedGraphicalModel(hmm, _recording_constraint(seen))
     evidence = {("E", 0): "o0", ("E", 1): "o1"}
-    cmodel.representation(kind, stop=1).create_model(evidence=evidence)
+    repn = cmodel.representation(kind, stop=1)
+    repn.create_model(MAPQueryData.of(repn.nodes, evidence=evidence))
     assert seen == [
         munch.Munch(
             start=0,
             stop=1,
-            variables=None,
+            variables=[("H", 0), ("H", 1)],
             evidence=evidence,
             T=[0, 1],
             hmm=munch.Munch(
@@ -371,7 +375,9 @@ def _count_constraint(name, state):
 
 def _create_pyomo_model(cmodel, kind):
     if kind in FACTOR_KINDS:
-        return cmodel.representation(kind, stop=2).create_model(evidence=["o0"] * 3)
+        repn = cmodel.representation(kind, stop=2)
+        evidence = {("E", t): "o0" for t in range(3)}
+        return repn.create_model(MAPQueryData.of(repn.nodes, evidence=evidence))
     return cmodel.representation(kind).create_model(observed=["o0"] * 3)
 
 

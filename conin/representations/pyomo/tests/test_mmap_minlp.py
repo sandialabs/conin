@@ -14,7 +14,7 @@ import conin.examples.hidden_markov_model as hex_
 import conin.examples.markov_network as mex
 from conin.constrained_models import ConstrainedGraphicalModel
 from conin.constraints import pyomo_constraint_fn, smoek_constraint_fn
-from conin.exceptions import InfeasibleQueryError, InvalidInputError
+from conin.exceptions import InfeasibleQueryError
 from conin.graphical_models import DiscreteFactor, DiscreteMarkovNetwork
 from conin.representations.pyomo import (
     PyomoBN_MMAP_MINLP_Representation,
@@ -23,10 +23,17 @@ from conin.representations.pyomo import (
     PyomoMN_MMAP_MINLP_Representation,
     build_pyomo_mn_mmap_minlp_representation,
 )
+from conin.representations.query import MAPQueryData
 from conin.tests.optional import needs_gurobi_minlp
 
 KIND = "pyomo_mmap_minlp"
 TOL = 1e-7
+
+
+def create(repn, variables=None, evidence=None, **kwds):
+    """``repn.create_model`` for the query ``variables`` and ``evidence``."""
+    query = MAPQueryData.of(repn.nodes, evidence=evidence, variables=variables)
+    return repn.create_model(query, **kwds)
 
 
 def marginals(repn, query, evidence=None, feasible=lambda a: True):
@@ -117,7 +124,7 @@ def check(repn, query, evidence=None, feasible=lambda a: True, **kwds):
     """Check that the objective of the MINLP is ``P(q)`` for every ``q``."""
     expected = marginals(repn, query, evidence, feasible)
     assert max(expected.values()) > 0
-    model = repn.create_model(variables=query, evidence=evidence, **kwds)
+    model = create(repn, variables=query, evidence=evidence, **kwds)
     for q, value in expected.items():
         assert best_value(model, query, q) == pytest.approx(value, rel=1e-6, abs=1e-15)
     return model
@@ -168,7 +175,7 @@ def test_infeasible_if_every_assignment_has_probability_zero():
             DiscreteFactor(["B", "A"], {(0, 1): 1, (1, 0): 1}),
         ],
     )
-    model = mn.representation(KIND).create_model(variables=["A"])
+    model = create(mn.representation(KIND), variables=["A"])
     assert [best_value(model, ["A"], (a,)) for a in (0, 1)] == [0, 0]
 
 
@@ -181,7 +188,7 @@ def test_factor_without_nonzero_weights():
         ],
     )
     with pytest.raises(InfeasibleQueryError):
-        mn.representation(KIND).create_model(variables=["A"])
+        create(mn.representation(KIND), variables=["A"])
 
 
 def test_only_finite_weights_have_terms():
@@ -214,7 +221,7 @@ def test_scenarios_of_probability_zero_are_omitted():
 
 def test_all_nodes_are_query_variables_by_default():
     repn = mex.abc_mn().representation(KIND)
-    model = repn.create_model(evidence={"A": 1})
+    model = create(repn, evidence={"A": 1})
     assert {node for node, _ in model.V} == {"B", "C"}
     assert len(model.y) == 1
     check(repn, ["A", "B", "C"])
@@ -227,7 +234,7 @@ def test_shift_does_not_change_the_marginals(W):
 
 def test_scenario_log_values():
     repn = random_mn(2, zeros=0.3).representation(KIND)
-    model = repn.create_model(variables=["A", "B"]).clone()
+    model = create(repn, variables=["A", "B"]).clone()
     data = model._mmap_data
     assert data.scenario_states(0).keys() == {"C", "D", "E"}
     for (a, b), value in marginals(repn, ["A", "B"]).items():
@@ -238,7 +245,7 @@ def test_scenario_log_values():
 
 def test_greedy_shift_scales_the_objective():
     repn = random_mn(1, zeros=0).representation(KIND)
-    model = repn.create_model(variables=["A", "B"])
+    model = create(repn, variables=["A", "B"])
     best = max(marginals(repn, ["A", "B"]).values())
     # W is the log-marginal of a query state, so the optimal objective is >= 1.
     assert best / math.exp(pyo.value(model.W)) >= 1 - 1e-9
@@ -329,7 +336,7 @@ def test_infeasible_constraints():
 
     repn = ConstrainedGraphicalModel(random_mn(0, 0), never).representation(KIND)
     with pytest.raises(InfeasibleQueryError):
-        repn.create_model(variables=["A", "B"])
+        create(repn, variables=["A", "B"])
 
 
 def test_unsupported_constraints():
@@ -345,7 +352,7 @@ def test_unsupported_constraints():
     for con, match in [(product, "nonlinear"), (auxiliary, "uses 't'")]:
         repn = ConstrainedGraphicalModel(random_mn(0, 0), con).representation(KIND)
         with pytest.raises(NotImplementedError, match=match):
-            repn.create_model(variables=["A"])
+            create(repn, variables=["A"])
 
 
 # ---------------------------------------------------------------------
@@ -378,25 +385,11 @@ def test_hmm():
     assert type(repn) is PyomoHMM_MMAP_MINLP_Representation
     observed = ["o0", "o0", "o1", "o0"]
     query = [("H", 0), ("H", 3)]
-    model = repn.create_model(variables=query, evidence=observed)
-    expected = marginals(repn, query, {("E", t): o for t, o in enumerate(observed)})
+    evidence = {("E", t): o for t, o in enumerate(observed)}
+    model = create(repn, variables=query, evidence=evidence)
+    expected = marginals(repn, query, evidence)
     for q, value in expected.items():
         assert best_value(model, query, q) == pytest.approx(value)
-
-
-@pytest.mark.parametrize(
-    "variables, evidence, match",
-    [
-        (["X"], None, "Unknown query variable"),
-        (["A"], {"X": 0}, "Unknown evidence node"),
-        (["A"], {"B": 9}, "has no state"),
-        (["A"], {"A": 0}, "is in the evidence"),
-    ],
-)
-def test_invalid_queries(variables, evidence, match):
-    repn = random_mn(0, 0).representation(KIND)
-    with pytest.raises(InvalidInputError, match=match):
-        repn.create_model(variables=variables, evidence=evidence)
 
 
 # ---------------------------------------------------------------------
@@ -418,7 +411,7 @@ def test_solve(seed, constraint):
         query,
         feasible=lambda a: not constraint or sum(a[n] == 1 for n in "ABCD") <= 2,
     )
-    model = repn.create_model(variables=query)
+    model = create(repn, variables=query)
     results = pyo.SolverFactory("gurobi_direct_minlp").solve(model)
     pyo.assert_optimal_termination(results)
     states = {n: s.value for n, s in model.V if pyo.value(model.V[n, s]) > 0.5}

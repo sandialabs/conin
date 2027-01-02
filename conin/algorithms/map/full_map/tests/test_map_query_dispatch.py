@@ -21,6 +21,7 @@ from conin.algorithms.map.query_checks import (
     _hmm_time_range,
     _representation_kind,
     _structure_params,
+    _time_range,
     map_query_args,
 )
 from conin.representations.variable_elimination import (
@@ -31,6 +32,7 @@ from conin.representations.variable_elimination import (
     VariableEliminationRepresentation,
 )
 from conin.representations.matvec import MatVecHMMRepresentation
+from conin.representations.query import MAPQueryData
 from conin.representations.mvr import MVRHMMRepresentation
 from conin.representations.oracle import OracleHMMRepresentation
 from conin.representations.pyomo import (
@@ -187,7 +189,7 @@ def test_unknown_ip_formulation_raises_value_error():
         ("bn", "toulbar2", {}, {}),
         ("dbn", "pyomo", {}, dict(start=0, stop=1)),
         ("dbn", "toulbar2", dict(stop=3), dict(start=0, stop=3)),
-        ("dbn", "variable_elimination", dict(start=1, stop=3), dict(start=1, stop=3)),
+        ("dbn", "variable_elimination", dict(start=0, stop=3), dict(start=0, stop=3)),
         ("hmm", "pyomo", dict(evidence=OBSERVED), dict(start=0, stop=4)),
         ("hmm", "toulbar2", dict(evidence=OBSERVED, stop=2), dict(start=0, stop=2)),
         (
@@ -205,11 +207,10 @@ def test_unknown_ip_formulation_raises_value_error():
 )
 def test_structure_params(model, kind, kwds, params):
     kwds = dict(dict(evidence=None, start=0, stop=None), **kwds)
-    observed = kwds.pop("evidence")
-    if model == "hmm":
-        # As in map_query: the HMM's stop is set from the observations first.
-        kwds["start"], kwds["stop"], _ = _hmm_time_range(observed, **kwds)
-    assert _structure_params(kind, _cmodel(model), nodes=(), **kwds) == params
+    cmodel = _cmodel(model)
+    # As in map_query: the times are set from the query first.
+    start, stop, _ = _time_range(cmodel, "toulbar2", variables=(), **kwds)
+    assert _structure_params(kind, cmodel, start=start, stop=stop) == params
 
 
 @pytest.mark.parametrize(
@@ -221,6 +222,12 @@ def test_hmm_time_range(stop, expected):
 
 def test_hmm_time_range_of_sparse_observations():
     assert _hmm_time_range(None, 0, 7) == (0, 7, None)
+    assert _hmm_time_range(None, 0, None, {1: "o0", 3: "o1"}) == (0, 3, None)
+
+
+def test_hmm_time_range_needs_sparse_observations_or_stop():
+    with pytest.raises(InvalidInputError, match="needs a stop time"):
+        _hmm_time_range(None, 0, None, {})
 
 
 def test_hmm_time_range_stop_past_the_observations():
@@ -325,13 +332,19 @@ def _options(method, model="hmm", **kwds):
     return opts
 
 
-def _query(**kwds):
+def _query(evidence=None, **kwds):
     # The fields of map_query's own query, with the given ones replaced.
     q = map_query_args(options={})
     q.update(kwds)
-    # map_query also passes the HMM observations as a list.
-    if isinstance(q.evidence, (list, tuple, dict)) and "observed" not in kwds:
-        q.observed = as_sequence(q.evidence)
+    if evidence is not None:
+        # map_query passes the HMM observations as a list, and as the
+        # evidence of the unrolled DBN.
+        q.observed = as_sequence(evidence)
+        q.query = MAPQueryData(
+            evidence={("E", t): o for t, o in enumerate(q.observed)},
+            variables=tuple(("H", t) for t in range(len(q.observed))),
+        )
+        q.keyed_by_time = isinstance(evidence, dict)
     return q
 
 
@@ -441,6 +454,67 @@ def test_ip_formulation_is_accepted_for_every_model(ip_formulation):
         solver=default_mip_solver,
     )
     assert results.solution.states == {"A": 2, "B": 2, "C": 1}
+
+
+# ---------------------------------------------------------------------
+# Evidence checks: map_query checks the evidence before it builds the
+# representation, the same way for every method
+# ---------------------------------------------------------------------
+
+FACTOR_METHODS = ["integer_program", "toulbar2", "variable_elimination"]
+
+
+@pytest.mark.parametrize("method", FACTOR_METHODS)
+@pytest.mark.parametrize(
+    "model,evidence,match",
+    [
+        ("mn", {"X": 0}, "Unknown evidence variable 'X'"),
+        ("mn", {"A": 9}, r"Unknown state 9 of the evidence variable 'A' \(its states"),
+        ("bn", {"Cancer": "yes"}, "Unknown state 'yes' of the evidence variable"),
+        # Unrolled over 0..1: ("A", 2) is not a node.
+        ("dbn", {"A": 0}, "Unknown evidence variable 'A'"),
+        ("mn", ["A"], "is a dict {node: state}, not a list"),
+    ],
+)
+def test_invalid_evidence(method, model, evidence, match):
+    # The integer program and toulbar2 raised KeyError or ValueError.
+    pgm = {"mn": mex.abc_mn, "bn": bex.cancer_bn, "dbn": dex.simple1_dbn}[model]()
+    with pytest.raises(InvalidInputError, match=match):
+        map_query(pgm, method=method, evidence=evidence)
+
+
+def test_dbn_evidence_after_stop():
+    with pytest.raises(
+        InvalidInputError, match=r"Unknown evidence variable \('A', 3\)"
+    ):
+        map_query(
+            dex.simple1_dbn(),
+            method="variable_elimination",
+            evidence={("A", 3): 0},
+            stop=2,
+        )
+
+
+@pytest.mark.parametrize("method", list(mq.METHODS))
+def test_hmm_unknown_observation(method):
+    # A*, Viterbi and network flow raised KeyError, toulbar2 ValueError.
+    with pytest.raises(
+        InvalidInputError,
+        match=r"Unknown state 'o9' of the evidence variable \('E', 1\)",
+    ):
+        map_query(hex_.sticky_hmm(), method=method, evidence=["o0", "o9"])
+
+
+def test_mvr_viterbi_sparse_observations_at_unknown_times():
+    with pytest.raises(
+        InvalidInputError, match=r"Unknown evidence variable \('E', -1\)"
+    ):
+        map_query(hex_.sticky_hmm(), method="mvr_viterbi", evidence={-1: "o0"}, stop=2)
+
+
+def test_mvr_viterbi_sparse_observations_need_a_stop_time():
+    with pytest.raises(InvalidInputError, match="needs a stop time"):
+        map_query(hex_.sticky_hmm(), method="mvr_viterbi", evidence={})
 
 
 # ---------------------------------------------------------------------

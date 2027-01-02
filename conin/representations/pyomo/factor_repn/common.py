@@ -13,6 +13,7 @@ import pyomo.environ as pe
 
 from conin.constraints.base import Constraint
 from conin.representations.base import Representation
+from conin.representations.query import MAPQueryData
 from conin.representations.pyomo.factor_repn.extract import (
     AssignmentDict,
     SDict,
@@ -179,7 +180,6 @@ def _create_pyomo_map_query_model(
     assignment: AssignmentDict,
     w: WDict,
     var_index_map: dict[Any, Any] | None = None,
-    variables: Any = None,
     omit_c5: bool = False,
 ) -> Any:
     #
@@ -342,34 +342,34 @@ class PyomoFactorRepresentation(Representation):
         """
         return munch.Munch()
 
-    def constraint_data(
-        self, *, evidence: Any = None, variables: Any = None
-    ) -> munch.Munch:
-        """The fields this representation adds to the constraint ``data`` for a query.
+    def constraint_data(self, query: MAPQueryData) -> munch.Munch:
+        """The fields this representation adds to the constraint ``data`` for ``query``.
 
-        ``variables`` and ``evidence`` plus :meth:`structure_fields`.  The
-        constraint functions see these fields set on a copy of the
-        constrained model's ``data`` (or just these fields if it has none).
+        ``variables`` and ``evidence`` (:meth:`~conin.representations.MAPQueryData.constraint_fields`)
+        plus :meth:`structure_fields`.  The constraint functions see these
+        fields set on a copy of the constrained model's ``data`` (or just
+        these fields if it has none).
         """
-        fields = munch.Munch(variables=variables, evidence=evidence)
+        fields = query.constraint_fields()
         fields.update(self.structure_fields())
         return fields
 
     def create_model(
         self,
+        query: MAPQueryData | None = None,
         *,
-        evidence: dict[Any, Any] | None = None,
-        variables: Any = None,
         omit_c5: bool = False,
     ) -> Any:
         """Build a fresh Pyomo model for one query.
 
         Parameters
         ----------
-        evidence : dict, optional
-            ``{node: state}``; each ``model.V(node, state)`` is fixed to 1.
-        variables : list, optional
-            Passed to the constraint functions as ``data.variables``.
+        query : MAPQueryData, optional
+            The evidence and the query variables, checked by the caller
+            (:func:`~conin.algorithms.map.map_query`).  Each
+            ``model.V(node, state)`` of the evidence is fixed to 1, and the
+            constraint functions see ``data.variables`` and ``data.evidence``.
+            The default is no evidence.
         omit_c5 : bool, optional
             Omit the c5 constraints (they are generated as cuts with gurobi).
 
@@ -383,23 +383,20 @@ class PyomoFactorRepresentation(Representation):
             assignment=self.assignment,
             w=self.w,
             var_index_map=self.var_index_map,
-            variables=variables,
             omit_c5=omit_c5,
         )
 
-        if evidence:
-            for k, val in evidence.items():
-                model.V(k, State(val)).fix(1)
+        if query is None:
+            query = MAPQueryData.of(self.nodes)
+        for k, val in query.evidence.items():
+            model.V(k, State(val)).fix(1)
 
         if self.constraints:
             apply_pyomo_constraints(
                 pgm=self.pgm,
                 constraints=self.constraints,
                 model=model,
-                data=merge_constraint_data(
-                    self.data,
-                    self.constraint_data(evidence=evidence, variables=variables),
-                ),
+                data=merge_constraint_data(self.data, self.constraint_data(query)),
             )
 
         return model

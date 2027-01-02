@@ -37,7 +37,6 @@ from conin.representations.pyomo import (
     PyomoHMM_MMAP_MINLP_Representation,
     PyomoMMAPMINLPRepresentation,
 )
-from conin.representations.unrolled import unrolled_evidence
 from conin.representations.variable_elimination import (
     VariableEliminationHMMRepresentation,
     VariableEliminationRepresentation,
@@ -111,9 +110,7 @@ def _unrolled_hmm_solve(
     The query variables may be any of the times, so the states are a dict for
     list observations too.
     """
-    evidence = unrolled_evidence(q.observed, repn.start, repn.stop)
-    raw = solve(repn, munch.Munch(q, evidence=evidence))
-    order_states(raw, repn.nodes)
+    raw = order_states(solve(repn, q), repn.nodes)
     return finish(
         raw.map_states(lambda s: {t: state for (_, t), state in s.states.items()})
     )

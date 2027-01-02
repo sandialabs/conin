@@ -18,7 +18,7 @@ from conin.graphical_models import (
     create_bn_from_dbn,
 )
 from conin.io import save_model
-from conin.representations import supported_representations
+from conin.representations import MAPQueryData, supported_representations
 from conin.representations.toulbar2 import (
     Toulbar2BNRepresentation,
     Toulbar2DBNRepresentation,
@@ -141,7 +141,7 @@ def test_var_wrapper_follows_the_state_order():
 def test_evidence_does_not_change_the_representation():
     repn = ConstrainedGraphicalModel(mex.abc_mn()).representation("toulbar2")
     text = repn.uai_text
-    M1 = repn.create_model(evidence={"B": 0})
+    M1 = repn.create_model(MAPQueryData.of(repn.nodes, evidence={"B": 0}))
     assert M1.V_evidence == {"B"}
     M2 = repn.create_model()
     assert M2.V_evidence == set()
@@ -190,17 +190,22 @@ def _recording_constraint(seen):
 def test_constraint_data_mn():
     seen = []
     cmodel = ConstrainedGraphicalModel(mex.abc_mn(), _recording_constraint(seen))
-    cmodel.representation("toulbar2").create_model(evidence={"B": 0})
-    assert seen == [munch.Munch(variables=None, evidence={"B": 0})]
+    repn = cmodel.representation("toulbar2")
+    repn.create_model(MAPQueryData.of(repn.nodes, evidence={"B": 0}))
+    assert seen == [munch.Munch(variables=["A", "C"], evidence={"B": 0})]
 
 
 @skipif_toulbar2_not_available
 def test_constraint_data_dbn():
     seen = []
     cmodel = ConstrainedGraphicalModel(dex.weather_dbn(), _recording_constraint(seen))
-    cmodel.representation("toulbar2", start=0, stop=2).create_model()
+    repn = cmodel.representation("toulbar2", start=0, stop=2)
+    repn.create_model()
+    # By default, every node is a query variable.
     assert seen == [
-        munch.Munch(start=0, stop=2, variables=None, evidence=None, T=[0, 1, 2])
+        munch.Munch(
+            start=0, stop=2, variables=list(repn.nodes), evidence={}, T=[0, 1, 2]
+        )
     ]
 
 
@@ -210,12 +215,13 @@ def test_constraint_data_hmm():
     hmm = hex_.sticky_hmm()
     cmodel = ConstrainedGraphicalModel(hmm, _recording_constraint(seen))
     evidence = {("E", 0): "o0", ("E", 1): "o1"}
-    cmodel.representation("toulbar2", stop=1).create_model(evidence=evidence)
+    repn = cmodel.representation("toulbar2", stop=1)
+    repn.create_model(MAPQueryData.of(repn.nodes, evidence=evidence))
     assert seen == [
         munch.Munch(
             start=0,
             stop=1,
-            variables=None,
+            variables=[("H", 0), ("H", 1)],
             evidence=evidence,
             T=[0, 1],
             hmm=munch.Munch(
@@ -260,14 +266,10 @@ def test_two_create_models_give_independent_cfns(tmp_path):
 
 
 @skipif_toulbar2_not_available
-def test_hmm_create_model_takes_the_observations(tmp_path):
-    # A list of observations is the evidence on the unrolled E nodes
+def test_hmm_create_model_assigns_the_observations():
+    # The observations are the evidence on the unrolled E nodes.
     observed = ["o0", "o0", "o1", "o0", "o0"]
     repn = hex_.sticky_hmm().representation("toulbar2", stop=4)
-    dbn_evidence = {("E", t): o for t, o in enumerate(observed)}
-    expected = _dump(repn.create_model(evidence=dbn_evidence), tmp_path / "dbn.cfn")
-    M = repn.create_model(evidence=observed)
-    assert M.V_evidence == set(dbn_evidence)
-    assert _dump(M, tmp_path / "list.cfn") == expected
-    with pytest.raises(InvalidInputError, match="unrolled until stop=4"):
-        repn.create_model(evidence=observed[:4])
+    evidence = {("E", t): o for t, o in enumerate(observed)}
+    M = repn.create_model(MAPQueryData.of(repn.nodes, evidence=evidence))
+    assert M.V_evidence == set(evidence)

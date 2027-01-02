@@ -8,3 +8,4 @@ from .base import (
     get_representation_builder,
     build_representation,
 )
+from .query import MAPQueryData

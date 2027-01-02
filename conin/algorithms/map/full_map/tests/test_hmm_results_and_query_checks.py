@@ -7,7 +7,6 @@ from conin.algorithms.map.full_map.hmm_results import (
 from conin.algorithms.map.results import RawMapResults, RawSolution
 from conin.algorithms.map.query_checks import _observed_time_range
 from conin.exceptions import InvalidInputError
-from conin.representations.unrolled import unrolled_evidence
 
 
 def test_key_solutions_by_time():
@@ -42,7 +41,3 @@ def test_observed_time_range():
     assert _observed_time_range(observed, 1, 2) == (1, 2)
     with pytest.raises(InvalidInputError, match="stop=3 is past the last"):
         _observed_time_range(observed, 0, 3)
-
-
-def test_unrolled_evidence():
-    assert unrolled_evidence(["a", "b", "c"], 1, 2) == {("E", 1): "b", ("E", 2): "c"}
