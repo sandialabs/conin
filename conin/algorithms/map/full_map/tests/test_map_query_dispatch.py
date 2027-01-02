@@ -505,11 +505,17 @@ def test_hmm_unknown_observation(method):
         map_query(hex_.sticky_hmm(), method=method, evidence=["o0", "o9"])
 
 
-def test_mvr_viterbi_sparse_observations_at_unknown_times():
-    with pytest.raises(
-        InvalidInputError, match=r"Unknown evidence variable \('E', -1\)"
-    ):
-        map_query(hex_.sticky_hmm(), method="mvr_viterbi", evidence={-1: "o0"}, stop=2)
+@pytest.mark.parametrize(
+    "evidence,match",
+    [
+        ({-1: "o0"}, r"Observation time -1 is outside the horizon \[0, 3\)"),
+        ({7: "o0"}, r"Observation time 7 is outside the horizon \[0, 3\)"),
+        ({"a": "o0"}, r"Unknown evidence variable \('E', 'a'\)"),
+    ],
+)
+def test_mvr_viterbi_sparse_observations_at_unknown_times(evidence, match):
+    with pytest.raises(InvalidInputError, match=match):
+        map_query(hex_.sticky_hmm(), method="mvr_viterbi", evidence=evidence, stop=2)
 
 
 def test_mvr_viterbi_sparse_observations_need_a_stop_time():

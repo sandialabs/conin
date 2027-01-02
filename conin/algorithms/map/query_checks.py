@@ -265,17 +265,24 @@ def _hmm_evidence(
 ) -> dict[Any, Any]:
     """The observations as the evidence ``{("E", t): label}`` at the times ``start..stop``.
 
-    The sparse observations of ``mvr_viterbi`` (``observed`` is ``None``)
-    after ``stop`` are dropped, as are those after ``stop`` in a list.
+    The observations of a list after ``stop`` are dropped.  The sparse
+    observations of ``mvr_viterbi`` (``observed`` is ``None``) must be at
+    those times.
+
+    Raises
+    ------
+    InvalidInputError
+        For a sparse observation at a time outside ``start..stop``.
     """
     assert stop is not None
     if observed is not None:
         return {("E", t): observed[t] for t in range(start, stop + 1)}
-    return {
-        ("E", t): label
-        for t, label in evidence.items()
-        if not (isinstance(t, numbers.Integral) and int(t) > stop)
-    }
+    for t in evidence:
+        if isinstance(t, numbers.Integral) and not start <= int(t) <= stop:
+            raise InvalidInputError(
+                f"Observation time {t} is outside the horizon [{start}, {stop + 1})."
+            )
+    return {("E", t): label for t, label in evidence.items()}
 
 
 def query_data(
